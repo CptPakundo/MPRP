@@ -534,7 +534,8 @@ Other workflows:
   failed jobs once more, without anyone having to, when the runner failed rather than the change: a job that never
   got a machine, or one that failed in a step named `Install ...` (or in checkout, setup-go or an artifact step).
   A failed test, build or gate is not re-run, so a flaky test still shows, nor is a run whose branch has moved on; the
-  canary re-runs any failure once.
+  canary re-runs any failure once. When the second attempt of a `ci` or `docs` run fails only because no job got a
+  machine again (GitHub has run short of macOS machines for hours), a third attempt follows five minutes later.
   `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
   It never re-runs a release run, which publishes.
 - **`downloads.yml`** (every three hours, and ten minutes after each release): the project's own download count
