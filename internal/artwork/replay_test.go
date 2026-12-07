@@ -246,15 +246,24 @@ func TestReplayLookups(t *testing.T) {
 		var logMu sync.Mutex // the finder logs from background goroutines
 		aw := New(&cfg, Options{Client: &http.Client{Transport: rt}, Log: func(l, m string) { logMu.Lock(); logs = append(logs, l+": "+m); logMu.Unlock() }})
 		for li, lk := range inst.Lookups {
-			// The next lookup starts only after the previous one has settled, as in the recorded run.
-			for i := 0; i < 300; i++ {
+			// The next lookup starts only after the previous one has settled, as in the recorded run: no lookup and no
+			// request (also none still going on in the background) left, or a late request of the previous lookup would
+			// meet this one's recording (on an Intel Mac on CI, a wait of 3 s for the lookups alone once let one through).
+			settled := false
+			for deadline := time.Now().Add(60 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 				aw.mu.Lock()
 				n := len(aw.inflight)
 				aw.mu.Unlock()
+				aw.net.mu.Lock()
+				n += len(aw.net.inflight) + len(aw.net.slow)
+				aw.net.mu.Unlock()
 				if n == 0 {
+					settled = true
 					break
 				}
-				time.Sleep(10 * time.Millisecond)
+			}
+			if !settled {
+				t.Fatalf("instance %d: the lookups before lookup %d did not settle within 60 s", inst.ID, li)
 			}
 			rt.load(lk.Requests)
 			media := mediaFromJSON(lk.Media)

@@ -196,7 +196,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-26-intel' || matrix.os }} # see "jobs:"
-    timeout-minutes: 50
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -204,7 +204,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install players (Linux)
-        timeout-minutes: 25 # apt-install.sh gives each of its three tries a time limit
+        timeout-minutes: 30 # apt-install.sh: three tries of up to 9 min each
         if: runner.os == 'Linux'
         run: |
           ./tools/ci/apt-install.sh ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
@@ -254,7 +254,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install ffmpeg and the server image
-        timeout-minutes: 40 # covers every try: apt-install.sh up to 22 min, the pull up to 16
+        timeout-minutes: 45 # covers every try: apt-install.sh up to 28 min, the pull up to 16
         run: |
           ./tools/ci/apt-install.sh ffmpeg
           . tools/ci/lib.sh
@@ -279,7 +279,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install ffmpeg and the server image
-        timeout-minutes: 40 # covers every try: apt-install.sh up to 22 min, the pull up to 16
+        timeout-minutes: 45 # covers every try: apt-install.sh up to 28 min, the pull up to 16
         env:
           SERVER: ${{ matrix.server }}
         run: |
