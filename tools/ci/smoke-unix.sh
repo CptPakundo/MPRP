@@ -133,6 +133,9 @@ if [ -n "$app" ]; then
     post open > /dev/null && echo "asked the program itself to show its window" || echo "the request to show the window failed"
     sleep 10
     echo "windows of its own after that: $(windows "$server" 0)"
+    echo "-- where the program's main thread is (the window is made there):"
+    sample "$server" 2 -file "$work/sample.txt" > /dev/null 2>&1 || true
+    grep -A 45 'com.apple.main-thread' "$work/sample.txt" 2> /dev/null | cut -c 1-170 | head -n 45 || echo "(no sample)"
     echo "-- errors macOS logged for the app (last lines):"
     log show --last 3m --style compact --predicate 'process == "MPRP" AND (messageType == error OR messageType == fault)' 2> /dev/null | tail -n 30 || true
     for f in "$HOME"/Library/Logs/DiagnosticReports/MPRP* "$HOME"/Library/Logs/DiagnosticReports/com.apple.WebKit* /Library/Logs/DiagnosticReports/MPRP*; do
