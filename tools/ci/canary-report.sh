@@ -1,17 +1,19 @@
 #!/usr/bin/env bash
 # Turns the weekly canary's results into one issue (label "canary"): a failed run opens it, or comments on the one that
 # is still open; a run that passes again comments and closes it. Each issue names the jobs that failed and links the run.
-# NEEDS is the workflow's toJSON(needs); RUN_URL links the run; ATTEMPT is the run's attempt; REPORT=1 acts, anything
-# else only prints what it would do (a pull request that changes the canary, a run started by hand).
+# NEEDS is the workflow's toJSON(needs); RUN_URL links the run; ATTEMPT is the run's attempt and EVENT its event (a
+# scheduled first try waits for retry.yml's second, see below); REPORT=1 acts, anything else only prints what it would
+# do (a pull request that changes the canary, a run started by hand).
 set -euo pipefail
 failed="$(echo "$NEEDS" | jq -r 'to_entries[] | select(.value.result != "success" and .value.result != "skipped") | "- \(.key): \(.value.result)"')"
 # A failed listing must not pass for "no issue is open": it would open a second issue, or never close the old one.
 open="$(gh issue list --label canary --state open --json number --jq '.[0].number // empty')" || { echo "::error title=canary report::could not list the canary issues"; exit 1; }
 run() { if [ "${REPORT:-}" = 1 ]; then "$@"; else printf 'would run:'; printf ' %q' "$@"; echo; fi; }
 
-if [ -n "$failed" ] && [ "${ATTEMPT:-1}" = 1 ] && [ "${REPORT:-}" = 1 ]; then
-  # A first try that failed is run once more by retry.yml (auto-retry.sh) before anything is reported: one failed try
-  # has mostly been a runner or a mirror, not an outside change. Unless that workflow is off: then report now.
+if [ -n "$failed" ] && [ "${ATTEMPT:-1}" = 1 ] && [ "${REPORT:-}" = 1 ] && [ "${EVENT:-}" = schedule ] && [ -z "${NO_RETRY:-}" ]; then
+  # A scheduled first try that failed is run once more by retry.yml (auto-retry.sh) before anything is reported: one
+  # failed try has mostly been a runner or a mirror, not an outside change. auto-retry.sh reports it itself when that
+  # second try cannot start (NO_RETRY=1). If retry.yml is off, report now.
   state="$(gh api "repos/{owner}/{repo}/actions/workflows/retry.yml" --jq .state 2> /dev/null || true)"
   if [ "$state" = active ]; then
     printf 'The first try failed:\n%s\nretry.yml runs the failed jobs once more; the issue waits for that try.\n' "$failed"
