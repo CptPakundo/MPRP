@@ -97,6 +97,7 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           ATTEMPT: ${{ github.run_attempt }}
+          EVENT: ${{ github.event_name }}
           REPORT: ${{ (github.event_name == 'schedule' || inputs.report) && '1' || '' }}
         run: PASSED_FILE="$RUNNER_TEMP/report-ok" ./tools/ci/run-annotated.sh "canary report" ./tools/ci/canary-report.sh
         shell: bash

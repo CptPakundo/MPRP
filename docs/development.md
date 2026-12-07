@@ -524,14 +524,17 @@ Other workflows:
 - **`canary.yml`** (Mondays, and by hand): runs all of `ci.yml` (`workflow_call`) against the newest players and
   server images, mpv, VLC and Celluloid from Flathub (`live-flathub.sh`), `TestLiveCatalogs`, and `go-current.sh`
   (fails when a newer patch release of `go.mod`'s Go is out, or when that Go no longer gets security fixes).
-  A failed first try runs its failed jobs once more (`retry.yml`); `canary-report.sh` opens an issue labelled `canary`
-  only when the second try fails too (or at once if `retry.yml` is off), and closes it once a run passes (only on the
-  schedule or a by-hand run with `report` ticked; a pull request that changes the canary does a dry run). Treat a
-  canary issue like a bug report.
+  A failed first try runs its failed jobs once more (`retry.yml`). `canary-report.sh` opens an issue labelled `canary`
+  (only on the schedule or a by-hand run with `report` ticked; a pull request that changes the canary does a dry run)
+  and closes it once a run passes. On the schedule it waits for the second try, unless `retry.yml` is off; when the
+  second try cannot start, `auto-retry.sh` reports the first. A by-hand run reports its first try at once. A failure
+  that says a newer Go release is out needs the one-line bump of `go.mod`'s `go` line. Treat a canary issue like a
+  bug report.
 - **`retry.yml`** (when the first attempt of a `ci`, `docs` or `canary` run of this repository fails): runs the
   failed jobs once more, without anyone having to, when the runner failed rather than the change: a job that never
   got a machine, or one that failed in a step named `Install ...` (or in checkout, setup-go or an artifact step).
-  A failed test, build or gate is not re-run, so a flaky test still shows; the canary re-runs any failure once.
+  A failed test, build or gate is not re-run, so a flaky test still shows, nor is a run whose branch has moved on; the
+  canary re-runs any failure once.
   `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
   It never re-runs a release run, which publishes.
 - **`downloads.yml`** (every three hours, and ten minutes after each release): the project's own download count
@@ -552,7 +555,8 @@ A Go security fix means bumping the patch version in `go.mod` alone: every `setu
   repaired), anything else through `retry.sh TRIES PAUSE timeout SECONDS command` (macOS has no `timeout`; Homebrew
   goes without it), server images pulled ahead (`ci_image` in `lib.sh` names them). Then a download that fails for
   longer than its tries is an install failure, which `retry.yml` runs once more, and not a test failure, which it
-  leaves alone. The step's `timeout-minutes` must cover every try.
+  leaves alone. Where each try has a time limit, the step's `timeout-minutes` covers all of them (Homebrew's and
+  Chocolatey's tries have none: the step's limit stops them).
 - The CI scripts share `tools/ci/lib.sh` (the test video, `wait_socket`, `wait_bus`, `done_file`): a shared script
   must source it. `run-annotated.sh` fails a step whose script did not reach `done_file` when `PASSED_FILE` is set: CI
   scripts write `$PASSED_FILE` at their end and steps check it.

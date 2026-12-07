@@ -242,7 +242,7 @@ jobs:
   plex:
     if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -250,7 +250,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install ffmpeg and the server image
-        timeout-minutes: 30 # each try has a time limit (apt-install.sh, retry.sh)
+        timeout-minutes: 40 # covers every try: apt-install.sh up to 22 min, the pull up to 16
         run: |
           ./tools/ci/apt-install.sh ffmpeg
           . tools/ci/lib.sh
@@ -267,7 +267,7 @@ jobs:
       matrix:
         server: [jellyfin, emby]
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -275,7 +275,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install ffmpeg and the server image
-        timeout-minutes: 30 # each try has a time limit (apt-install.sh, retry.sh)
+        timeout-minutes: 40 # covers every try: apt-install.sh up to 22 min, the pull up to 16
         env:
           SERVER: ${{ matrix.server }}
         run: |
