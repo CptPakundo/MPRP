@@ -78,7 +78,10 @@ func TestLivePlayer(t *testing.T) {
 		}
 	}
 	e.Start()
-	eventually(t, want+" detected", func() bool { return e.Status().Player == want })
+	// A real player on a slow CI machine may need longer than the fakes' 6 s (IINA on an Intel Mac once did not show
+	// within them); the log says how long it took.
+	took := eventuallyWithin(t, 30*time.Second, want+" detected", func() bool { return e.Status().Player == want })
+	t.Logf("%s detected after %v", want, took.Round(time.Millisecond))
 	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
 	time.Sleep(300 * time.Millisecond)
 	s := e.Status()

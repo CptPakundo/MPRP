@@ -206,13 +206,21 @@ func (d *disc) list() []map[string]any {
 
 func eventually(t *testing.T, what string, f func() bool) {
 	t.Helper()
-	for i := 0; i < 300; i++ {
+	eventuallyWithin(t, 6*time.Second, what, f)
+}
+
+// eventuallyWithin waits up to d for f, and says how long it took.
+func eventuallyWithin(t *testing.T, d time.Duration, what string, f func() bool) time.Duration {
+	t.Helper()
+	start := time.Now()
+	for time.Since(start) < d {
 		if f() {
-			return
+			return time.Since(start)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}
-	t.Fatalf("timed out waiting for: %s", what)
+	t.Fatalf("timed out waiting for: %s (%v)", what, d)
+	return d
 }
 
 // noPipes keeps a player that happens to run on this computer (MPC-QT, mpv) out of the tests.

@@ -56,7 +56,7 @@ jobs:
   # mpv, VLC and Celluloid as their makers release them (Flathub), with the live engine test and a pause from their events.
   players-flathub:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -64,7 +64,7 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install flatpak and ffmpeg
-        timeout-minutes: 25 # apt-install.sh gives each of its three tries a time limit
+        timeout-minutes: 30 # apt-install.sh: three tries of up to 9 min each
         run: ./tools/ci/apt-install.sh flatpak ffmpeg xvfb dbus dbus-x11
       - name: Install the players from Flathub
         timeout-minutes: 35
