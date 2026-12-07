@@ -15,7 +15,7 @@ trap cleanup EXIT
 mkdir -p "$work/media/TV/Sample Show/Season 01" "$work/config"
 ci_video "$work/media/TV/Sample Show/Season 01/Sample Show - S01E02.mkv" 300
 docker run -d --name pms --network host -e TZ=UTC -e "ALLOWED_NETWORKS=127.0.0.1/255.255.255.255" \
-  -v "$work/config:/config" -v "$work/media:/data" plexinc/pms-docker:latest > /dev/null
+  -v "$work/config:/config" -v "$work/media:/data" "$(ci_image plex)" > /dev/null
 
 # up once /identity has a machine identifier and no start-up state
 for i in $(seq 1 150); do

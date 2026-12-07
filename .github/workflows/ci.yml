@@ -72,16 +72,16 @@ jobs:
       - name: gofmt
         run: test -z "$(gofmt -l .)" || { gofmt -l .; echo 'Run gofmt -w on the files above.'; exit 1; }
         shell: bash
-      # Installed once into a folder of its own and run from there, so that GOOS can be set for the analysed code
-      # without building the tools for that system (a Windows tool cannot start on this runner).
+      # At the versions tools/lint/go.mod pins (Dependabot keeps them current). Installed once into a folder of their
+      # own and run from there, so that GOOS can be set for the analysed code without building the tools for that
+      # system (a Windows tool cannot start on this runner).
       - name: Install govulncheck, staticcheck and deadcode
+        timeout-minutes: 10
         env:
           TOOLS: ${{ runner.temp }}/bin
         run: |
           mkdir -p "$TOOLS"
-          GOBIN="$TOOLS" go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
-          GOBIN="$TOOLS" go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-          GOBIN="$TOOLS" go install golang.org/x/tools/cmd/deadcode@v0.52.0
+          (cd tools/lint && GOBIN="$TOOLS" ../ci/retry.sh 3 20 go install tool)
           echo "$TOOLS" >> "$GITHUB_PATH"
         shell: bash
       # Each for the Linux code, then the Windows code (the main system); staticcheck also for macOS.
@@ -192,7 +192,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -200,18 +200,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install players (Linux)
-        timeout-minutes: 10 # a slow package mirror once hung here
+        timeout-minutes: 25 # apt-install.sh gives each of its three tries a time limit
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11 > /dev/null
+          ./tools/ci/apt-install.sh ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
           mpv --version | head -n 1; cvlc --version 2> /dev/null | head -n 1; celluloid --version || true
       - name: Install players (macOS)
-        timeout-minutes: 10
+        timeout-minutes: 20
         if: runner.os == 'macOS'
         run: |
-          brew install --quiet mpv ffmpeg
-          brew install --quiet --cask iina
+          ./tools/ci/retry.sh 3 30 brew install --quiet mpv ffmpeg
+          ./tools/ci/retry.sh 3 30 brew install --quiet --cask iina
           xattr -dr com.apple.quarantine /Applications/IINA.app # a first-start prompt would wait for a click forever
           mpv --version | head -n 1
           defaults read /Applications/IINA.app/Contents/Info.plist CFBundleShortVersionString
@@ -225,32 +224,38 @@ jobs:
   players-windows:
     if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
+      - name: Install players (PotPlayer, Kodi, ffmpeg)
+        timeout-minutes: 20
+        run: ./tools/ci/run-annotated.sh "install players (Windows)" ./tools/ci/live-windows.sh install
+        shell: bash
       - name: Live tests (PotPlayer, Kodi)
         timeout-minutes: 20
-        run: PASSED_FILE="$RUNNER_TEMP/live-ok" ./tools/ci/run-annotated.sh "live players (Windows)" ./tools/ci/live-windows.sh
+        run: PASSED_FILE="$RUNNER_TEMP/live-ok" ./tools/ci/run-annotated.sh "live players (Windows)" ./tools/ci/live-windows.sh test
         shell: bash
   plex:
     if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
-      - name: Install ffmpeg
-        timeout-minutes: 10
+      - name: Install ffmpeg and the server image
+        timeout-minutes: 30 # each try has a time limit (apt-install.sh, retry.sh)
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          ./tools/ci/apt-install.sh ffmpeg
+          . tools/ci/lib.sh
+          ./tools/ci/retry.sh 3 30 timeout 300 docker pull -q "$(ci_image plex)"
+        shell: bash
       - name: Live test (Plex Media Server)
         # the official server image, unclaimed; a stand-in player reports playback to it
         run: PASSED_FILE="$RUNNER_TEMP/plex-ok" ./tools/ci/run-annotated.sh "live Plex" ./tools/ci/live-plex.sh
@@ -262,18 +267,22 @@ jobs:
       matrix:
         server: [jellyfin, emby]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
-      - name: Install ffmpeg
-        timeout-minutes: 10
+      - name: Install ffmpeg and the server image
+        timeout-minutes: 30 # each try has a time limit (apt-install.sh, retry.sh)
+        env:
+          SERVER: ${{ matrix.server }}
         run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends ffmpeg > /dev/null
+          ./tools/ci/apt-install.sh ffmpeg
+          . tools/ci/lib.sh
+          ./tools/ci/retry.sh 3 30 timeout 300 docker pull -q "$(ci_image "$SERVER")"
+        shell: bash
       - name: Live test (${{ matrix.server }})
         # the official server image, set up with a made-up user; a stand-in player reports playback to it
         env:

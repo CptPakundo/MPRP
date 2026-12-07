@@ -2,20 +2,24 @@
 # The live engine test against real PotPlayer and Kodi on a GitHub Windows runner, with the test's own fake Discord.
 # Both are installed from Chocolatey; a generated test video (a generic name) is played; nothing else is changed.
 # Writes $PASSED_FILE at the very end, so a step that dies early can never pass.
+#   usage: live-windows.sh [install|test]   install only installs (its own step, so retry.yml can tell an install that
+#   failed from a test that did); test expects the players installed; with no argument it does both.
 set -euo pipefail
+mode="${1:-all}"
 here="$(cd "$(dirname "$0")" && pwd)"
 work="$RUNNER_TEMP/live-windows"
 mkdir -p "$work"
 
-# choco_install CHECK PACKAGE... [OPTION...]: choco install, tried up to three times, 30 seconds apart (a download
-# from Chocolatey's mirrors fails now and then, for example with a TLS error for Kodi). CHECK is a shell test that must
+# choco_install CHECK PACKAGE... [OPTION...]: choco install, tried up to three times, a minute apart (a download
+# from Chocolatey's mirrors fails now and then, for example with a TLS error for Kodi, and its feed has once not found
+# ffmpeg for minutes). CHECK is a shell test that must
 # hold afterwards: choco has answered success with the program missing, so its exit code alone is not trusted.
 choco_install() {
   local check="$1" try; shift
   for try in 1 2 3; do
     if choco install -y --no-progress "$@" >> "$work/choco.log" 2>&1 && eval "$check"; then return 0; fi
     echo "choco install $* did not leave what it should ($check), try $try of 3"
-    [ "$try" = 3 ] || sleep 30
+    [ "$try" = 3 ] || sleep 60
   done
   grep -iE "install|fail|error|warn|not " "$work/choco.log" | grep -viE "proceeds|community|chocolatey.org/compare|awesome" | tail -60
   return 1
@@ -25,14 +29,17 @@ choco_install() {
 export PATH="$PATH:/c/ProgramData/chocolatey/bin"
 pot_exe() { ls /c/Program\ Files/DAUM/PotPlayer/PotPlayerMini64.exe /c/Program\ Files*/DAUM/PotPlayer/PotPlayerMini*.exe 2>/dev/null | head -1; }
 
-echo "::group::install"
-: > "$work/choco.log"
-choco_install 'command -v ffmpeg >/dev/null && ls /c/Program\ Files*/Kodi/kodi.exe >/dev/null 2>&1' kodi ffmpeg
-# PotPlayer replaces the installer at its fixed download address, so the package's recorded checksum goes stale; on
-# this throwaway runner it is installed without that check.
-choco_install '[ -n "$(pot_exe)" ]' potplayer --ignore-checksums
-tail -5 "$work/choco.log"
-echo "::endgroup::"
+if [ "$mode" != test ]; then
+  echo "::group::install"
+  : > "$work/choco.log"
+  choco_install 'command -v ffmpeg >/dev/null && ls /c/Program\ Files*/Kodi/kodi.exe >/dev/null 2>&1' kodi ffmpeg
+  # PotPlayer replaces the installer at its fixed download address, so the package's recorded checksum goes stale; on
+  # this throwaway runner it is installed without that check.
+  choco_install '[ -n "$(pot_exe)" ]' potplayer --ignore-checksums
+  tail -5 "$work/choco.log"
+  echo "::endgroup::"
+  [ "$mode" != install ] || exit 0
+fi
 
 video="$work/Sample Movie (2020).mkv"
 ffmpeg -loglevel error -y -f lavfi -i testsrc=duration=900:size=320x240:rate=10 -c:v libx264 -preset ultrafast "$video"

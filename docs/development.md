@@ -17,7 +17,7 @@ Terms these docs use:
 | throwaway copy | A copy of the program run with a data folder of its own (`MPRP_HOME`), so it cannot touch an installed copy. See [Running the program safely](#running-the-program-safely). |
 | smoke test | CI starts the real built program on its own system and checks it from outside (`tools/ci/smoke.ps1`, `smoke-unix.sh`). |
 | live jobs | CI jobs that install real players and media servers on a throwaway runner and run the engine against them. |
-| canary | The weekly CI run against the newest players, server images and catalog services; it opens an issue when something outside changed. |
+| canary | The weekly CI run against the newest players, server images, catalog services and Go release; it opens an issue when something outside changed. |
 
 ## Building and running
 The program is written in Go and uses only the standard library: one file under 10 MB (about 17 MB of memory while
@@ -181,6 +181,7 @@ on every system.
 | `tools/doclinks` | only a test: every relative link and anchor in the Markdown files resolves |
 | `tools/screenshots` | `take.js` takes the README pictures, with `demo.js`'s made-up playback ([Screenshots](maintaining.md#screenshots)) |
 | `tools/downloads` | the project's own download count (on the `stats` branch; see [CI](#ci)) |
+| `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
 | `tools/ci` | the CI scripts; see the list below |
 | `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (design proposals and the window's look), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine |
 
@@ -195,7 +196,10 @@ on every system.
   release still carries for copies installed before the rename, until the maintainer drops them.
 - `version.sh`: the version from `main.go` (see [maintaining.md](maintaining.md#releasing)).
 - `dev-download.sh`: every development download of a release file, recorded in the ledger.
-- `canary-report.sh`: the canary's issue. `package-macos.sh`: the .app.
+- `canary-report.sh`: the canary's issue. `go-current.sh`: the canary's check for a newer Go release.
+  `package-macos.sh`: the .app.
+- `apt-install.sh` and `retry.sh`: the installs a job makes before it tests anything, with retries (see
+  [Rules for CI files](#rules-for-ci-files)). `auto-retry.sh`: which failed runs `retry.yml` runs again.
 - `test-noskip.sh` with `allowed-skips.sh`, `must-pass.sh`, `run-annotated.sh`, `lib.sh`: see
   [Writing tests](#writing-tests) and [Rules for CI files](#rules-for-ci-files).
 - `windows.swift`: lists the windows on screen on macOS (counts the settings window's windows, finds the menu bar
@@ -518,10 +522,18 @@ Other workflows:
 - **`release.yml`** (on a tag): tests, builds, smoke-tests and publishes; it does not run the lint gates (they gate the
   pull request before the merge). See [maintaining.md](maintaining.md#releasing).
 - **`canary.yml`** (Mondays, and by hand): runs all of `ci.yml` (`workflow_call`) against the newest players and
-  server images, mpv, VLC and Celluloid from Flathub (`live-flathub.sh`), and `TestLiveCatalogs`.
-  `canary-report.sh` opens an issue labelled `canary` on a failure and closes it once a run passes (only on the
+  server images, mpv, VLC and Celluloid from Flathub (`live-flathub.sh`), `TestLiveCatalogs`, and `go-current.sh`
+  (fails when a newer patch release of `go.mod`'s Go is out, or when that Go no longer gets security fixes).
+  A failed first try runs its failed jobs once more (`retry.yml`); `canary-report.sh` opens an issue labelled `canary`
+  only when the second try fails too (or at once if `retry.yml` is off), and closes it once a run passes (only on the
   schedule or a by-hand run with `report` ticked; a pull request that changes the canary does a dry run). Treat a
   canary issue like a bug report.
+- **`retry.yml`** (when the first attempt of a `ci`, `docs` or `canary` run of this repository fails): runs the
+  failed jobs once more, without anyone having to, when the runner failed rather than the change: a job that never
+  got a machine, or one that failed in a step named `Install ...` (or in checkout, setup-go or an artifact step).
+  A failed test, build or gate is not re-run, so a flaky test still shows; the canary re-runs any failure once.
+  `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
+  It never re-runs a release run, which publishes.
 - **`downloads.yml`** (every three hours, and ten minutes after each release): the project's own download count
   (people downloading the program files, not checksums or notices, without the project's own downloads), written to
   the `stats` branch only; `master` is never written by a workflow. The README's badge shows GitHub's own count ([decision](decisions.md#releases)); the exact one is
@@ -533,18 +545,26 @@ A Go security fix means bumping the patch version in `go.mod` alone: every `setu
 
 ### Rules for CI files
 - **Actions are pinned by commit** (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot updates the pins. A new action
-  gets the same form, and a job gets only the `permissions` it needs (workflows are read-only by default).
+  gets the same form, and a job gets only the `permissions` it needs (workflows are read-only by default). The lint
+  tools are pinned in `tools/lint/go.mod`, which Dependabot updates too (one grouped pull request).
+- **Whatever a job downloads before it tests goes in a step of its own named `Install ...`,** with retries and a time
+  limit on each try: Ubuntu packages through `apt-install.sh` (three tries, no man-page index, an interrupted install
+  repaired), anything else through `retry.sh TRIES PAUSE timeout SECONDS command` (macOS has no `timeout`; Homebrew
+  goes without it), server images pulled ahead (`ci_image` in `lib.sh` names them). Then a download that fails for
+  longer than its tries is an install failure, which `retry.yml` runs once more, and not a test failure, which it
+  leaves alone. The step's `timeout-minutes` must cover every try.
 - The CI scripts share `tools/ci/lib.sh` (the test video, `wait_socket`, `wait_bus`, `done_file`): a shared script
   must source it. `run-annotated.sh` fails a step whose script did not reach `done_file` when `PASSED_FILE` is set: CI
   scripts write `$PASSED_FILE` at their end and steps check it.
 - The concurrency group must include the event action.
 
 ### Known flaky checks
-These have failed without a code change; read the log, then re-run once:
-- The **Chocolatey downloads** in `players-windows` (TLS errors from a mirror, seen for Kodi): `live-windows.sh` tries
-  each install three times, 30 seconds apart, so a failure that gets through has lasted over a minute. Each try counts
-  only when the program is really there afterwards (choco has answered success without it), and a final failure prints
-  the install log's relevant lines. The canary uses the same job.
+The runner's own failures need nobody: `retry.yml` runs them once more (a macOS job that never got a machine, which
+has happened most; a package mirror, Chocolatey or Flathub that hung or failed for longer than an install step's
+tries). The **Chocolatey installs** in `players-windows` (TLS errors from a mirror, seen for Kodi; its feed once did
+not find ffmpeg for minutes) are tried three times, a minute apart, and each try counts only when the program is really
+there afterwards (choco has answered success without it); a final failure prints the install log's relevant lines.
+A failed test is not re-run by itself. These have failed without a code change; read the log, then re-run once:
 - The macOS **IINA pause check** in `players` timed out once (5 s) and passed on a re-run.
 - `TestEpisodeWithoutTitleIsAskedAgainWhilePlaying` (it counts sends) and two timing tests each failed once in a
   full-suite run that came right after heavy work. Run the single test again before suspecting the change.
