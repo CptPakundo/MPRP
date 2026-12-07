@@ -117,11 +117,15 @@ if [ -n "$app" ]; then
 
   echo "== macOS: the settings window"
   open "$app" # opening the app again: macOS tells the running app, which shows its window
-  sleep 5
+  sleep 5 # also the time a wrongly started second copy would need to show up below
   [ "$(jq -r .pid "$MPRP_HOME/ipc.json")" = "$server" ] || fail "opening the app again started another copy"
   n="$(pgrep -f "MPRP.app/Contents/MacOS/MPRP" | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || fail "$n copies are running"
-  [ "$(windows "$server" 0)" = 1 ] || { swift tools/ci/windows.swift; fail "the app should show exactly one window of its own"; }
+  # the window may come later on a slower machine (an Intel Mac on CI did not show it within 5 s)
+  shown=""
+  for s in $(seq 5 30); do [ "$(windows "$server" 0)" = 1 ] && { shown=$s; break; }; sleep 1; done
+  [ -n "$shown" ] || { swift tools/ci/windows.swift; fail "the app should show exactly one window of its own (waited 30 s)"; }
+  echo "window shown after about $shown s"
   ! pgrep -f -- "--user-data-dir=$MPRP_HOME/window" > /dev/null || fail "a browser was started for the window"
   post open > /dev/null # once more: the same window comes forward, no second one
   sleep 2
