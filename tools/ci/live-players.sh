@@ -92,7 +92,19 @@ else
   open -a /Applications/IINA.app "$video" &
   pid=$!
   wait_socket "$tmp/iina-mpvsocket" || { pgrep -lf IINA || echo "IINA is not running"; ls -la "$tmp"; exit 1; }
-  live IINA MPRP_LIVE_EVENTS=pipe
+  live IINA MPRP_LIVE_EVENTS=pipe || {
+    # what IINA itself says, so a failure on a machine nobody can look at shows whether it answered, and with what
+    echo "-- IINA's own answers on its socket:"
+    for p in idle-active path pause time-pos vo-configured current-vo hwdec-current; do
+      printf '{"command":["get_property","%s"]}\n' "$p"
+    done | nc -U -w 3 "$tmp/iina-mpvsocket" || echo "(no answer)"
+    pgrep -lf IINA || echo "IINA is not running"
+    for f in "$HOME"/Library/Logs/com.colliderli.iina/*/*.log "$HOME"/Library/Logs/com.colliderli.iina/*.log; do
+      [ -f "$f" ] && { echo "-- $f (last lines)"; tail -n 30 "$f"; }
+    done
+    ls "$HOME/Library/Logs/DiagnosticReports" 2> /dev/null | grep -i iina | sed 's/^/crash report: /' || true
+    exit 1
+  }
   pkill -x IINA || true # not AppleScript: macOS would ask whether this may control IINA, and nobody can answer
 fi
 echo "live player tests passed"
