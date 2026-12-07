@@ -11,6 +11,17 @@ ci_video() {
     -c:v libx264 -preset ultrafast -c:a aac -shortest "$1"
 }
 
+# ci_image plex|jellyfin|emby: the official server image a live job runs. The job's install step pulls it first, with
+# retries, so that a slow registry fails as an install (which retry.yml re-runs), not as the test.
+ci_image() {
+  case "$1" in
+    plex) echo plexinc/pms-docker:latest ;;
+    jellyfin) echo jellyfin/jellyfin:latest ;;
+    emby) echo emby/embyserver:latest ;;
+    *) echo "ci_image: no image for $1" >&2; return 1 ;;
+  esac
+}
+
 # wait_socket PATH [TRIES]: waits, a quarter of a second per try, until the Unix socket at PATH exists.
 wait_socket() {
   local i

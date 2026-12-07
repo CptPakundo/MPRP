@@ -8,10 +8,11 @@ set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 kind="${1:?jellyfin or emby}"
 case "$kind" in
-  jellyfin) image=jellyfin/jellyfin:latest; product=Jellyfin; port=8096 ;;
-  emby) image=emby/embyserver:latest; product=Emby; port=8097 ;;
+  jellyfin) product=Jellyfin; port=8096 ;;
+  emby) product=Emby; port=8097 ;;
   *) echo "unknown server: $kind"; exit 2 ;;
 esac
+image="$(ci_image "$kind")"
 work="$(mktemp -d)"
 S="http://127.0.0.1:$port"
 user=sample

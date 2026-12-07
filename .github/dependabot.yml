@@ -1,8 +1,18 @@
-# Keeps the GitHub Actions versions current (weekly pull requests). The program uses only Go's standard library, so
-# there are no Go modules to update.
+# Weekly pull requests that keep the pinned versions current: the GitHub Actions, and the lint tools CI runs
+# (tools/lint/go.mod, one grouped pull request). The program itself uses only Go's standard library, so it has no Go
+# modules to update; a new Go release is the canary's to report (tools/ci/go-current.sh).
 version: 2
 updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+  - package-ecosystem: gomod
+    directory: /tools/lint
+    schedule:
+      interval: weekly
+    allow:
+      - dependency-type: all # the tools are listed as indirect requirements of their tool lines
+    groups:
+      lint-tools:
+        patterns: ['*']

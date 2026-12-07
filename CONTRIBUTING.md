@@ -15,11 +15,9 @@ and testing. Bug reports, reviews and pull requests with tests are welcome all t
 Optional tools:
 - **Node.js**: `TestPageScriptParses` checks the settings page's script with `node --check`, and `TestPageBehaviour` runs it
   in a fake page; without Node.js they skip.
-- **The lint tools** CI runs, at the versions pinned in `.github/workflows/ci.yml`:
+- **The lint tools** CI runs, at the versions pinned in `tools/lint/go.mod` (Dependabot keeps them current):
 
-      go install golang.org/x/vuln/cmd/govulncheck@v1.9.0
-      go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
-      go install golang.org/x/tools/cmd/deadcode@v0.52.0
+      cd tools/lint && go install tool
 
   Run them as CI does: `govulncheck ./...`, `staticcheck -checks inherit,-ST1005 ./...` and `deadcode -test ./...`.
 
