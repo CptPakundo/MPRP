@@ -535,7 +535,12 @@ Other workflows:
   got a machine, or one that failed in a step named `Install ...` (or in checkout, setup-go or an artifact step).
   A failed test, build or gate is not re-run, so a flaky test still shows, nor is a run whose branch has moved on; the
   canary re-runs any failure once. When the second attempt of a `ci` or `docs` run fails only because no job got a
-  machine again (GitHub has run short of macOS machines for hours), a third attempt follows five minutes later.
+  machine again, a third attempt follows five minutes later.
+- **macOS jobs fall back to Intel on a re-run.** `test`, `unix` and `players` start on `macos-latest` (Apple silicon),
+  which GitHub has run short of for hours; every re-run of them (by `retry.yml` or by hand) runs on `macos-26-intel`,
+  the same macOS from another pool of machines. The app is one program for both (`package-macos.sh`), so a re-run
+  tests its Intel half. The job keeps its name (`test (macos-latest)`). When GitHub retires its Intel Macs, drop the
+  fallback (`runs-on` of those jobs in `ci.yml`).
   `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
   It never re-runs a release run, which publishes.
 - **`downloads.yml`** (every three hours, and ten minutes after each release): the project's own download count
