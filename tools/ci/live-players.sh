@@ -102,13 +102,19 @@ else
     for f in "$HOME"/Library/Logs/com.colliderli.iina/*/*.log "$HOME"/Library/Logs/com.colliderli.iina/*.log; do
       [ -f "$f" ] && { echo "-- $f (last lines)"; tail -n 30 "$f"; }
     done
-    ls "$HOME/Library/Logs/DiagnosticReports" /Library/Logs/DiagnosticReports 2> /dev/null | grep -i iina | sed 's/^/crash report: /' || true
+    for f in "$HOME"/Library/Logs/DiagnosticReports/IINA* /Library/Logs/DiagnosticReports/IINA*; do
+      [ -f "$f" ] && {
+        echo "-- crash report $f: why, and the first named frames"
+        grep -oE '"(exception|termination|type|signal|codes|indicator|reason|faultingThread)":("[^"]*"|[0-9]+|\{[^}]*\})' "$f" | head -n 20 || true
+        grep -oE '"symbol":"[^"]*"' "$f" | head -n 25 || true
+      }
+    done
     echo "-- the system log about IINA (last lines):"
     log show --last 3m --style compact --predicate 'process == "IINA"' 2> /dev/null | tail -n 25 || true
-    # GitHub's Intel Macs (the re-run fallback, see ci.yml) do not keep IINA running: it opened its socket and was
-    # found, then quit by itself within seconds (in an earlier run it was never found). There only that case is let
-    # through; IINA still running but not
-    # found fails as anywhere, and every run tries Apple silicon, where IINA runs, first.
+    # GitHub's Intel Macs (the re-run fallback, see ci.yml) do not keep IINA running: it opened its socket, then went
+    # within seconds, three runs in a row (once found before it went; once with a crash report). There only that case
+    # is let through; IINA still running but not found fails as anywhere, and every run tries Apple silicon, where
+    # IINA runs, first.
     if [ "$(uname -m)" = x86_64 ] && ! pgrep -x IINA > /dev/null; then
       echo "::notice title=live players::IINA quit by itself on this Intel Mac (GitHub's Intel Macs do not keep it running); the IINA check counts on Apple silicon"
     else

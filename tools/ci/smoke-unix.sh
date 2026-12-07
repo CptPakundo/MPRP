@@ -121,10 +121,25 @@ if [ -n "$app" ]; then
   [ "$(jq -r .pid "$MPRP_HOME/ipc.json")" = "$server" ] || fail "opening the app again started another copy"
   n="$(pgrep -f "MPRP.app/Contents/MacOS/MPRP" | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || fail "$n copies are running"
-  # the window may come later on a slower machine (an Intel Mac on CI did not show it within 5 s)
+  # up to 30 s for the window, and when it does not come, what tells why (on GitHub's Intel Macs it did not come at
+  # all, twice): whether the program still runs and answers, whether a direct request shows the window, what macOS
+  # logged as errors, and any crash report
   shown=""
   for s in $(seq 5 30); do [ "$(windows "$server" 0)" = 1 ] && { shown=$s; break; }; sleep 1; done
-  [ -n "$shown" ] || { swift tools/ci/windows.swift; fail "the app should show exactly one window of its own (waited 30 s)"; }
+  if [ -z "$shown" ]; then
+    swift tools/ci/windows.swift
+    kill -0 "$server" 2> /dev/null && echo "the program still runs" || echo "the program is gone"
+    get state > /dev/null && echo "the program answers" || echo "the program does not answer"
+    post open > /dev/null && echo "asked the program itself to show its window" || echo "the request to show the window failed"
+    sleep 10
+    echo "windows of its own after that: $(windows "$server" 0)"
+    echo "-- errors macOS logged for the app (last lines):"
+    log show --last 3m --style compact --predicate 'process == "MPRP" AND (messageType == error OR messageType == fault)' 2> /dev/null | tail -n 30 || true
+    for f in "$HOME"/Library/Logs/DiagnosticReports/MPRP* "$HOME"/Library/Logs/DiagnosticReports/com.apple.WebKit* /Library/Logs/DiagnosticReports/MPRP*; do
+      [ -f "$f" ] && { echo "-- crash report $f:"; grep -oE '"(exception|termination|type|signal|codes|indicator|reason|faultingThread)":("[^"]*"|[0-9]+|\{[^}]*\})' "$f" | head -n 20 || true; }
+    done
+    fail "the app should show exactly one window of its own (waited 30 s)"
+  fi
   echo "window shown after about $shown s"
   ! pgrep -f -- "--user-data-dir=$MPRP_HOME/window" > /dev/null || fail "a browser was started for the window"
   post open > /dev/null # once more: the same window comes forward, no second one
