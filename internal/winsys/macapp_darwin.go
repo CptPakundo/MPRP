@@ -197,8 +197,12 @@ static void macShowWindow(const char *url) {
 			window.title = @"MPRP";
 			window.delegate = controller;
 			window.minSize = NSMakeSize(420, 400);
-			// minimized, the window shows in the Dock as the app's logo (a web view's snapshot comes out blank)
-			window.miniwindowImage = NSApp.applicationIconImage;
+			// minimized, the window shows in the Dock as the app's logo (a web view's snapshot comes out blank). Read
+			// from the app's own icon file: NSApp.applicationIconImage asks macOS's icon service and waits for its
+			// answer here, on the main thread, and on a Mac whose icon service did not answer (an Intel Mac on CI)
+			// the window never came (and the main thread, which also runs the menu, waited for good).
+			NSString *icon = [[NSBundle mainBundle] pathForResource:@"MPRP" ofType:@"icns"];
+			if (icon) window.miniwindowImage = [[NSImage alloc] initWithContentsOfFile:icon];
 			[window center];
 			[window setFrameAutosaveName:@"Settings"];
 			web = [[WKWebView alloc] initWithFrame:window.contentView.bounds configuration:[WKWebViewConfiguration new]];
