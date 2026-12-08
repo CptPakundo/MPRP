@@ -144,7 +144,9 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 			// the switch would only flip back at the next redraw, with "Saved." shown: say so, and keep the saved value
 			// matching the system
 			undo, _ := jsonx.Parse(`{"app":{"autoStart":` + strconv.FormatBool(!after.AutoStart) + `}}`)
-			_ = a.st.Update(undo.(*jsonx.Obj))
+			if err := a.st.Update(undo.(*jsonx.Obj)); err != nil {
+				a.log("WARN", "Could not set the saved value back ("+err.Error()+").")
+			}
 			name := "Start at login"
 			if winsys.IsWindows {
 				name = "Start with Windows"

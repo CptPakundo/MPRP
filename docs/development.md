@@ -428,7 +428,8 @@ A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in
 (`Settings`, `Accounts` for what a sign-in writes, `Secrets` for its tokens and keys, `Hooks` for catalog addresses)
 and its default in `DefaultConfig()` (`TestEverySettingHasAReach`); a `Field` in `store/schema.go` if it belongs in the
 window (int fields need Min/Max; `secret` for passwords and keys); a row in `docs/config.md` with the default in JSON
-form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is private (shown as "(set)").
+form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is private (shown as "(set)"). A setting that
+hides something from the status must hide it in the log and in Copy diagnostics ("Why this title") too.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
 
 ### A new catalog service

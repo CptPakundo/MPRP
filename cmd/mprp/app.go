@@ -284,7 +284,9 @@ func (a *app) startWrites(firstRun bool) {
 	if !firstRun && !st.App().WelcomeSeen {
 		// an install that existed before the welcome card was added has no need of it
 		if p, err := jsonx.Parse(`{"app":{"welcomeSeen":true}}`); err == nil {
-			_ = st.Update(p.(*jsonx.Obj))
+			if err := st.Update(p.(*jsonx.Obj)); err != nil {
+				a.log("WARN", "Could not mark the welcome card as seen ("+err.Error()+"): it may show once.")
+			}
 		}
 	}
 	if n, wrote, err := st.MigrateMatchFixes(); err != nil {
@@ -305,7 +307,9 @@ func (a *app) writeIPC(port int) {
 		tmp := f + ".tmp"
 		if os.WriteFile(tmp, b, 0o600) != nil || os.Rename(tmp, f) != nil {
 			_ = os.Remove(tmp)
-			_ = os.WriteFile(f, b, 0o600)
+			if err := os.WriteFile(f, b, 0o600); err != nil {
+				a.log("WARN", "Could not write "+filepath.Base(f)+" ("+err.Error()+"): a second start will not find this copy.")
+			}
 		}
 	}
 }

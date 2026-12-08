@@ -53,7 +53,9 @@ func TestAutostartRegistryRoundTrip(t *testing.T) {
 	if !ok || data != runCommand(exe, os.Getenv("MPRP_HOME")) {
 		t.Errorf("stored command %q, want %q", data, runCommand(exe, os.Getenv("MPRP_HOME")))
 	}
-	SetAutoStart(false, exe)
+	if !SetAutoStart(false, exe) {
+		t.Error("removing the Run value reported a failure")
+	}
 	if GetAutoStart(exe) {
 		t.Error("still on after removing it")
 	}
