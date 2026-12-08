@@ -1,0 +1,359 @@
+// The lookups that add to a match: runtimes, AniList and IMDb ids, genres, rating and other names.
+
+package artwork
+
+import (
+	"strings"
+	"sync"
+
+	"github.com/CptPakundo/MPRP/internal/core"
+)
+
+// ---- lookups that enrich a match ------------------------------------------------------
+
+// findAniList: same title on AniList: exact name (any title or synonym) and a year within one.
+func (a *Artwork) findAniList(b *core.Art) (*core.ArtAlt, error) {
+	types := []string{"series", "movie"}
+	if b.Type == "movie" {
+		types = []string{"movie", "series"}
+	}
+	for _, typ := range types {
+		list, err := a.provs["anilist"].Search(a, typ, b.Name, nil)
+		if err != nil {
+			return nil, err
+		}
+		y := 0
+		if b.Year != core.NA {
+			y = b.Year
+		}
+		c := pickMatch(list, b.Name, y, typ == "movie", PickOpts{ExactOnly: true, Earliest: true})
+		if c != nil && c.Alt != nil && (c.Alt.English != "" || c.Alt.Romaji != "") {
+			return c.Alt, nil
+		}
+	}
+	return nil, nil
+}
+
+var (
+	reHours = re(`(\d+)\s*h`, "i")
+	reMins  = re(`(\d+)\s*m`, "i")
+)
+
+func minutesOf(v any) int {
+	s := str(v) // a falsy value (nil, false, 0, NaN) prints as text without "<n>h" or "<n>m", so it gives 0
+	h, m := reHours.Exec(s), reMins.Exec(s)
+	if h == nil && m == nil {
+		return 0
+	}
+	total := 0
+	if h != nil {
+		n, _ := core.ParseIntPrefix(h.Str(1))
+		total += n * 60
+	}
+	if m != nil {
+		n, _ := core.ParseIntPrefix(m.Str(1))
+		total += n
+	}
+	return total
+}
+
+// attachRuntimes: IMDb's search results carry no runtime. For same-named candidates, read it from Cinemeta.
+func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
+	if !a.cfg.SourceOn("cinemeta") {
+		return
+	}
+	want := normTitle(query)
+	var group []*Cand
+	for _, c := range list {
+		if anyName(c, func(n string) bool {
+			nn := normTitle(n)
+			return nn == want || (strings.HasPrefix(nn, want) && normTitle(firstSeg(n)) == want)
+		}) {
+			group = append(group, c)
+		}
+	}
+	if len(group) > maxRuntimeGroup {
+		group = group[:maxRuntimeGroup]
+	}
+	if len(group) < minRuntimeGroup {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, c := range group {
+		wg.Add(1)
+		go func(c *Cand) {
+			defer wg.Done()
+			defer func() {
+				if r := recover(); r != nil {
+					a.warnOnce("panic:runtime", "A cover lookup failed unexpectedly.")
+				}
+			}()
+			id := imdbIDFrom(c.URL)
+			if id == "" {
+				return
+			}
+			a.mu.Lock()
+			_, have := a.runtimes[id]
+			if !have {
+				a.runtimes[id] = 0
+			}
+			a.mu.Unlock()
+			if !have {
+				kind := "series"
+				if typ == "movie" {
+					kind = "movie"
+				}
+				j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
+				a.mu.Lock()
+				if err != nil {
+					delete(a.runtimes, id)
+				} else {
+					a.runtimes[id] = minutesOf(get(j, "meta", "runtime"))
+				}
+				a.mu.Unlock()
+			}
+			a.mu.Lock()
+			rt := a.runtimes[id]
+			a.mu.Unlock()
+			if rt > 0 {
+				c.Runtime = rt
+			}
+		}(c)
+	}
+	wg.Wait()
+}
+
+func cleanList(v any) []string {
+	var out []string
+	for _, x := range asArr(v) {
+		if s, ok := x.(string); ok && core.Trim(s) != "" {
+			out = append(out, core.Trim(s))
+		}
+	}
+	return out
+}
+
+// fetchInfo: genres, rating, director from Cinemeta (keyed by IMDb id) for the second line of the presence.
+func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
+	j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+typ+"/"+imdb+".json", reqInit{TimeoutMs: cinemetaInfoTimeoutMs})
+	if err != nil {
+		return nil, err
+	}
+	m := get(j, "meta")
+	if !truthy(m) {
+		return nil, nil
+	}
+	info := &core.ArtInfo{Genres: cleanList(firstTruthy(get(m, "genres"), get(m, "genre")))}
+	if len(info.Genres) > maxGenres {
+		info.Genres = info.Genres[:maxGenres]
+	}
+	rating := core.ParseFloatPrefix(str(get(m, "imdbRating")))
+	if rating > 0 {
+		info.Rating = jsRound(rating*10) / 10
+	}
+	if d := cleanList(get(m, "director")); len(d) > 0 {
+		info.Director = d[0]
+	}
+	return info, nil
+}
+
+type imdbFound struct{ id, typ string }
+
+// findImdbId: same title in IMDb's search -> its id. Catalogs spell names differently, so it tries the catalog's
+// name and the file's name, and accepts an exact name, or a candidate holding every word of the file's name when
+// the years agree.
+func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error) {
+	if !a.cfg.SourceOn("imdb") || a.provs["imdb"] == nil {
+		return nil, nil
+	}
+	first := "series"
+	if b.Type == "movie" {
+		first = "movie"
+	}
+	var names []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			names = append(names, s)
+		}
+	}
+	add(b.Name)
+	if b.Alt != nil {
+		add(b.Alt.English)
+		add(b.Alt.Romaji)
+	}
+	if media != nil {
+		add(media.Title)
+		for _, v := range titleVariants(media, media.Title) {
+			add(v.query)
+		}
+	}
+	by := 0
+	if b.Year != core.NA {
+		by = b.Year
+	}
+	yearOk := func(c *Cand) bool { return by == 0 || c.Year == 0 || abs(c.Year-by) <= 1 }
+	second := "movie"
+	if first == "movie" {
+		second = "series"
+	}
+	for _, typ := range []string{first, second} {
+		for _, q := range names {
+			all, err := a.provs["imdb"].Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
+			if err != nil {
+				return nil, err
+			}
+			var list []*Cand
+			for _, c := range all {
+				if yearOk(c) {
+					list = append(list, c)
+				}
+			}
+			c := pickMatch(list, q, by, typ == "movie", PickOpts{ExactOnly: true})
+			if c == nil && media != nil && media.Title != "" {
+				var want []string
+				for _, w := range words(media.Title) {
+					if !reArticleOf.Test(w) {
+						want = append(want, w)
+					}
+				}
+				if len(want) >= minAlternateWords {
+					for _, x := range list {
+						have := map[string]bool{}
+						for _, n := range x.Titles {
+							for _, w := range words(n) {
+								have[w] = true
+							}
+						}
+						all := true
+						for _, w := range want {
+							if !have[w] {
+								all = false
+							}
+						}
+						if all {
+							c = x
+							break
+						}
+					}
+				}
+			}
+			// IMDb found it through an alternate title: trust that when the year agrees.
+			if c == nil && by != 0 && len(list) > 0 && list[0].ViaAlias && list[0].Year != 0 && abs(list[0].Year-by) <= 1 {
+				c = list[0]
+			}
+			if c != nil && imdbIDFrom(c.URL) != "" {
+				return &imdbFound{imdbIDFrom(c.URL), typ}, nil
+			}
+		}
+	}
+	return nil, nil
+}
+
+func infoSummary(inf *core.ArtInfo) string {
+	var parts []string
+	if len(inf.Genres) > 0 {
+		parts = append(parts, strings.Join(inf.Genres, "/"))
+	}
+	if inf.Rating != 0 {
+		parts = append(parts, "★"+numStr(inf.Rating))
+	}
+	if inf.Director != "" {
+		parts = append(parts, inf.Director)
+	}
+	return strings.Join(parts, ", ")
+}
+
+func hasInfoData(i *core.ArtInfo) bool { return i != nil && (len(i.Genres) > 0 || i.Rating != 0) }
+
+// richInfo adds genres and a rating to base, from AniList's own data or from Cinemeta through an IMDb id.
+func (j *lookupJob) richInfo(base *core.Art) {
+	a, media := j.a, j.media
+	a.mu.Lock()
+	need := j.needInfo(base)
+	a.mu.Unlock()
+	if !need {
+		return
+	}
+	if base.Source == "AniList" && hasInfoData(base.AniInfo) {
+		base.Info = base.AniInfo // AniList answered with genres and a score already: no second catalog needed
+		a.log("INFO", `Info for "`+media.Title+`" from AniList: `+infoSummary(base.Info)+`.`)
+		return
+	}
+	if !a.cfg.SourceOn("cinemeta") {
+		return
+	}
+	why := "no data"
+	var found *imdbFound
+	if j.infoIDOf(base) == "" {
+		found, _ = a.findImdbId(base, media) // AniList/TVmaze hits carry no IMDb id
+	}
+	imdbID := j.infoIDOf(base)
+	if imdbID == "" && found != nil {
+		imdbID = found.id
+	}
+	if imdbID == "" {
+		why = "no IMDb id found"
+	}
+	if found != nil {
+		ids := core.ArtIDs{}
+		if base.IDs != nil {
+			ids = *base.IDs
+		}
+		ids.Imdb = found.id
+		base.IDs = &ids
+	}
+	var inf *core.ArtInfo
+	if imdbID != "" {
+		typ := "series"
+		if found != nil {
+			typ = found.typ
+		} else if base.Type == "movie" {
+			typ = "movie"
+		}
+		var err error
+		inf, err = a.fetchInfo(typ, imdbID)
+		if err != nil {
+			why = err.Error()
+			if why == "" {
+				why = "error"
+			}
+			inf = nil
+		}
+	}
+	if inf != nil {
+		base.Info = inf
+		s := infoSummary(inf)
+		if s == "" {
+			s = "none"
+		}
+		a.log("INFO", `Info for "`+media.Title+`": `+s+`.`)
+	} else if hasInfoData(base.AniInfo) {
+		base.Info = base.AniInfo // IMDb/Cinemeta didn't answer: AniList's own data will do
+		a.log("WARN", `No IMDb info for "`+media.Title+`" (`+why+`); using AniList's genres and score.`)
+	} else {
+		j.miss(j.infoKey, retryMissTTL)
+		a.log("WARN", `No genres/rating for "`+media.Title+`" (`+why+`); will retry in 5 minutes. Set richInfo: false to hide this line.`)
+	}
+}
+
+// altNames adds AniList's English and romaji names to base when it is an anime that has none yet.
+func (j *lookupJob) altNames(base *core.Art) {
+	a := j.a
+	a.mu.Lock()
+	need := j.needAlt(base)
+	a.mu.Unlock()
+	if !need || !a.cfg.SourceOn("anilist") {
+		return
+	}
+	alt, err := a.findAniList(base)
+	if err != nil {
+		j.miss(j.aniKey, retryMissTTL)
+	} else if alt != nil {
+		base.Alt = alt
+		a.log("INFO", `AniList names for "`+base.Name+`": `+joinNonEmpty(" / ", alt.English, alt.Romaji)+`.`)
+	} else {
+		base.AltChecked = true // checked, no AniList entry
+	}
+}

@@ -150,7 +150,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
 | `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy) |
 | `discord` | Discord's local IPC protocol |
-| `artwork`, `jsre` | catalog lookups and episode titles; a regex engine with JavaScript semantics that the matching rules rely on |
+| `artwork`, `jsre` | catalog lookups and episode titles (`cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`, `bulbapedia`; `match`, `text`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the window's layout (`schema.go`), validation; carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
