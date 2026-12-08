@@ -1,4 +1,4 @@
-// TVmaze: the cover search, season names and posters, episode lists, and its candidates.
+// TVmaze: the cover search, season names and posters, pinned pages, episode lists, and its candidates.
 
 package artwork
 
@@ -113,6 +113,34 @@ func tvmazeSeason(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error
 		s.Poster = orStr(get(found, "image", "medium"), str(get(found, "image", "original")))
 	}
 	return s, nil
+}
+
+// tvmazePage reads a pinned TVmaze page, or an IMDb page of a show TVmaze knows by its IMDb id.
+func tvmazePage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	var u string
+	switch e.Catalog {
+	case core.SrcTVmaze:
+		u = a.cfg.TvmazeBase + "/shows/" + e.ID
+	case core.SrcIMDb:
+		u = a.cfg.TvmazeBase + "/lookup/shows?imdb=" + e.ID
+	default:
+		return "", nil, nil
+	}
+	j, err := a.net.getJSON(u, reqInit{})
+	if err != nil {
+		return "", nil, err
+	}
+	if truthy(get(j, "name")) {
+		return "series", tvmazeCand(j), nil
+	}
+	return "", nil, nil
+}
+
+// tvmazeIDs keeps the show's TVmaze id, by which the episode side asks for its episodes.
+func tvmazeIDs(c *Cand, to *core.ArtIDs) {
+	if c.Ref != "" {
+		to.Tvmaze = c.Ref
+	}
 }
 
 // tvmazeCand reads one TVmaze show.

@@ -1,4 +1,4 @@
-// TMDB: the cover search, season posters and episode lists, its requests and its candidates.
+// TMDB: the cover search, season posters, pinned pages and episode lists, its requests and its candidates.
 
 package artwork
 
@@ -121,6 +121,32 @@ func tmdbSeason(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error) 
 		s.Poster = posterIf(str(get(j, "poster_path")))
 	}
 	return s, nil
+}
+
+// tmdbPage reads a pinned TMDB page; its kind comes from the page's address.
+func tmdbPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	if e.Catalog != core.SrcTMDB {
+		return "", nil, nil
+	}
+	kind := "movie"
+	if e.Kind == "series" {
+		kind = "tv"
+	}
+	j, err := a.tmdbGet("/"+kind+"/"+e.ID, nil)
+	if err != nil {
+		return "", nil, err
+	}
+	if truthy(get(j, "id")) {
+		return e.Kind, tmdbCand(j, kind), nil
+	}
+	return "", nil, nil
+}
+
+// tmdbIDs keeps a show's TMDB id, by which the episode side asks for its seasons (a movie's id is of another list).
+func tmdbIDs(c *Cand, to *core.ArtIDs) {
+	if c.Kind == "tv" && c.Ref != "" {
+		to.Tmdb = c.Ref
+	}
 }
 
 // tmdbCand reads one TMDB result; kind is "movie" or "tv".

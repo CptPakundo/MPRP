@@ -159,6 +159,7 @@ func (j *lookupJob) needInfo(b *core.Art) bool {
 
 func (j *lookupJob) needAlt(b *core.Art) bool {
 	cfg := j.a.cfg
+	// the other names come from AniList (altNames): a match found there brought its own
 	return b != nil && cfg.AnimeTitles != "file" && cfg.SourceOn(core.SrcAniList) && b.Source != core.NameAniList && b.Source != core.NameOverride && b.Alt == nil && !b.AltChecked &&
 		b.Info != nil && slices.Contains(b.Info.Genres, "Animation") && !j.a.missed(j.aniKey)
 }

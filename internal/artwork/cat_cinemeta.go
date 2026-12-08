@@ -1,4 +1,4 @@
-// Cinemeta (Stremio's IMDb-keyed catalog): the cover search and episode lists, and its candidates.
+// Cinemeta (Stremio's IMDb-keyed catalog): the cover search, pinned IMDb pages, episode lists, and its candidates.
 
 package artwork
 
@@ -59,6 +59,25 @@ func cinemetaEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx
 		out = append(out, EpItem{Season: s, Number: epNumF(num), Name: str(firstTruthy(get(v, "name"), get(v, "title")))})
 	}
 	return out, nil
+}
+
+// cinemetaPage reads a pinned IMDb page, which Cinemeta files under its kind: asked as a show, then as a movie.
+func cinemetaPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	if e.Catalog != core.SrcIMDb {
+		return "", nil, nil
+	}
+	var kept error
+	for _, typ := range []string{"series", "movie"} {
+		j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+typ+"/"+e.ID+".json", reqInit{})
+		if err != nil {
+			kept = keepErr(kept, err)
+			continue
+		}
+		if m := get(j, "meta"); truthy(get(m, "name")) {
+			return typ, cinemetaCand(m), nil
+		}
+	}
+	return "", nil, kept
 }
 
 // cinemetaCand reads one Cinemeta meta.

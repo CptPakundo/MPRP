@@ -1,4 +1,4 @@
-// Kitsu: the cover search for anime, an entry's episode list, and its candidates.
+// Kitsu: the cover search for anime, pinned pages, an entry's episode list, and its candidates.
 
 package artwork
 
@@ -62,6 +62,32 @@ func kitsuEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) (
 		out = append(out, EpItem{Season: float64(season), Number: epNumF(get(x, "number")), Name: name, Entry: true})
 	}
 	return out, nil
+}
+
+// kitsuPage reads a pinned Kitsu page, whose address names the entry by its slug.
+func kitsuPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	if e.Catalog != core.SrcKitsu {
+		return "", nil, nil
+	}
+	j, err := a.net.getJSON(a.cfg.KitsuBase+"/anime?filter[slug]="+encURI(e.ID), reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
+	if err != nil {
+		return "", nil, err
+	}
+	if d := asArr(get(j, "data")); len(d) > 0 {
+		typ := "series"
+		if get(d[0], "attributes", "subtype") == "movie" {
+			typ = "movie"
+		}
+		return typ, kitsuCand(d[0]), nil
+	}
+	return "", nil, nil
+}
+
+// kitsuIDs keeps the entry's Kitsu id, by which the episode side reads that entry's own episode list.
+func kitsuIDs(c *Cand, to *core.ArtIDs) {
+	if c.Ref != "" {
+		to.Kitsu = c.Ref
+	}
 }
 
 // kitsuCand reads one Kitsu entry.

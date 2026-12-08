@@ -40,10 +40,29 @@ type Provider struct {
 	Enabled                                 func(cfg *core.Config) bool
 	Search                                  func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error)
 	Season                                  func(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error)
+
+	// page reads a catalog page a fix pins, of the catalogs whose pages it knows (pageReaders); nil: it reads none.
+	page pageFunc
+	// ids copies the catalog's own id of a candidate into the match's ids, so the episode side can ask by it.
+	ids func(c *Cand, to *core.ArtIDs)
+	// anime: the catalog lists only anime, so a show matched there is anime.
+	anime bool
+	// standsInFor is the id of the catalog whose entries this one lists: the dialog does not ask both.
+	standsInFor string
 }
 
 func (p *Provider) handles(t string) bool {
 	return slices.Contains(p.Types, t)
+}
+
+// providerNamed is the catalog whose match name (Art.Source) is name, or nil (the user's own cover, Bulbapedia).
+func (a *Artwork) providerNamed(name string) *Provider {
+	for _, p := range a.provs {
+		if p.Label == name {
+			return p
+		}
+	}
+	return nil
 }
 
 func nonEmptyTitles(vals ...any) []string {
@@ -80,42 +99,42 @@ func buildProviders() map[string]*Provider {
 	// Official API, best data. Needs a free key (tmdbApiKey); skipped without one.
 	P[core.SrcTMDB] = &Provider{
 		Label: core.NameTMDB, Types: []string{"movie", "series"},
-		Enabled: tmdbUsable, Search: tmdbSearch, Season: tmdbSeason,
+		Enabled: tmdbUsable, Search: tmdbSearch, Season: tmdbSeason, page: tmdbPage, ids: tmdbIDs,
 	}
 
-	// Stremio's keyless IMDb-id catalog.
+	// Stremio's keyless IMDb-id catalog. It lists IMDb's entries, so the dialog asks it only when IMDb is off.
 	P[core.SrcCinemeta] = &Provider{
 		Label: core.NameCinemeta, Types: []string{"movie", "series"},
-		Search: cinemetaSearch,
+		Search: cinemetaSearch, page: cinemetaPage, standsInFor: core.SrcIMDb,
 	}
 
 	// IMDb's own search-box backend (unofficial, keyless). Finds titles Cinemeta's search misses.
 	P[core.SrcIMDb] = &Provider{
 		Label: core.NameIMDb, Types: []string{"movie", "series"}, TrustAlias: true, Ranked: true,
-		Search: imdbSearch,
+		Search: imdbSearch, page: imdbPage,
 	}
 
 	// Worldwide TV (including non-English shows). Keyless.
 	P[core.SrcTVmaze] = &Provider{
 		Label: core.NameTVmaze, Types: []string{"series"},
-		Search: tvmazeSearch, Season: tvmazeSeason,
+		Search: tvmazeSearch, Season: tvmazeSeason, page: tvmazePage, ids: tvmazeIDs,
 	}
 
 	// Anime: matches romaji, English and native titles plus synonyms. Keyless GraphQL.
 	P[core.SrcAniList] = &Provider{
-		Label: core.NameAniList, Types: []string{"movie", "series"}, Earliest: true,
-		Search: anilistSearch,
+		Label: core.NameAniList, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+		Search: anilistSearch, page: anilistPage,
 	}
 
 	// Anime, second opinion: Kitsu (keyless JSON:API).
 	P[core.SrcKitsu] = &Provider{
-		Label: core.NameKitsu, Types: []string{"movie", "series"}, Earliest: true,
-		Search: kitsuSearch,
+		Label: core.NameKitsu, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+		Search: kitsuSearch, page: kitsuPage, ids: kitsuIDs,
 	}
 
 	// Anime, third opinion: Jikan (MyAnimeList's unofficial API). Rate-limited, so it goes last.
 	P[core.SrcJikan] = &Provider{
-		Label: core.NameJikan, Types: []string{"movie", "series"}, Earliest: true,
+		Label: core.NameJikan, Types: []string{"movie", "series"}, Earliest: true, anime: true,
 		Search: jikanSearch,
 	}
 

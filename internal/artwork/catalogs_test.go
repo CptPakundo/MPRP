@@ -250,6 +250,11 @@ func TestPinnedPageFallback(t *testing.T) {
 			nil, "", "", "", allFour, "HTTP 503"},
 		{"latest unavailable wins", map[string]pageAnswer{"imdb": status(503), "cinemeta/series": status(404), "tvmaze": status(500)},
 			nil, "", "", "", allFour, "HTTP 500"},
+		// the same between Cinemeta's two requests (as a series, then as a movie)
+		{"cinemeta series unavailable", map[string]pageAnswer{"imdb": status(404), "cinemeta/series": status(503), "cinemeta/movie": status(404), "tvmaze": status(410)},
+			nil, "", "", "", allFour, "HTTP 503"},
+		{"cinemeta movie unavailable", map[string]pageAnswer{"imdb": status(404), "cinemeta/series": status(404), "cinemeta/movie": status(503), "tvmaze": status(410)},
+			nil, "", "", "", allFour, "HTTP 503"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

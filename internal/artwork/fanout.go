@@ -86,14 +86,8 @@ func (a *Artwork) idsOf(p *Provider, c *Cand) *core.ArtIDs {
 	if im := imdbIDFrom(c.URL); im != "" {
 		ids.Imdb = im
 	}
-	if p.Label == core.NameTVmaze && c.Ref != "" {
-		ids.Tvmaze = c.Ref
-	}
-	if p.Label == core.NameTMDB && c.Kind == "tv" && c.Ref != "" {
-		ids.Tmdb = c.Ref
-	}
-	if p.Label == core.NameKitsu && c.Ref != "" {
-		ids.Kitsu = c.Ref
+	if p.ids != nil {
+		p.ids(c, ids)
 	}
 	return ids
 }

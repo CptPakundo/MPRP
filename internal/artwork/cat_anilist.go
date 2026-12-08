@@ -1,4 +1,4 @@
-// AniList: the cover search for anime and its candidates.
+// AniList: the cover search for anime, pinned pages, and its candidates.
 
 package artwork
 
@@ -36,6 +36,30 @@ func anilistSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, e
 		out = append(out, anilistCand(m))
 	}
 	return out, nil
+}
+
+// anilistPage reads a pinned AniList page by the entry's id.
+func anilistPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	if e.Catalog != core.SrcAniList {
+		return "", nil, nil
+	}
+	id, _ := strconv.Atoi(e.ID)
+	body := jsonString(struct {
+		Query     string         `json:"query"`
+		Variables map[string]int `json:"variables"`
+	}{"query ($id: Int) { Media(id: $id, type: ANIME) { " + anilistFields + " } }", map[string]int{"id": id}})
+	j, err := a.net.getJSON(a.cfg.AnilistURL, reqInit{Method: "POST", Headers: map[string]string{"Content-Type": "application/json", "Accept": "application/json"}, Body: body})
+	if err != nil {
+		return "", nil, err
+	}
+	if m := get(j, "data", "Media"); truthy(get(m, "siteUrl")) {
+		typ := "series"
+		if get(m, "format") == "MOVIE" {
+			typ = "movie"
+		}
+		return typ, anilistCand(m), nil
+	}
+	return "", nil, nil
 }
 
 // anilistCand reads one AniList entry.

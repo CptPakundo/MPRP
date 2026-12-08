@@ -1,4 +1,4 @@
-// IMDb: its ids and addresses, and the cover search through its own search-box backend.
+// IMDb: its ids and addresses, and the cover search and pinned pages through its own search-box backend.
 
 package artwork
 
@@ -68,6 +68,25 @@ func imdbSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, erro
 		}
 	}
 	return list, nil
+}
+
+// imdbPage reads a pinned IMDb page: the search-box backend answers an IMDb id as a search for it.
+func imdbPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+	if e.Catalog != core.SrcIMDb {
+		return "", nil, nil
+	}
+	j, err := a.net.getJSON(a.cfg.ImdbSuggestBase+"/suggestion/t/"+e.ID+".json", reqInit{})
+	for _, d := range asArr(get(j, "d")) {
+		if str(get(d, "id")) != e.ID {
+			continue
+		}
+		typ := "movie"
+		if q := str(get(d, "qid")); q == "tvSeries" || q == "tvMiniSeries" {
+			typ = "series"
+		}
+		return typ, imdbCand(d), nil
+	}
+	return "", nil, err
 }
 
 // imdbCand reads one IMDb suggestion.
