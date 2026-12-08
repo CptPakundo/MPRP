@@ -13,6 +13,14 @@ import (
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
+// When the players are closed for the setup, they are looked at every closeCheckStep; the polite request gets
+// closeGraceWait to take effect before the players are forced, which gets closeForceWait.
+const (
+	closeCheckStep = 500 * time.Millisecond
+	closeGraceWait = 10 * time.Second
+	closeForceWait = 3 * time.Second
+)
+
 // SetupResult is the answer of SetUpPlayers.
 type SetupResult struct {
 	OK         bool     `json:"ok"`
@@ -254,11 +262,11 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 			return len(runningPlayers()) > 0 || (len(vlc.exes) > 0 && len(runningExes([]player{vlcPlayer})) > 0)
 		}
 		// The players write their settings while they exit, so a slow exit gets time before it is forced.
-		if !waitUntilGone(stillOpen, 500*time.Millisecond, 10*time.Second) {
+		if !waitUntilGone(stillOpen, closeCheckStep, closeGraceWait) {
 			for _, n := range procs {
 				run("taskkill", "/F", "/IM", n+".exe")
 			}
-			waitUntilGone(stillOpen, 500*time.Millisecond, 3*time.Second)
+			waitUntilGone(stillOpen, closeCheckStep, closeForceWait)
 		}
 		if len(vlc.exes) > 0 {
 			vlc.read() // VLC may have saved its settings on the way out
