@@ -142,7 +142,7 @@ func (w *Watcher) Now() *core.Info {
 
 // Run follows the library until ctx ends.
 func (w *Watcher) Run(ctx context.Context) {
-	wait := w.every()
+	b := remote.NewBackoff(w.every())
 	for ctx.Err() == nil {
 		err := w.poll(ctx)
 		if ctx.Err() != nil {
@@ -155,13 +155,11 @@ func (w *Watcher) Run(ctx context.Context) {
 			next = keyRefusedWait
 		case err != nil:
 			w.SetProblem(fmt.Sprintf("Could not reach Stremio's library (%s).", remote.Reason(err)), w.Log)
-			if wait < remote.RetryMax {
-				wait *= 2
-			}
-			next = wait
+			b.Grow()
+			next = b.Wait()
 		default:
 			w.SetProblem("", w.Log)
-			wait = w.every()
+			b.Reset()
 		}
 		select {
 		case <-ctx.Done():

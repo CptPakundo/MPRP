@@ -25,9 +25,8 @@ const (
 
 // Other limits of the watcher.
 const (
-	// retryFirst is the first wait before reconnecting; each failure doubles it up to remote.RetryMax.
-	retryFirst = 5 * time.Second
-	// healthyRun is how long a connection must have run for the wait before reconnecting to start over at retryFirst.
+	// healthyRun is how long a connection must have run for the wait before reconnecting to start over at the first
+	// wait (remote.RetryFirst).
 	healthyRun = 2 * time.Minute
 	// identityWait is how long one address gets to answer /identity when the server is looked for.
 	identityWait = 4 * time.Second
@@ -142,11 +141,11 @@ func (w *Watcher) Now() *core.Info {
 
 // Run follows the server until ctx ends, reconnecting after a pause when the connection drops.
 func (w *Watcher) Run(ctx context.Context) {
-	first := retryFirst
+	first := remote.RetryFirst
 	if w.retry > 0 {
 		first = w.retry
 	}
-	wait := first
+	b := remote.NewBackoff(first)
 	for ctx.Err() == nil {
 		started := time.Now()
 		err := w.follow(ctx)
@@ -162,16 +161,14 @@ func (w *Watcher) Run(ctx context.Context) {
 			w.SetProblem(err.Error(), w.Log)
 		}
 		if time.Since(started) > healthyRun {
-			wait = first // it had been working: try again soon
+			b.Reset() // it had been working: try again soon
 		}
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(wait):
+		case <-time.After(b.Wait()):
 		}
-		if wait < remote.RetryMax {
-			wait *= 2
-		}
+		b.Grow()
 	}
 }
 

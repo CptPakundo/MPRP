@@ -91,11 +91,12 @@ func (w *Watcher) Run(ctx context.Context) {
 	if every <= 0 {
 		every = pollEvery
 	}
-	first := retryFirst
+	first := remote.RetryFirst
 	if w.retry > 0 {
 		first = w.retry
 	}
-	wait, ok, seen := first, false, false // ok: the last poll worked; seen: one has worked since the start
+	b := remote.NewBackoff(first)
+	ok, seen := false, false // ok: the last poll worked; seen: one has worked since the start
 	for ctx.Err() == nil {
 		err := w.poll(ctx)
 		if ctx.Err() != nil {
@@ -111,10 +112,8 @@ func (w *Watcher) Run(ctx context.Context) {
 			} else {
 				w.SetProblem(fmt.Sprintf("Could not reach your %s server (%v). Is it running, and can this computer reach it?", w.product(), Reason(err)), w.Log)
 			}
-			next, ok = wait, false
-			if wait < remote.RetryMax {
-				wait *= 2
-			}
+			next, ok = b.Wait(), false
+			b.Grow()
 		} else {
 			if !ok && !seen {
 				w.Log.Print("INFO", "Following your "+w.product()+" server.")
@@ -123,7 +122,8 @@ func (w *Watcher) Run(ctx context.Context) {
 			}
 			seen = true
 			w.SetProblem("", w.Log)
-			ok, wait = true, first
+			ok = true
+			b.Reset()
 		}
 		select {
 		case <-ctx.Done():
@@ -143,8 +143,6 @@ func sameID(a, b string) bool {
 const (
 	// pollEvery is how often the server is asked, unless the watcher sets its own.
 	pollEvery = 5 * time.Second
-	// retryFirst is the first wait after a failed poll; each failure doubles it up to remote.RetryMax.
-	retryFirst = 5 * time.Second
 	// pollWait is how long one poll may take.
 	pollWait = 10 * time.Second
 	// maxReportAge is the longest time since a player's last report that still moves the position on; an older

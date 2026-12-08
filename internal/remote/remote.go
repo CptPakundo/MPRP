@@ -13,9 +13,32 @@ import (
 	"time"
 )
 
-// RetryMax is the longest wait between two tries of a watcher that cannot reach its service: the wait doubles after
-// each failure up to this.
+// RetryFirst is the first wait after a failure of a watcher that reaches a server of its own (Plex, Jellyfin).
+const RetryFirst = 5 * time.Second
+
+// RetryMax: a watcher's wait doubles after each failure while it is below this, so from RetryFirst the waits are 5,
+// 10, 20, 40, 80 s and 160 s after that.
 const RetryMax = 2 * time.Minute
+
+// Backoff is a watcher's wait before its next try after a failure. Each watcher calls Wait, Grow and Reset in its own
+// order.
+type Backoff struct{ first, wait time.Duration }
+
+// NewBackoff is a Backoff whose wait starts, and starts over, at first.
+func NewBackoff(first time.Duration) Backoff { return Backoff{first, first} }
+
+// Wait is the current wait.
+func (b *Backoff) Wait() time.Duration { return b.wait }
+
+// Grow doubles the wait while it is below RetryMax.
+func (b *Backoff) Grow() {
+	if b.wait < RetryMax {
+		b.wait *= 2
+	}
+}
+
+// Reset starts the wait over at its first value.
+func (b *Backoff) Reset() { b.wait = b.first }
 
 // LogFunc is where a watcher writes its log lines. A nil LogFunc discards them.
 type LogFunc func(level, msg string)
