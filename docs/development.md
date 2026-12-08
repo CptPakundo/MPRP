@@ -435,6 +435,8 @@ and its default in `DefaultConfig()` (`TestEverySettingHasAReach`); a `Field` in
 window (int fields need Min/Max; `secret` for passwords and keys); a row in `docs/config.md` with the default in JSON
 form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is private (shown as "(set)"). A setting that
 hides something from the status must hide it in the log and in Copy diagnostics ("Why this title") too.
+A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
+`defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
 
 ### A new catalog service
