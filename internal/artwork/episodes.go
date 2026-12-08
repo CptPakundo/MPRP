@@ -5,21 +5,8 @@ import (
 	"slices"
 	"strconv"
 	"sync"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
-)
-
-// Limits of the episode lookups.
-const (
-	// bulbaTimeout is how long a Bulbapedia page request is waited for; bulbaPageTTL is how long the Resolver keeps
-	// a page it read.
-	bulbaTimeout = 10 * time.Second
-	bulbaPageTTL = 6 * time.Hour
-	// kitsuEpisodeLimit is how many entries a Kitsu episode request asks for (the episode, and a possible twin).
-	kitsuEpisodeLimit = 2
-	// jikanEpisodesPerPage is how many episodes one Jikan page holds.
-	jikanEpisodesPerPage = 100
 )
 
 // Looks up the real title of the episode being watched when the filename doesn't carry one
@@ -64,11 +51,6 @@ type epProvider struct {
 	list   func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error)
 }
 
-type bulbaPage struct {
-	until  time.Time
-	titles map[string]string
-}
-
 // Resolver finds episode titles.
 type Resolver struct {
 	a     *Artwork
@@ -103,263 +85,29 @@ func epNumF(v any) float64 {
 	return math.NaN()
 }
 
+// buildProviders is the episode-title catalogs by id; each catalog's code is in its cat_<name>.go.
 func (r *Resolver) buildProviders() map[string]*epProvider {
 	P := map[string]*epProvider{}
-	cfg := r.cfg
-	a := r.a
 
 	// Official API; needs a free key. Handles shows whose season is known.
-	P[core.SrcTMDB] = &epProvider{label: core.NameTMDB, enable: func(c *core.Config) bool { return core.SourceUsable(core.SrcTMDB, c) },
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			season := ctx.seasonNo
-			if ctx.split {
-				season = 1
-			} else if media.Season != core.NA {
-				season = media.Season
-			}
-			if season == core.NA {
-				return nil, nil
-			}
-			id := ids.Tmdb
-			if id == "" {
-				q := params{}
-				headers := tmdbAuth(cfg, &q)
-				q.set("query", ctx.query)
-				j, err := a.net.getJSON(tmdbBase+"/search/tv?"+q.String(), reqInit{Headers: headers})
-				if err != nil {
-					return nil, err
-				}
-				var cands []*Cand
-				for _, x := range asArr(get(j, "results")) {
-					cands = append(cands, &Cand{Titles: nonEmptyTitles(get(x, "name"), get(x, "original_name")), Year: yearOf(get(x, "first_air_date")), ID: str(get(x, "id"))})
-				}
-				if c := pickMatch(cands, ctx.query, ctx.yearFor(media), false, PickOpts{ExactOnly: true}); c != nil && c.ID != "" {
-					id = c.ID
-				}
-			}
-			if id == "" {
-				return nil, nil
-			}
-			j, err := a.tmdbGet("/tv/"+id+"/season/"+strconv.Itoa(season), nil)
-			if err != nil {
-				return nil, err
-			}
-			var out []EpItem
-			for _, e := range asArr(get(j, "episodes")) {
-				out = append(out, EpItem{Season: float64(season), Number: epNumF(get(e, "episode_number")), Name: str(get(e, "name"))})
-			}
-			return out, nil
-		}}
+	P[core.SrcTMDB] = &epProvider{label: core.NameTMDB, enable: tmdbUsable, list: tmdbEpisodes}
 
 	// Keyless, covers most TV (and plenty of anime). Specials have no number and are skipped.
-	P[core.SrcTVmaze] = &epProvider{label: core.NameTVmaze,
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			id := ids.Tvmaze
-			if id == "" && ids.Imdb != "" {
-				j, err := a.net.getJSON(cfg.TvmazeBase+"/lookup/shows?imdb="+ids.Imdb, reqInit{})
-				if err != nil {
-					return nil, err
-				}
-				if truthy(get(j, "id")) {
-					id = str(get(j, "id"))
-				}
-			}
-			if id == "" {
-				arr, err := a.net.getJSON(cfg.TvmazeBase+"/search/shows?q="+r.enc(ctx.query), reqInit{LateMs: tvmazeLateMs})
-				if err != nil {
-					return nil, err
-				}
-				var cands []*Cand
-				for _, x := range asArr(arr) {
-					s := get(x, "show")
-					if truthy(s) {
-						cands = append(cands, &Cand{Titles: nonEmptyTitles(get(s, "name")), Year: yearOf(get(s, "premiered")), ID: str(get(s, "id"))})
-					}
-				}
-				if c := pickMatch(cands, ctx.query, ctx.yearFor(media), false, PickOpts{ExactOnly: true}); c != nil {
-					id = c.ID
-				}
-			}
-			if id == "" {
-				return nil, nil
-			}
-			eps, err := a.net.getJSON(cfg.TvmazeBase+"/shows/"+id+"/episodes", reqInit{})
-			if err != nil {
-				return nil, err
-			}
-			var out []EpItem
-			for _, e := range asArr(eps) {
-				if !truthy(e) || get(e, "number") == nil {
-					continue
-				}
-				s, ok := numOK(get(e, "season"))
-				if !ok || s < 1 {
-					continue
-				}
-				if t := get(e, "type"); truthy(t) && t != "regular" {
-					continue
-				}
-				out = append(out, EpItem{Season: s, Number: epNumF(get(e, "number")), Name: str(get(e, "name"))})
-			}
-			return out, nil
-		}}
+	P[core.SrcTVmaze] = &epProvider{label: core.NameTVmaze, list: tvmazeEpisodes}
 
 	// Production codes (AB065, CD012...) are Bulbapedia's own episode numbers.
-	P[core.SrcBulbapedia] = &epProvider{label: core.NameBulbapedia, byCode: true,
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			prefix := media.CodePrefix
-			page := bulbapediaPages[prefix]
-			if prefix == "" || page == "" || media.Code == "" || !rePokemon.Test(reNonAZ.ReplaceStr(plain(media.Title), "")) {
-				return nil, nil
-			}
-			n := media.Episode
-			if media.CodeEpisode != core.NA {
-				n = media.CodeEpisode
-			}
-			ns := strconv.Itoa(n)
-			for len(ns) < 3 {
-				ns = "0" + ns
-			}
-			code := prefix + ns
-			pg, err := r.bulbaList(page)
-			if err != nil {
-				return nil, err
-			}
-			name, ok := pg.titles[code]
-			if !ok {
-				return nil, nil
-			}
-			return []EpItem{{Season: float64(ctx.seasonFor(media)), Number: float64(media.Episode), Name: name}}, nil
-		}}
+	P[core.SrcBulbapedia] = &epProvider{label: core.NameBulbapedia, byCode: true, list: bulbapediaEpisodes}
 
 	// Anime entries found on Kitsu: that entry's own episode list (numbering as the entry counts it).
-	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu,
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			if ids.Kitsu == "" || media.Episode == core.NA {
-				return nil, nil
-			}
-			if ctx.laterSeason(media) {
-				return nil, nil
-			}
-			j, err := a.net.getJSON(cfg.KitsuBase+"/anime/"+ids.Kitsu+"/episodes?filter[number]="+strconv.Itoa(media.Episode)+"&page[limit]="+strconv.Itoa(kitsuEpisodeLimit),
-				reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
-			if err != nil {
-				return nil, err
-			}
-			season := ctx.seasonFor(media)
-			var out []EpItem
-			for _, d := range asArr(get(j, "data")) {
-				x := get(d, "attributes")
-				if get(x, "number") == nil {
-					continue
-				}
-				t := get(x, "titles")
-				raw := str(firstTruthy(get(t, "en_us"), get(t, "en"), get(x, "canonicalTitle"), get(t, "en_jp"), ""))
-				name := raw
-				if m := reBang.Exec(raw); m != nil && m.Index() > 0 {
-					name = string([]rune(raw)[:m.Index()+1])
-				}
-				out = append(out, EpItem{Season: float64(season), Number: epNumF(get(x, "number")), Name: name, Entry: true})
-			}
-			return out, nil
-		}}
+	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu, list: kitsuEpisodes}
 
 	// Anime: MyAnimeList's episode list for the show (through Jikan). It numbers an entry's episodes 1, 2, 3... the way
 	// anime files do, so a long-running show's episode 1100 is simply number 1100, without seasons to count through.
 	// Only asked for anime; a later season ("S02") is an entry of its own there, so it is left to the other sources.
-	P[core.SrcJikan] = &epProvider{label: core.NameJikan,
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			if !ctx.anime || media.Episode == core.NA || media.Episode < 1 {
-				return nil, nil
-			}
-			if ctx.laterSeason(media) {
-				return nil, nil
-			}
-			year := ctx.yearFor(media)
-			key := core.Lower(plain(ctx.query)) + "|" + strconv.Itoa(year)
-			r.mu.Lock()
-			id, known := r.mal[key]
-			r.mu.Unlock()
-			if !known {
-				j, err := a.net.getJSON(cfg.JikanBase+"/anime?q="+r.enc(ctx.query)+"&limit="+strconv.Itoa(animeSearchLimit), reqInit{NoRetryOnTimeout: true})
-				if err != nil {
-					return nil, err
-				}
-				var cands []*Cand
-				for _, m := range asArr(get(j, "data")) {
-					if get(m, "type") == "Movie" {
-						continue
-					}
-					titles := nonEmptyTitles(get(m, "title"), get(m, "title_english"))
-					for _, x := range asArr(get(m, "titles")) {
-						titles = append(titles, nonEmptyTitles(get(x, "title"))...)
-					}
-					cands = append(cands, &Cand{Titles: titles, Year: jikanYear(m), ID: str(get(m, "mal_id"))})
-				}
-				if c := pickMatch(cands, ctx.query, year, false, PickOpts{ExactOnly: true}); c != nil {
-					id = c.ID
-				}
-				r.mu.Lock()
-				r.mal[key] = id
-				r.mu.Unlock()
-			}
-			if id == "" {
-				return nil, nil
-			}
-			page := (media.Episode-1)/jikanEpisodesPerPage + 1
-			j, err := a.net.getJSON(cfg.JikanBase+"/anime/"+id+"/episodes?page="+strconv.Itoa(page), reqInit{NoRetryOnTimeout: true})
-			if err != nil {
-				return nil, err
-			}
-			season := ctx.seasonFor(media)
-			var out []EpItem
-			for _, e := range asArr(get(j, "data")) {
-				out = append(out, EpItem{Season: float64(season), Number: epNumF(get(e, "mal_id")), Name: str(firstTruthy(get(e, "title"), "")), Entry: true})
-			}
-			return out, nil
-		}}
+	P[core.SrcJikan] = &epProvider{label: core.NameJikan, list: jikanEpisodes}
 
 	// Stremio's IMDb-keyed catalog: full episode list per IMDb id.
-	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta,
-		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
-			imdb := ids.Imdb
-			if imdb == "" {
-				j, err := a.net.getJSON(cfg.CinemetaBase+"/catalog/series/top/search="+r.enc(ctx.query)+".json", reqInit{})
-				if err != nil {
-					return nil, err
-				}
-				var cands []*Cand
-				for _, m := range asArr(get(j, "metas")) {
-					cands = append(cands, &Cand{Titles: nonEmptyTitles(get(m, "name")), Year: yearOf(get(m, "releaseInfo")), ID: str(firstTruthy(get(m, "imdb_id"), get(m, "id")))})
-				}
-				if c := pickMatch(cands, ctx.query, ctx.yearFor(media), false, PickOpts{ExactOnly: true}); c != nil && reTT.Test(c.ID) {
-					imdb = c.ID
-				}
-			}
-			if imdb == "" {
-				return nil, nil
-			}
-			j, err := a.net.getJSON(cfg.CinemetaBase+"/meta/series/"+imdb+".json", reqInit{})
-			if err != nil {
-				return nil, err
-			}
-			// Cinemeta lists specials as season 0, numbered as the TV databases and media servers number them (S00E01):
-			// used for a file that names season 0, never counted for one without a season
-			specials := media.Season == 0
-			var out []EpItem
-			for _, v := range asArr(get(j, "meta", "videos")) {
-				num := get(v, "episode")
-				if num == nil {
-					num = get(v, "number")
-				}
-				s, ok := numOK(get(v, "season"))
-				if !ok || num == nil || s < 0 || (s == 0 && !specials) {
-					continue
-				}
-				out = append(out, EpItem{Season: s, Number: epNumF(num), Name: str(firstTruthy(get(v, "name"), get(v, "title")))})
-			}
-			return out, nil
-		}}
+	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta, list: cinemetaEpisodes}
 	return P
 }
 

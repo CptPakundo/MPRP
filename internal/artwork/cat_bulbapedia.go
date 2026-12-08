@@ -1,4 +1,4 @@
-// Bulbapedia's episode list pages: reading the wikitext and fetching a page.
+// Bulbapedia: the episode titles of Pokémon by production code, read from its episode list pages.
 
 package artwork
 
@@ -8,6 +8,18 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 )
+
+const (
+	// bulbaTimeout is how long a Bulbapedia page request is waited for; bulbaPageTTL is how long the Resolver keeps
+	// a page it read.
+	bulbaTimeout = 10 * time.Second
+	bulbaPageTTL = 6 * time.Hour
+)
+
+type bulbaPage struct {
+	until  time.Time
+	titles map[string]string
+}
 
 // Bulbapedia's list pages: {{Episodelistbody|AB045|Episode title|<jp>|<translation>|<us date>|<jp date>}}
 var bulbapediaPages = map[string]string{
@@ -139,4 +151,31 @@ func wikiContent(j any) string {
 		c = str(firstTruthy(get(slot, "content"), get(slot, "*")))
 	}
 	return c
+}
+
+// bulbapediaEpisodes is the title of the episode the file's production code names ("AB065"), from Bulbapedia's list.
+func bulbapediaEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
+	prefix := media.CodePrefix
+	page := bulbapediaPages[prefix]
+	if prefix == "" || page == "" || media.Code == "" || !rePokemon.Test(reNonAZ.ReplaceStr(plain(media.Title), "")) {
+		return nil, nil
+	}
+	n := media.Episode
+	if media.CodeEpisode != core.NA {
+		n = media.CodeEpisode
+	}
+	ns := strconv.Itoa(n)
+	for len(ns) < 3 {
+		ns = "0" + ns
+	}
+	code := prefix + ns
+	pg, err := r.bulbaList(page)
+	if err != nil {
+		return nil, err
+	}
+	name, ok := pg.titles[code]
+	if !ok {
+		return nil, nil
+	}
+	return []EpItem{{Season: float64(ctx.seasonFor(media)), Number: float64(media.Episode), Name: name}}, nil
 }

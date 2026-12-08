@@ -150,7 +150,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
 | `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy) |
 | `discord` | Discord's local IPC protocol |
-| `artwork`, `jsre` | catalog lookups and episode titles (`cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`, `bulbapedia`; `match`, `text`); a regex engine with JavaScript semantics that the matching rules rely on |
+| `artwork`, `jsre` | catalog lookups and episode titles (`cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the window's layout (`schema.go`), validation; carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
@@ -441,9 +441,10 @@ Defaults that change behaviour for existing users need the maintainer's decision
 An entry in `core.Sources` with its id and match name constants (id, label, use, host: it gets its switch on the
 Privacy tab; `Base`, the address the host filter blocks when it is off and Run a check asks; `Usable` if it needs a
 key); a `<Name>Base` field with its default in `core.Config` (tests point it at a fake); its id in the default
-`artworkSources` and/or `episodeSources` (a default change needs the maintainer); the `Provider` in
-`artwork/providers.go` and/or the `epProvider` in `artwork/episodes.go`; a subtest in `internal/artwork/live_test.go`
-(the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
+`artworkSources` and/or `episodeSources` (a default change needs the maintainer); its code (search, season, episode
+list, requests, candidates) in its own `artwork/cat_<name>.go`, with a row for its `Provider` in `buildProviders`
+(`artwork/providers.go`) and/or its `epProvider` in `Resolver.buildProviders` (`artwork/episodes.go`); a subtest in
+`internal/artwork/live_test.go` (the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
 `docs/config.md`.
 
 ### A new outside address
