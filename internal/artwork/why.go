@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 
@@ -90,7 +91,18 @@ func (a *Artwork) Explain(media *core.Media, found *core.Art) []string {
 		add("No episode title found (yet).")
 	}
 	if hasInfoData(found.Info) {
-		add("Genres and rating from Cinemeta.")
+		src := "Cinemeta"
+		if sameInfo(found.Info, found.AniInfo) {
+			src = "AniList" // richInfo copied AniList's data into Info
+		}
+		add("Genres and rating from " + src + ".")
 	}
 	return out
+}
+
+// sameInfo reports whether Info is AniList's own data: richInfo sets Info to AniInfo, and both are saved in the cover
+// cache, so the match survives a restart.
+func sameInfo(info, ani *core.ArtInfo) bool {
+	return hasInfoData(ani) && info != nil && info.Rating == ani.Rating && info.Director == ani.Director &&
+		slices.Equal(info.Genres, ani.Genres)
 }

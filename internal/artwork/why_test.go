@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 	"time"
@@ -72,5 +73,38 @@ func TestExplain(t *testing.T) {
 	var none *Artwork
 	if none.Explain(show, nil) != nil {
 		t.Error("a nil finder should explain nothing")
+	}
+}
+
+func TestExplainNamesTheSourceOfGenresAndRating(t *testing.T) {
+	cfg := core.DefaultConfig()
+	a := New(&cfg, Options{})
+	show := core.ParseMedia("Sample Show - S01E02.mkv", &cfg, nil)
+	ani := core.NewArt()
+	ani.Type, ani.Name, ani.Source = "series", "Sample Show", "AniList"
+	ani.AniInfo = &core.ArtInfo{Genres: []string{"Action"}, Rating: 7.5}
+	ani.Info = ani.AniInfo
+	lines := func(art *core.Art) string { return strings.Join(a.Explain(show, art), "\n") }
+	if got := lines(ani); !strings.Contains(got, "Genres and rating from AniList.") || strings.Contains(got, "Cinemeta") {
+		t.Errorf("AniList data:\n%s", got)
+	}
+
+	// read back from the cover cache: Info and AniInfo are separate values again
+	b, err := json.Marshal(ani)
+	if err != nil {
+		t.Fatal(err)
+	}
+	back := core.NewArt()
+	if err := json.Unmarshal(b, back); err != nil {
+		t.Fatal(err)
+	}
+	if got := lines(back); !strings.Contains(got, "Genres and rating from AniList.") {
+		t.Errorf("AniList data from the cache:\n%s", got)
+	}
+
+	// AniList answered, but Cinemeta's own data was used
+	ani.Info = &core.ArtInfo{Genres: []string{"Animation", "Action"}, Rating: 8.1}
+	if got := lines(ani); !strings.Contains(got, "Genres and rating from Cinemeta.") {
+		t.Errorf("Cinemeta data on an AniList match:\n%s", got)
 	}
 }
