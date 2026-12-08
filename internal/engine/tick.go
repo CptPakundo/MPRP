@@ -1,136 +1,108 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
-// tick is one check: ask the players, then take the status down (clearWhenIdle, clearWhenPausedLong), connect to
-// Discord, or send an update (sendUpdate). e.mu is held between the reads and released around every call that does I/O
-// (a player, Discord, the log), so each helper below says whether it expects it held. Its main section is the one place
-// that takes e.mu by hand rather than in a locked block: it hands the held lock to the two clears.
+// tick is one check: ask the players (observe), decide what to do (decide, under e.mu), then take the status down
+// (clearWhenIdle, clearWhenPausedLong), connect to Discord, or send an update (sendUpdate). e.mu is released around
+// every call that does I/O (a player, Discord, the log), so each helper below says whether it expects it held. Its
+// main section is the one place that takes e.mu by hand rather than in a locked block: it hands the held lock to the
+// two clears.
 func (e *Engine) tick(r *run) {
 	if e.rest(r) {
 		return
 	}
-	var cfg core.Config
-	var st stamp
+	cfg, st := e.startCheck()
+	o := e.observe(r.ctx, cfg)
+
+	e.mu.Lock()
+	if e.cur != r || e.cfgGen != st.cfg {
+		// stopped, or started again, while the players were asked: the answer is not this run's; or the settings changed
+		// (ApplySettings asks for the next check at once)
+		e.mu.Unlock()
+		return
+	}
+	d := decide(e.chk, e.world(), o)
+	// The lines decide queued wait in out until e.mu is released: every exit writes them right after its Unlock
+	// (clearWhenIdle and clearWhenPausedLong after theirs), before Discord is asked.
+	out := d.log
+	e.chk = d.next
+	if d.activeVisible {
+		e.hidden = false
+	}
+	if d.pauseCleared {
+		e.preview = nil // the status is marked cleared after a long pause although nothing was up
+	}
+	switch d.step {
+	case stepClearIdle:
+		e.clearWhenIdle(r, o.hidden, o.ended, out)
+		return
+	case stepClearPaused:
+		e.clearWhenPausedLong(r, e.disc.rpc, o.cfg.PauseClearMinutes, out)
+		return
+	}
+	rpc, art := e.disc.rpc, e.art
+	st.disc = e.discGen
+	e.mu.Unlock()
+	e.writeLog(out)
+	switch d.step {
+	case stepAskAgain:
+		time.AfterFunc(min(missWait, e.pollInterval(o.cfg)), e.Wake)
+	case stepConnect:
+		e.connectDiscord(r)
+	case stepSend:
+		e.sendUpdate(r, rpc, st, o.info, &o.cfg, art, o.at)
+	}
+}
+
+// startCheck reads the settings the check works with, and what they were read under (st.cfg); it counts the time
+// shown, and writes the stats file once e.mu is released.
+func (e *Engine) startCheck() (cfg core.Config, st stamp) {
 	var save *statWrite
 	e.locked(func(*pendingLog) {
 		cfg, st = e.cfg, stamp{cfg: e.cfgGen}
 		save = e.statTime(time.Now(), e.pollInterval(cfg))
 	})
 	e.writeStats(save)
+	return cfg, st
+}
 
-	info := e.fetchPlayer(r.ctx, cfg)
-	now := time.Now() // when the player reported its position
-	if info != nil {
-		cfg = appNameFor(cfg, info.Player)
+// observe asks the players and works out what their answer means with the settings cfg. Called with e.mu released:
+// a panic in here is logged by the loop and must not leave e.mu held.
+func (e *Engine) observe(ctx context.Context, cfg core.Config) observation {
+	o := observation{info: e.fetchPlayer(ctx, cfg)}
+	o.at = time.Now() // when the player reported its position
+	if o.info != nil {
+		cfg = appNameFor(cfg, o.info.Player)
 	}
-	// worked out before the lock is taken: a panic in here is logged by the loop and must not leave e.mu held
-	ended := endedAt(info)
-	active := info != nil && info.File != "" && (info.State == core.StatePaused || info.State == core.StatePlaying) && !ended
-	hidden := active && (core.MatchesHideList(info.File, info.FullDir, cfg.HideFiles) || hiddenWhere(info.Where, cfg.HideFiles))
+	o.ended = endedAt(o.info)
+	o.active = o.info != nil && o.info.File != "" && (o.info.State == core.StatePaused || o.info.State == core.StatePlaying) && !o.ended
+	o.hidden = o.active && (core.MatchesHideList(o.info.File, o.info.FullDir, cfg.HideFiles) || hiddenWhere(o.info.Where, cfg.HideFiles))
 	// "auto": the stream form of the status while Discord shares the screen, the usual one otherwise
-	live := false
 	if cfg.StreamTitle == "auto" {
-		live = active && !hidden && !cfg.HideTitle && e.sharing() // a hidden title has no stream form
+		o.live = o.active && !o.hidden && !cfg.HideTitle && e.sharing() // a hidden title has no stream form
 		cfg.StreamTitle = "off"
-		if live {
+		if o.live {
 			cfg.StreamTitle = "always"
 		}
 	}
+	o.cfg = cfg
+	return o
+}
 
-	// The lines this section logs wait in out until e.mu is released: every exit writes them right after its Unlock
-	// (clearWhenIdle and clearWhenPausedLong after theirs), before Discord is asked.
-	var out pendingLog
-	e.mu.Lock()
-	if e.cur != r || e.cfgGen != st.cfg {
-		// stopped, or started again, while the players were asked: the answer is not this run's; or the settings changed
-		// (ApplySettings asks for the next check at once)
-		e.mu.Unlock()
-		e.writeLog(out)
-		return
-	}
-	// One check without any answer is not yet "the player is gone": a player that loads a file or seeks on a slow disk
-	// can miss one. While a status is up, the first silent check changes nothing and the players are asked again a
-	// moment later; only a second silent check in a row takes the status down. (A player that answers "stopped" is
-	// believed at once.)
-	if info == nil && e.shown && !e.missed {
-		e.missed = true
-		e.mu.Unlock()
-		e.writeLog(out)
-		time.AfterFunc(min(missWait, e.pollInterval(cfg)), e.Wake)
-		return
-	}
-	e.missed = false
-	e.notePlayer(info, &out)
-
-	if !active || hidden {
-		e.clearWhenIdle(r, hidden, ended, out)
-		return
-	}
-	e.hidden = false
-	if !e.disc.ready {
-		e.mu.Unlock()
-		e.writeLog(out)
-		e.connectDiscord(r)
-		return
-	}
-	rpc := e.disc.rpc
-	st.disc = e.discGen
-	if live != e.live {
-		// a stream began or ended: the same file goes out again in the other form
-		e.live, e.resend = live, true
-		word := "ended: the usual status is back."
-		if live {
-			word = "began: the status is sent as Playing, so Discord names the stream after the title."
-		}
-		out.add("INFO", "Discord's screen share "+word)
-	}
-	update := e.notePlayback(info, &cfg, now)
-	if !update && streamBar(info, &cfg) != e.barShown {
-		update = true // the stream form's text bar filled another cell
-	}
-	if !update && e.pausedLongEnough(info, &cfg, now) {
-		e.clearWhenPausedLong(r, rpc, cfg.PauseClearMinutes, out)
-		return
-	}
-	if update && now.Before(e.backoff.at) {
-		e.resend = true // Discord did not take the last status: this one waits its turn (sendUpdate) and stays due
-		update = false
-	}
-	art := e.art
-	e.mu.Unlock()
-	e.writeLog(out)
-	if !update {
-		return
-	}
-	e.sendUpdate(r, rpc, st, info, &cfg, art, now)
+// world is what decide reads from the rest of the engine (e.mu held).
+func (e *Engine) world() world {
+	return world{shown: e.shown, ready: e.disc.ready, retryAt: e.backoff.at, pauseUnit: e.pace.pauseUnit}
 }
 
 // stamp is what a check read its settings (cfgGen) and its Discord connection (discGen) under: a send is let go
 // when either changed meanwhile (ApplySettings).
 type stamp struct{ cfg, disc uint64 }
-
-// notePlayer remembers which player answers (none: "") and queues a line in out when it changes. Called with e.mu
-// held; returns with it held.
-func (e *Engine) notePlayer(info *core.Info, out *pendingLog) {
-	player := ""
-	if info != nil {
-		player = info.Player
-	}
-	if player != e.player {
-		e.player = player
-		if player != "" {
-			out.add("INFO", player+" detected.")
-		} else {
-			out.add("INFO", "No player reachable (closed, or its web interface or IPC is off).")
-		}
-	}
-}
 
 func (e *Engine) loop(r *run) {
 	for {

@@ -109,7 +109,7 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 		e.disc, e.mode, e.backoff = discordConn{}, linkMode{}, sendBackoff{}
 		e.shown, e.preview = false, nil
 	}
-	e.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
+	e.chk.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
 
 	if need&reachPlayers != 0 {
 		out.add("INFO", "Settings changed. Looking for a player on "+lookingOn(cfg)+".")

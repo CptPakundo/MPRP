@@ -82,7 +82,7 @@ func (e *Engine) loginResult(r *run, gen uint64, client *discord.Client, err err
 		e.disc.connecting = false
 		e.disc.warned = false
 		e.disc.refused = false
-		e.resend = true // what plays goes up on the new connection (a status cleared after a long pause stays cleared)
+		e.chk.resend = true // what plays goes up on the new connection (a status cleared after a long pause stays cleared)
 		e.lastError = nil
 		e.backoff = sendBackoff{} // a new connection starts without the last one's waits
 		connected = true

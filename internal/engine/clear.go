@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
 )
 
@@ -81,34 +80,23 @@ func (e *Engine) clearWhenIdle(r *run, hidden, ended bool, out pendingLog) {
 	if e.cur != r {
 		return
 	}
-	e.hidden, e.paused = hidden, false
+	e.hidden = hidden
 	// A clear Discord did not take is tried again at the next check, unless that connection is gone meanwhile: then
 	// Discord dropped the status with it.
 	e.shown = shown && failed && e.disc.rpc == clear
-	e.prev, e.resend, e.nowPlaying, e.preview = nil, false, nil, nil
-	e.pausedSince, e.pauseCleared = time.Time{}, false
+	e.chk.prev, e.chk.resend, e.nowPlaying, e.preview = nil, false, nil, nil
+	e.chk.pause = pauseState{}
 	e.lastError = nil // an error about a status that is no longer wanted says nothing any more
 }
 
-// pausedLongEnough reports whether the video has been paused for PauseClearMinutes. Called with e.mu held.
-func (e *Engine) pausedLongEnough(info *core.Info, cfg *core.Config, now time.Time) bool {
-	return info.State == core.StatePaused && cfg.PauseClearMinutes > 0 && now.Sub(e.pausedSince) >= time.Duration(cfg.PauseClearMinutes)*e.pace.pauseUnit
-}
-
-// clearWhenPausedLong takes the status down after a long pause, until something changes. Called with e.mu held;
-// returns with it released. out is what the check queued: it is written once e.mu is released, before Discord is
-// asked.
+// clearWhenPausedLong takes the status down after a long pause, until something changes (decide found a status up).
+// Called with e.mu held; returns with it released. out is what the check queued: it is written once e.mu is
+// released, before Discord is asked.
 //
 // The state changes once Discord took the clear, not before: while it is asked (a Discord that hangs takes ten
 // seconds to fail), and when it refuses, the status is still up and the window goes on showing it; the next check
 // tries again.
 func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int, out pendingLog) {
-	if e.pauseCleared || !e.shown {
-		e.pauseCleared, e.preview = true, nil // nothing is up (any more): there is nothing to ask Discord
-		e.mu.Unlock()
-		e.writeLog(out)
-		return
-	}
 	e.mu.Unlock()
 	e.writeLog(out)
 	first := false
@@ -116,7 +104,7 @@ func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int, o
 		first = err != nil && !e.clearStuck
 		e.clearStuck = err != nil
 		if err == nil {
-			e.pauseCleared, e.shown, e.preview = true, false, nil
+			e.chk.pause.cleared, e.shown, e.preview = true, false, nil
 		}
 	})
 	if err == errStale || e.logClearResult(err, first) {

@@ -9,38 +9,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/discord"
 )
 
-// notePlayback books what the player reports (a playing or paused video) and says whether the status must be sent
-// again. Called with e.mu held; returns with it held.
-//
-// Two things make a status due: the player reports a change (changed), or the same status must go out again (resend:
-// a new connection to Discord, a cover that arrived late, a send Discord did not take). Only a change by the player
-// restarts the pause clock and brings back a status that was cleared after a long pause: a Discord that restarts
-// must not put a status back that the user left cleared.
-func (e *Engine) notePlayback(info *core.Info, cfg *core.Config, now time.Time) (update bool) {
-	changed, next := core.NeedsUpdate(e.prev, info, now.UnixMilli())
-	e.prev = next
-	update = changed || e.resend
-	e.resend = false
-	if !update && info.State == core.StatePlaying && !e.recheckAt.IsZero() && now.After(e.recheckAt) && e.recheckKey == info.Player+"/"+info.File {
-		update = true // look the episode title up again (see after sending)
-		e.recheckAt = time.Time{}
-	}
-	if e.pauseCleared {
-		// the setting was switched off, or playback resumed: show the status again. Otherwise it stays cleared.
-		update = changed || cfg.PauseClearMinutes <= 0 || info.State != core.StatePaused
-	}
-	e.paused = info.State == core.StatePaused
-	if info.State != core.StatePaused {
-		e.pausedSince = time.Time{}
-	} else if changed || e.pausedSince.IsZero() {
-		e.pausedSince = now // pausing, seeking or switching file restarts the wait
-	}
-	if update {
-		e.pauseCleared = false
-	}
-	return update
-}
-
 // sendUpdate builds the activity for what plays (at: when the player reported it), sends it, and records and logs
 // what was shown. A status Discord did not take stays due, but the next try waits: retryAfter, doubling up to twelve
 // times that while Discord keeps failing, so a Discord that refuses everything is not asked at every check (it
@@ -75,7 +43,7 @@ func (e *Engine) sendFailed(r *run, rpc *discord.Client, st stamp, msg string, o
 	}
 	again := e.lastError != nil && *e.lastError == msg
 	e.lastError = &msg
-	e.resend = true
+	e.chk.resend = true
 	if e.disc.rpc == rpc {
 		e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
 	}
@@ -103,22 +71,23 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 		e.statShown(info.Player+"/"+info.File, info.Player, b.found != nil) // player names have no slash; songs are not videos
 	}
 	if key := info.Player + "/" + info.File; b.noEpTitle {
-		if e.recheckKey != key {
-			e.recheckKey, e.rechecks, e.recheckAt = key, 0, time.Time{}
+		rc := &e.chk.recheck
+		if rc.key != key {
+			*rc = recheckState{key: key}
 		}
-		if e.recheckAt.IsZero() && e.rechecks < len(e.pace.recheckAfter) {
-			e.recheckAt = time.Now().Add(time.Duration(float64(e.pace.pauseUnit) * e.pace.recheckAfter[e.rechecks]))
-			e.rechecks++
+		if rc.at.IsZero() && rc.n < len(e.pace.recheckAfter) {
+			rc.at = time.Now().Add(time.Duration(float64(e.pace.pauseUnit) * e.pace.recheckAfter[rc.n]))
+			rc.n++
 		}
-	} else if e.recheckKey == key {
-		e.recheckAt = time.Time{}
+	} else if e.chk.recheck.key == key {
+		e.chk.recheck.at = time.Time{}
 	}
 	e.nowPlaying = &d
 	e.why = b.why
 	e.match = b.match
-	e.paused = info.State == core.StatePaused
+	e.chk.pause.paused = info.State == core.StatePaused
 	e.preview = core.PreviewOf(sent, cfg) // what Discord actually got (the basic fallback carries less)
-	e.barShown = streamBar(info, cfg)
+	e.chk.barShown = streamBar(info, cfg)
 	return true
 }
 
