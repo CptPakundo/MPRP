@@ -134,7 +134,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
-| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
+| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` the check and loop · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
 | `core` | settings and defaults (`config.go`), file-name parsing (`parse.go`), the activity (`activity.go`), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), player logos, sites and Discord names (`icons.go`), titles written like file names (`names.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`) |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
@@ -336,7 +336,7 @@ The screen-share watch starts or stops when `streamTitle` turns to or from "auto
 and `TestSettingsReachWhatReadsThem`, which fails when `internal/artwork`, the watchers or the Discord login read a
 setting whose reach does not make them again).
 
-**Clearing** (`tick.go`):
+**Clearing** (`clear.go`):
 - A status counts as shown from the moment it is sent, also when Discord's answer does not come (it may have been
   applied).
 - A clear Discord does not take keeps it "shown", so the next check clears again.
