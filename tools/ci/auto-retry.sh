@@ -52,6 +52,14 @@ verdicts="$(gh api --paginate "repos/{owner}/{repo}/actions/runs/$RUN_ID/attempt
     else "OWN\t\(.name)\tfailed in: \($step)" end')" || { echo "could not list the run's jobs"; report_canary; exit 1; }
 if [ -z "$verdicts" ]; then echo "no failed job in attempt $attempt: nothing to re-run"; report_canary; exit 0; fi
 echo "$verdicts"
+# A macOS job's re-run runs on an Intel Mac (ci.yml), so it cannot confirm what failed on Apple silicon (IINA, for one,
+# does not stay running on GitHub's Intel Macs, and its check lets that through there): when a canary's macOS job
+# failed its own step, the failure is reported now rather than given a second try that would pass it.
+if [ "$WORKFLOW" = canary ] && grep -q $'^OWN\t[^\t]*macos' <<< "$verdicts"; then
+  echo "a macOS job failed its own step: its re-run would run on an Intel Mac, which cannot confirm it; not re-run"
+  report_canary
+  exit 0
+fi
 if [ "$WORKFLOW" != canary ]; then
   if grep -q '^OWN' <<< "$verdicts"; then
     echo "a test, build or gate failed: not re-run (read the log; re-run by hand if it was a flaky test)"

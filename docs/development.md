@@ -539,9 +539,11 @@ Other workflows:
 - **macOS jobs fall back to Intel on a re-run.** `test`, `unix` and `players` start on `macos-latest` (Apple silicon),
   which GitHub has run short of for hours; every re-run of them (by `retry.yml` or by hand) runs on `macos-26-intel`,
   the same macOS from another pool of machines. The app is one program for both (`package-macos.sh`), so a re-run
-  tests its Intel half. The job keeps its name (`test (macos-latest)`). IINA does not stay running on those Intel
-  machines: there, its live check is let through with a notice when IINA has quit by itself (it still fails when
-  IINA runs and is not found). When GitHub retires its Intel Macs, drop the
+  tests its Intel half. The job keeps its name (`test (macos-latest)`). IINA mostly does not stay running on those
+  Intel machines (it crashes in macOS's window layout): there, its live check is let through with a notice when IINA
+  has quit by itself (it still fails when IINA runs and is not found). For the same reason a canary whose macOS job
+  failed its own step is reported at once, not re-run: an Intel re-run could not confirm what failed on Apple
+  silicon. When GitHub retires its Intel Macs, drop the
   fallback (`runs-on` of those jobs in `ci.yml`).
   `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
   It never re-runs a release run, which publishes.
