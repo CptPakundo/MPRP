@@ -52,7 +52,7 @@ func TestNewJSONRequestWithBody(t *testing.T) {
 	}
 }
 
-// A typed nil is a value: it is sent as null, with a Content-Type (as the readers did before the helper existed).
+// A typed nil is a value: it is sent as null, with a Content-Type.
 func TestNewJSONRequestTypedNil(t *testing.T) {
 	req, err := NewJSONRequest("POST", "https://example.invalid/x", (*struct{})(nil))
 	if err != nil {
