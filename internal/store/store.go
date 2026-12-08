@@ -218,16 +218,9 @@ func (s *Store) Reset() error {
 		return err
 	}
 	s.unopened = nil // the sign-ins go with the settings
-	if cur, ok := old.M["app"].(*jsonx.Obj); ok {
-		keep := jsonx.NewObj()
-		for _, k := range []string{"seenVersion"} {
-			if v, ok := cur.M[k]; ok {
-				keep.Set(k, v)
-			}
-		}
-		if len(keep.M) > 0 {
-			fresh.Set("app", keep)
-		}
+	cur, _ := old.M["app"].(*jsonx.Obj)
+	if keep := keptApp(cur); keep != nil {
+		fresh.Set("app", keep)
 	}
 	for _, k := range deviceIDs {
 		if v, ok := old.M[k]; ok {
@@ -327,32 +320,10 @@ func (s *Store) Update(patch *jsonx.Obj) error {
 		return &ValidationError{strings.Join(errs, "\n")}
 	}
 	if pa, ok := patch.M["app"].(*jsonx.Obj); ok {
-		app := appDefaults()
-		if ca, ok := cur.M["app"].(*jsonx.Obj); ok {
-			for _, k := range ca.Keys {
-				app.Set(k, ca.M[k])
-			}
-		}
-		for _, k := range appKeys {
-			v, present := pa.M[k]
-			if !present {
-				continue
-			}
-			if k == "updateRepo" {
-				repo := jsTrim(jsString(orEmpty(v)))
-				if repo != "" && !reRepo.Test(repo) {
-					return &ValidationError{"Update source must look like owner/repo"}
-				}
-				app.Set(k, repo)
-			} else if k == "seenVersion" {
-				app.Set(k, jsTrim(jsString(orEmpty(v)))) // not in appDefaults: written only once a changelog was shown
-			} else {
-				b, _ := v.(bool)
-				if str, ok := v.(string); ok {
-					b = str == "true"
-				}
-				app.Set(k, b)
-			}
+		ca, _ := cur.M["app"].(*jsonx.Obj)
+		app, err := cleanApp(pa, ca)
+		if err != nil {
+			return err
 		}
 		next.Set("app", app)
 	}
