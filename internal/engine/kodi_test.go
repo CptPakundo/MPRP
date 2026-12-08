@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"encoding/json"
@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // newFakeKodi is Kodi's JSON-RPC web server playing a library episode (user kodi, password secret).
@@ -35,7 +37,7 @@ func newFakeKodi(t *testing.T) *httptest.Server {
 }
 
 func withKodi(address, password string) testMod {
-	return func(cfg *core.Config, _ *Options) { cfg.KodiAddress, cfg.KodiPassword = address, password }
+	return func(cfg *core.Config, _ *engine.Options) { cfg.KodiAddress, cfg.KodiPassword = address, password }
 }
 
 func TestKodiPlayback(t *testing.T) {

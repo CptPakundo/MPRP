@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"context"
@@ -7,9 +7,11 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
-func probeNamed(ps []PlayerProbe, part string) *PlayerProbe {
+func probeNamed(ps []engine.PlayerProbe, part string) *engine.PlayerProbe {
 	for i := range ps {
 		if strings.Contains(ps[i].Name, part) {
 			return &ps[i]
@@ -26,11 +28,11 @@ func TestProbeAsksOnceAndChangesNothing(t *testing.T) {
 
 	ps := e.Probe(context.Background())
 	p := probeNamed(ps, "MPC-")
-	if p == nil || !p.Answers || p.State != ProbePlaying {
+	if p == nil || !p.Answers || p.State != engine.ProbePlaying {
 		t.Fatalf("the web interface plays: %+v", ps)
 	}
 	m.set(func(m *mpc) { m.state = 1 })
-	if p := probeNamed(e.Probe(context.Background()), "MPC-"); p == nil || !p.Answers || p.State != ProbePaused {
+	if p := probeNamed(e.Probe(context.Background()), "MPC-"); p == nil || !p.Answers || p.State != engine.ProbePaused {
 		t.Fatalf("paused: %+v", p)
 	}
 	m.set(func(m *mpc) { m.down = true })
@@ -51,7 +53,7 @@ func TestProbeAsksOnceAndChangesNothing(t *testing.T) {
 
 // Accounts are read from the settings only.
 func TestProbeReportsAccountsWithoutAsking(t *testing.T) {
-	e, _, _ := newTestEngine(t, func(cfg *core.Config, _ *Options) { cfg.PlexToken = "x" })
+	e, _, _ := newTestEngine(t, func(cfg *core.Config, _ *engine.Options) { cfg.PlexToken = "x" })
 	ps := e.Probe(context.Background())
 	if p := probeNamed(ps, "Plex"); p == nil || !p.Account || !p.Answers {
 		t.Errorf("Plex: %+v", p)

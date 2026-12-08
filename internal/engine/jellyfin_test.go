@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"fmt"
@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // fakeJellyfin is a Jellyfin (or Emby) server whose session list shows the user's episode, shaped like Jellyfin's
@@ -47,13 +49,13 @@ func (f *fakeJellyfin) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.
 
 // withJellyfin signs the engine in to the fake server, which is asked every 100 ms.
 func withJellyfin(f *fakeJellyfin, product string) testMod {
-	return func(cfg *core.Config, o *Options) {
+	return func(cfg *core.Config, o *engine.Options) {
 		o.JellyfinEvery = 100 * time.Millisecond
 		cfg.JellyfinAddress, cfg.JellyfinToken, cfg.JellyfinUser, cfg.JellyfinProduct = f.URL, "jf-token", jellyfinUser, product
 	}
 }
 
-func jellyfinEngine(t *testing.T, port int, f *fakeJellyfin, product string) (*Engine, *disc, *logs) {
+func jellyfinEngine(t *testing.T, port int, f *fakeJellyfin, product string) (*engine.Engine, *disc, *logs) {
 	return newTestEngine(t, withPort(port), shortPause, withJellyfin(f, product))
 }
 
@@ -102,7 +104,7 @@ func TestJellyfinRefusedSignIn(t *testing.T) {
 	t.Parallel()
 	f := newFakeJellyfin(t)
 	e, _, _ := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
-	e.cfg.JellyfinToken = "revoked"
+	e.EditConfig(func(c *core.Config) { c.JellyfinToken = "revoked" })
 	e.Start()
 	eventually(t, "the hint", func() bool { return strings.Contains(e.Status().Hint, "Jellyfin refused the sign-in") })
 }

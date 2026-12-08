@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"fmt"
@@ -8,10 +8,12 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // linkSetup plays a movie that a fake Cinemeta knows, so the activity has a cover and a catalog page.
-func linkSetup(t *testing.T, edit func(*core.Config)) (*Engine, *disc, *logs) {
+func linkSetup(t *testing.T, edit func(*core.Config)) (*engine.Engine, *disc, *logs) {
 	cat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/catalog/movie/") {
 			http.NotFound(w, r)
@@ -22,7 +24,7 @@ func linkSetup(t *testing.T, edit func(*core.Config)) (*Engine, *disc, *logs) {
 	t.Cleanup(cat.Close)
 	m := newMPC(t)
 	m.file, m.filepath = "Sample.Movie.2020.1080p.mkv", `C:\Movies\Sample.Movie.2020.1080p.mkv`
-	return newTestEngine(t, withPort(m.port), func(cfg *core.Config, _ *Options) {
+	return newTestEngine(t, withPort(m.port), func(cfg *core.Config, _ *engine.Options) {
 		cfg.ShowArtwork = true // the default; the lookups here go to the fake catalog
 		cfg.ArtworkSources, cfg.AnimeSources, cfg.CinemetaBase = []string{"cinemeta"}, []string{}, cat.URL
 		cfg.RichInfo, cfg.EpisodeTitles = false, false
@@ -95,9 +97,7 @@ func TestDroppedConnectionKeepsWatchingMode(t *testing.T) {
 	if a["type"] != float64(3) || l.has("Falling back to basic mode") || l.has("Sending them without links") {
 		t.Fatalf("a dropped connection must not change the mode: %v", a)
 	}
-	e.mu.Lock()
-	basic, noLinks := e.basicMode, e.noLinks
-	e.mu.Unlock()
+	basic, noLinks := e.LinkModes()
 	if basic || noLinks {
 		t.Fatalf("basicMode=%v noLinks=%v", basic, noLinks)
 	}

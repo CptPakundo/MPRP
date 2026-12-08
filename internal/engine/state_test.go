@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"encoding/json"
@@ -12,6 +12,8 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // count is how many log lines contain sub.
@@ -84,7 +86,7 @@ func TestReconnectDoesNotRestartThePauseLimit(t *testing.T) {
 	e.Start()
 	eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
 	pause(t, m, d)
-	since := func() time.Time { e.mu.Lock(); defer e.mu.Unlock(); return e.pausedSince }
+	since := e.PausedSince
 	began := since()
 	if began.IsZero() {
 		t.Fatal("the pause was not noted")
@@ -151,7 +153,7 @@ func TestConnectingSurvivesAPanic(t *testing.T) {
 	m := newMPC(t)
 	calls := 0
 	var path string
-	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *Options) {
+	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) {
 		path = o.DiscordPaths[0]
 		o.NewDiscord = func() *discord.Client {
 			if calls++; calls == 1 { // only the connect goroutine of one run calls this at a time
@@ -221,7 +223,7 @@ func TestStatusConverges(t *testing.T) {
 			t.Parallel()
 			rng := rand.New(rand.NewSource(seed))
 			m := newMPC(t)
-			e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *Options) { o.ReclearEvery = 8 * testPoll })
+			e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.ReclearEvery = 8 * testPoll })
 			episode := 1
 			m.set(func(m *mpc) {
 				m.file, m.filepath = "Sample.Show.S01E01.mkv", `C:\TV\Sample Show\Season 1\Sample.Show.S01E01.mkv`

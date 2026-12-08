@@ -48,3 +48,21 @@ func TestStreamBarOnlyForTheStreamForm(t *testing.T) {
 		t.Error("a song, a hidden title or the usual status has a stream bar")
 	}
 }
+
+// The progress bar is counted from the moment the player reported its position, not from the moment the title's
+// lookup is done.
+func TestProgressCountsFromWhenThePlayerAnswered(t *testing.T) {
+	at := time.UnixMilli(1_700_000_000_000)
+	info := &core.Info{File: "Sample Movie (2020).mkv", State: 2, Position: 60000, Duration: 6000000, Rate: 1}
+	for _, hide := range []bool{false, true} {
+		cfg := core.DefaultConfig()
+		cfg.HideTitle = hide
+		b := buildActivity(info, &cfg, nil, nil, at)
+		if b.activity == nil || b.activity.Timestamps == nil {
+			t.Fatalf("hidden=%v: %+v", hide, b.activity)
+		}
+		if ts := b.activity.Timestamps; ts.Start != at.UnixMilli()-60000 || ts.End != at.UnixMilli()+5940000 {
+			t.Errorf("hidden=%v: start=%d end=%d", hide, ts.Start, ts.End)
+		}
+	}
+}

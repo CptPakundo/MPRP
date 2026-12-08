@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"bytes"
@@ -16,6 +16,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/kodi"
 	"github.com/CptPakundo/MPRP/internal/mpris"
 	"github.com/CptPakundo/MPRP/internal/pipe"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // TestLivePlayer runs against a real player on this computer (MPC-QT, mpv, VLC, IINA or a Linux player that offers
@@ -40,17 +42,18 @@ func TestLivePlayer(t *testing.T) {
 		port = atoiOr(p, port)
 	}
 	e, d, l := pipeEngine(t, port, nil)
-	e.opts.Pipes, e.opts.MPRIS, e.opts.PotPlayer, e.opts.KodiEvents = nil, nil, nil, "" // the real ones: MPC-QT's, mpv's, IINA's (macOS), MPRIS (Linux), PotPlayer (Windows)
+	e.EditOptions(func(o *engine.Options) { o.Pipes, o.MPRIS, o.PotPlayer, o.KodiEvents = nil, nil, nil, "" }) // the real ones: MPC-QT's, mpv's, IINA's (macOS), MPRIS (Linux), PotPlayer (Windows)
+	cfg := e.Config()
 	if p := os.Getenv("MPRP_LIVE_MPV_PIPE"); p != "" {
-		e.cfg.MpvPipe = p
+		cfg.MpvPipe = p
 	}
 	if p := os.Getenv("MPRP_LIVE_IINA_PIPE"); p != "" {
-		e.cfg.IinaPipe = p
+		cfg.IinaPipe = p
 	}
 	if a := os.Getenv("MPRP_LIVE_PLEX_ADDRESS"); a != "" {
-		e.cfg.PlexAddress, e.cfg.PlexToken = a, os.Getenv("MPRP_LIVE_PLEX_TOKEN")
-		if e.cfg.PlexToken == "" {
-			e.cfg.PlexToken = "none" // a server that lets this computer in without signing in ignores it
+		cfg.PlexAddress, cfg.PlexToken = a, os.Getenv("MPRP_LIVE_PLEX_TOKEN")
+		if cfg.PlexToken == "" {
+			cfg.PlexToken = "none" // a server that lets this computer in without signing in ignores it
 		}
 	}
 	if a := os.Getenv("MPRP_LIVE_JELLYFIN_ADDRESS"); a != "" {
@@ -63,20 +66,21 @@ func TestLivePlayer(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		e.cfg.JellyfinAddress, e.cfg.JellyfinToken, e.cfg.JellyfinUser, e.cfg.JellyfinProduct, e.cfg.JellyfinDevice = c.Base, auth.Token, auth.UserID, srv.Product, c.DeviceID
+		cfg.JellyfinAddress, cfg.JellyfinToken, cfg.JellyfinUser, cfg.JellyfinProduct, cfg.JellyfinDevice = c.Base, auth.Token, auth.UserID, srv.Product, c.DeviceID
 	}
 	if pw := os.Getenv("MPRP_LIVE_KODI_PASSWORD"); pw != "" {
-		e.cfg.KodiPassword = pw
+		cfg.KodiPassword = pw
 		if a := os.Getenv("MPRP_LIVE_KODI_ADDRESS"); a != "" {
-			e.cfg.KodiAddress = a
+			cfg.KodiAddress = a
 		}
 	}
 	if pw := os.Getenv("MPRP_LIVE_VLC_PASSWORD"); pw != "" {
-		e.cfg.VlcPassword = pw
+		cfg.VlcPassword = pw
 		if p := os.Getenv("MPRP_LIVE_VLC_PORT"); p != "" {
-			e.cfg.VlcPort = atoiOr(p, e.cfg.VlcPort)
+			cfg.VlcPort = atoiOr(p, cfg.VlcPort)
 		}
 	}
+	e.EditConfig(func(c *core.Config) { *c = cfg })
 	e.Start()
 	// the log says how long the real player took to be found (tens of milliseconds on CI so far)
 	took := eventuallyWithin(t, 6*time.Second, want+" detected", func() bool { return e.Status().Player == want })
@@ -112,9 +116,9 @@ func TestLivePlayer(t *testing.T) {
 // regular checks are a minute apart. how says how the player is paused: "pipe" (mpv, IINA: their IPC), "kodi" (its
 // JSON-RPC, as user kodi with MPRP_LIVE_KODI_PASSWORD) or "mpris" (D-Bus). It changes the player's state, so it is
 // opt-in (MPRP_LIVE_EVENTS; CI sets it for its throwaway players), and it resumes the player afterwards.
-func livePauseEvent(t *testing.T, e *Engine, d *disc, name, how string) {
+func livePauseEvent(t *testing.T, e *engine.Engine, d *disc, name, how string) {
 	e.Stop()
-	e.cfg.PollInterval = 60000
+	e.EditConfig(func(c *core.Config) { c.PollInterval = 60000 })
 	e.Start()
 	// a sandboxed player can miss the first check after the restart (Flathub Celluloid did once in four runs); the
 	// next one is a minute later
@@ -124,7 +128,7 @@ func livePauseEvent(t *testing.T, e *Engine, d *disc, name, how string) {
 		}
 	}
 	time.Sleep(time.Second) // the event connection is made at the start
-	set := livePauser(t, e.cfg, name, how)
+	set := livePauser(t, e.Config(), name, how)
 	// the pause must be the player's own change: a player that opened paused (IINA did once) is played first, and
 	// that may only show at the next regular check
 	if e.Status().Paused {
@@ -139,10 +143,10 @@ func livePauseEvent(t *testing.T, e *Engine, d *disc, name, how string) {
 	start := time.Now()
 	set(true)
 	defer set(false)
-	deadline := time.Now().Add(nudgeGap + time.Second) // an event just before can make it wait for the gap
+	deadline := time.Now().Add(engine.NudgeGap + time.Second) // an event just before can make it wait for the gap
 	for !(len(d.list()) > n && e.Status().Paused) {
 		if time.Now().After(deadline) {
-			t.Fatalf("the pause did not show within %v (regular checks are a minute apart)", nudgeGap+time.Second)
+			t.Fatalf("the pause did not show within %v (regular checks are a minute apart)", engine.NudgeGap+time.Second)
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
@@ -165,7 +169,7 @@ func livePauser(t *testing.T, cfg core.Config, name, how string) func(paused boo
 	switch how {
 	case "pipe":
 		var path string
-		for _, p := range PlayerPipes(cfg) {
+		for _, p := range engine.PlayerPipes(cfg) {
 			if p.Name == name {
 				path = p.Path
 			}

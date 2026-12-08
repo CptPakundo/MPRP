@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"encoding/json"
@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 func (m *mpc) count() int { m.mu.Lock(); defer m.mu.Unlock(); return m.asked }
@@ -29,7 +31,7 @@ func TestRestWhileDiscordIsClosed(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
 	l := &logs{}
-	e := New(cfg, Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}, CacheFile: filepath.Join(t.TempDir(), "c.json"),
+	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}, CacheFile: filepath.Join(t.TempDir(), "c.json"),
 		MayRest: mayRest.Load, OnRest: func() { rested.Add(1) }})
 	t.Cleanup(e.Stop)
 	e.Start()
@@ -73,7 +75,7 @@ func TestNoRestWithoutMayRest(t *testing.T) {
 	m := newMPC(t)
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
-	e := New(cfg, Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{fakePath(sockDir(t))}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
+	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{fakePath(sockDir(t))}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
 	t.Cleanup(e.Stop)
 	e.Start()
 	eventually(t, "the player asked", func() bool { return m.count() >= 2 })
@@ -134,7 +136,7 @@ func (f *fakeStremioAPI) count() int { f.mu.Lock(); defer f.mu.Unlock(); return 
 
 // withStremio signs the engine in to the fake Stremio.
 func withStremio(s *fakeStremioAPI) testMod {
-	return func(cfg *core.Config, o *Options) {
+	return func(cfg *core.Config, o *engine.Options) {
 		o.StremioAPI = s.URL
 		cfg.StremioKey = "stremio-key"
 	}

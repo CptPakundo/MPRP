@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"runtime"
@@ -8,6 +8,8 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/pipe"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 func largeText(d *disc) any {
@@ -25,7 +27,7 @@ func TestPlayerPipesPerSystem(t *testing.T) {
 	cfg := core.DefaultConfig()
 	names := func(cfg core.Config) map[string]string {
 		m := map[string]string{}
-		for _, p := range PlayerPipes(cfg) {
+		for _, p := range engine.PlayerPipes(cfg) {
 			m[p.Name] = p.Path
 		}
 		return m
@@ -54,7 +56,7 @@ func TestIinaNamedAsItself(t *testing.T) {
 		"path": "/Users/someone/Movies/Sample Movie (2020).mp4", "filename": "Sample Movie (2020).mp4",
 		"pause": false, "time-pos": 10.0, "duration": 600.0, "speed": 1.0, "idle-active": false,
 	})
-	e, d, l := pipeEngine(t, deadPort(t), []PlayerPipe{{"IINA", m.path}})
+	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"IINA", m.path}})
 	e.Start()
 	eventually(t, "IINA shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "IINA" })
 	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
@@ -74,7 +76,7 @@ func TestMPRISAskedLast(t *testing.T) {
 	mprisPlaying := atomic.Bool{}
 	mprisPlaying.Store(true)
 	e, d, l := pipeEngine(t, web.port, nil)
-	e.opts.MPRIS = func(time.Duration) []*core.Info {
+	mpris := func(time.Duration) []*core.Info {
 		asked.Add(1)
 		idle := core.NewInfo("", "", "", -1, 0, 0, 1)
 		idle.Player = "VLC"
@@ -86,13 +88,14 @@ func TestMPRISAskedLast(t *testing.T) {
 		in.Player = "Celluloid"
 		return []*core.Info{idle, in}
 	}
+	e.EditOptions(func(o *engine.Options) { o.MPRIS = mpris })
 	e.Start()
 	eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
 	if asked.Load() != 0 {
 		t.Error("MPRIS must not be asked while MPC-HC plays")
 	}
 	web.set(func(m *mpc) { m.down = true })
-	if !HasMPRIS {
+	if !engine.HasMPRIS {
 		eventually(t, "no player", func() bool { return e.Status().Player == "" })
 		time.Sleep(600 * time.Millisecond)
 		if asked.Load() != 0 {

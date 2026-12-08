@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"encoding/json"
@@ -17,6 +17,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/dbus"
 	"github.com/CptPakundo/MPRP/internal/dbus/dbustest"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // With mpv's events, a pause shows at once although the next regular check is a minute away.
@@ -26,7 +28,7 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 		"path": "/v/Sample Movie (2001).mkv", "filename": "Sample Movie (2001).mkv",
 		"pause": false, "time-pos": 60.0, "duration": 1500.0, "speed": 1.0, "idle-active": false,
 	})
-	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withPipes([]PlayerPipe{{"mpv", m.path}}), func(cfg *core.Config, _ *Options) {
+	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{"mpv", m.path}}), func(cfg *core.Config, _ *engine.Options) {
 		cfg.PollInterval = 60000
 	})
 	e.Start()
@@ -52,13 +54,13 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 func TestNudgesArePaced(t *testing.T) {
 	t.Parallel()
 	synctest.Test(t, func(t *testing.T) {
-		e := &Engine{wake: make(chan struct{}, 1)}
+		e := engine.NewBareEngine()
 		wakes := 0
 		count := func(d time.Duration) {
 			deadline := time.After(d)
 			for {
 				select {
-				case <-e.wake:
+				case <-e.WakeSignal():
 					wakes++
 				case <-deadline:
 					return
@@ -66,18 +68,18 @@ func TestNudgesArePaced(t *testing.T) {
 			}
 		}
 		for i := 0; i < 20; i++ {
-			e.nudge()
+			e.Nudge()
 		}
-		count(nudgeDelay + 500*time.Millisecond)
+		count(engine.NudgeDelay + 500*time.Millisecond)
 		if wakes != 1 {
 			t.Fatalf("%d checks after a burst; want 1", wakes)
 		}
-		e.nudge() // right after: waits for the gap
+		e.Nudge() // right after: waits for the gap
 		count(time.Second)
 		if wakes != 1 {
 			t.Fatalf("an early check came within the gap (%d)", wakes)
 		}
-		count(nudgeGap)
+		count(engine.NudgeGap)
 		if wakes != 2 {
 			t.Fatalf("%d checks; the waiting one should come after the gap", wakes)
 		}
@@ -150,7 +152,7 @@ func (k *fakeKodiEvents) notify(method string) {
 func TestKodiPauseShowsAtOnce(t *testing.T) {
 	t.Parallel()
 	k := newFakeKodiEvents(t)
-	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.web.URL, "secret"), func(cfg *core.Config, o *Options) {
+	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.web.URL, "secret"), func(cfg *core.Config, o *engine.Options) {
 		cfg.PollInterval = 60000
 		o.KodiEvents = k.ln.Addr().String()
 	})
@@ -171,7 +173,7 @@ func TestMPRISPauseShowsAtOnce(t *testing.T) {
 	t.Parallel()
 	bus := dbustest.New(t)
 	var paused atomic.Bool
-	e, d, _ := newTestEngine(t, withPort(deadPort(t)), func(cfg *core.Config, o *Options) {
+	e, d, _ := newTestEngine(t, withPort(deadPort(t)), func(cfg *core.Config, o *engine.Options) {
 		cfg.PollInterval = 60000
 		o.MPRISBus = bus.Address
 		o.MPRIS = func(time.Duration) []*core.Info {
@@ -185,7 +187,7 @@ func TestMPRISPauseShowsAtOnce(t *testing.T) {
 		}
 	})
 	e.Start()
-	if !HasMPRIS {
+	if !engine.HasMPRIS {
 		time.Sleep(500 * time.Millisecond)
 		if bus.Watchers() != 0 {
 			t.Fatalf("the bus is watched on %s", runtime.GOOS)

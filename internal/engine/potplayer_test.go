@@ -1,10 +1,12 @@
-package engine
+package engine_test
 
 import (
 	"sync"
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // fakePot stands in for the PotPlayer windows on this computer.
@@ -25,7 +27,9 @@ func (f *fakePot) query() []*core.Info {
 	return []*core.Info{&c}
 }
 
-func withPot(f *fakePot) testMod { return func(_ *core.Config, o *Options) { o.PotPlayer = f.query } }
+func withPot(f *fakePot) testMod {
+	return func(_ *core.Config, o *engine.Options) { o.PotPlayer = f.query }
+}
 
 func potPlaying() *core.Info {
 	return core.NewInfo("Sample Movie (2020).mkv", `D:\Videos\Sample Movie (2020).mkv`, "", 2, 60000, 1500000, 1)
@@ -39,7 +43,7 @@ func TestPotPlayerInThePlayerOrder(t *testing.T) {
 	pot.set(potPlaying())
 	m := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Show - S01E02.mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
 	p := newFakePlex(t)
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), withPipes([]PlayerPipe{{"mpv", m.path}}), withPot(pot), withPlex(p))
+	e, d, l := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{"mpv", m.path}}), withPot(pot), withPlex(p))
 	e.Start()
 	eventually(t, "mpv first", func() bool { s := e.Status(); return s.Player == "mpv" && s.NowPlaying != nil })
 
