@@ -207,6 +207,17 @@ func TestSettingsChangeDuringASendLeavesNoError(t *testing.T) {
 	}
 }
 
+// How TestStatusConverges waits for the quiet state: it looks every settlePoll, at most settleBudget times, and the
+// state counts only once it holds for settleHolds looks in a row (200 ms). One look is not enough: after a change of
+// the Discord application the old connection is cleared in the background (closeDiscord), so its last status can
+// still be up for a moment (about 13 ms seen) and pass for the right one, and the new connection's status then joins
+// it.
+const (
+	settlePoll   = 20 * time.Millisecond
+	settleBudget = 400
+	settleHolds  = 10
+)
+
 // The engine's state is spread over many fields that several goroutines change. Whatever happens in whatever order
 // (the player pauses, seeks, changes file, stops or goes away; Discord refuses, answers late, fails clears or
 // restarts; the settings change, the Discord application too; the engine is stopped and started), once things are
@@ -312,10 +323,16 @@ func TestStatusConverges(t *testing.T) {
 				showsPause := strings.Contains(txt, "Paused") || strings.Contains(txt, "⏸")
 				return rightFile && showsPause == paused && s.NowPlaying != nil && s.LastError == nil && s.Paused == paused
 			}
-			for i := 0; i < 400 && !settled(); i++ {
-				time.Sleep(20 * time.Millisecond)
+			stable := 0
+			for i := 0; i < settleBudget && stable < settleHolds; i++ {
+				if settled() {
+					stable++
+				} else {
+					stable = 0
+				}
+				time.Sleep(settlePoll)
 			}
-			if !settled() {
+			if stable < settleHolds {
 				l.mu.Lock()
 				tail := l.l[max(0, len(l.l)-25):]
 				l.mu.Unlock()
