@@ -82,6 +82,37 @@ func TestNewDiscordApplicationTriesTheFullStatusAgain(t *testing.T) {
 	}
 }
 
+// For the file that plays, what Discord refused once is not asked again: the next status of that file goes straight
+// to the basic one.
+func TestRefusedModeHoldsForTheSameFile(t *testing.T) {
+	t.Parallel()
+	e, m, d, l := setup(t)
+	d.set(func(d *disc) { d.reject = true })
+	e.Start()
+	eventually(t, "the basic status", func() bool {
+		s := d.showing()
+		return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
+	})
+	full := func() (n int) { // the full (Watching) statuses Discord was asked to show
+		for _, a := range d.list() {
+			if act, _ := a["activity"].(map[string]any); act != nil && act["type"] != nil {
+				n++
+			}
+		}
+		return n
+	}
+	before, n := full(), sends(d)
+	m.set(func(m *mpc) { m.state = 1 }) // paused: the same file goes out again
+	eventually(t, "the paused status of the same file", func() bool { return sends(d) > n && e.Status().Paused })
+	time.Sleep(4 * testPoll)
+	if got := full(); got != before {
+		t.Errorf("the full status was tried %d more times for the same file after Discord refused it", got-before)
+	}
+	if basic, _ := e.LinkModes(); !basic {
+		t.Errorf("the basic mode was not kept for the same file")
+	}
+}
+
 // sends counts the statuses sent to the fake Discord (a clear carries none: a player missing a check under load may
 // cause one, and that is no send).
 func sends(d *disc) (n int) {
