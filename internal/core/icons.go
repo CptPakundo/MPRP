@@ -6,13 +6,47 @@ import "strings"
 // status by its address (through its own image proxy), so nothing is uploaded and nothing about the user is sent.
 const PlayerIconBase = "https://raw.githubusercontent.com/CptPakundo/MPRP/master/docs/players/"
 
-// playerIcons names the logo file of each player that has one. The MPC family has its own too: the default Discord
-// application has no mpc-hc image (its assets are default, pause_small, play_small, stop_small and mpcbe_logo, checked
-// 2026-11-21), so the key "mpc-hc" showed no image at all.
-var playerIcons = map[string]string{
-	"MPC-HC": "mpc-hc", "MPC-BE": "mpc-be", "MPC-QT": "mpc-qt",
-	"mpv": "mpv", "VLC": "vlc", "IINA": "iina", "PotPlayer": "potplayer", "Kodi": "kodi", "SMPlayer": "smplayer",
-	"Plex": "plex", "Stremio": "stremio", "Jellyfin": "jellyfin", "Emby": "emby",
+// A Player is what the status shows for one player: its logo file in docs/players (without ".png"), its own site
+// (opened when the logo is clicked; "" for none) and its Discord application name. The default Discord application
+// describes Media Player Classic and has no mpc-hc image (its assets are default, pause_small, play_small,
+// stop_small and mpcbe_logo), so the MPC family has a logo file too and KeepDefault leaves their application name
+// alone. Any other player is called AppName, or its own name when that is empty.
+type Player struct {
+	Name, Icon, Site, AppName string
+	KeepDefault               bool
+}
+
+var players = []Player{
+	{Name: "MPC-HC", Icon: "mpc-hc", Site: "https://github.com/clsid2/mpc-hc", KeepDefault: true},
+	{Name: "MPC-BE", Icon: "mpc-be", Site: "https://github.com/Aleksoid1978/MPC-BE", KeepDefault: true},
+	{Name: "MPC-QT", Icon: "mpc-qt", Site: "https://github.com/mpc-qt/mpc-qt", KeepDefault: true},
+	{Name: "mpv", Icon: "mpv", Site: "https://mpv.io"},
+	{Name: "VLC", Icon: "vlc", Site: "https://www.videolan.org/vlc/", AppName: "VLC media player"},
+	{Name: "IINA", Icon: "iina", Site: "https://iina.io"},
+	{Name: "PotPlayer", Icon: "potplayer"},
+	{Name: "Kodi", Icon: "kodi", Site: "https://kodi.tv"},
+	{Name: "SMPlayer", Icon: "smplayer", Site: "https://www.smplayer.info"},
+	{Name: "Plex", Icon: "plex", Site: "https://www.plex.tv"},
+	{Name: "Stremio", Icon: "stremio", Site: "https://www.stremio.com"},
+	{Name: "Jellyfin", Icon: "jellyfin", Site: "https://jellyfin.org"},
+	{Name: "Emby", Icon: "emby", Site: "https://emby.media"},
+}
+
+// Lookups built once from players: by player name, and by logo file name.
+var (
+	playerIcons  = map[string]string{} // player name -> logo file name
+	playerSites  = map[string]string{} // logo file name -> the player's site
+	playerByName = map[string]Player{}
+)
+
+func init() {
+	for _, p := range players {
+		playerIcons[p.Name] = p.Icon
+		playerByName[p.Name] = p
+		if p.Site != "" {
+			playerSites[p.Icon] = p.Site
+		}
+	}
 }
 
 // PlayerIcon is the address of the player's logo for the small icon of a status ("" when there is none).
@@ -23,15 +57,6 @@ func PlayerIcon(player string) string {
 	return ""
 }
 
-// playerSites is each logo's player's own site, opened when the logo on a status is clicked (small_url).
-var playerSites = map[string]string{
-	"mpc-hc": "https://github.com/clsid2/mpc-hc", "mpc-be": "https://github.com/Aleksoid1978/MPC-BE",
-	"mpc-qt": "https://github.com/mpc-qt/mpc-qt", "mpv": "https://mpv.io", "vlc": "https://www.videolan.org/vlc/",
-	"iina": "https://iina.io", "kodi": "https://kodi.tv", "smplayer": "https://www.smplayer.info",
-	"plex": "https://www.plex.tv", "stremio": "https://www.stremio.com", "jellyfin": "https://jellyfin.org",
-	"emby": "https://emby.media",
-}
-
 // PlayerSite is the site of the player whose logo icon is ("" for any other image).
 func PlayerSite(icon string) string {
 	name, ok := strings.CutPrefix(icon, PlayerIconBase)
@@ -39,4 +64,20 @@ func PlayerSite(icon string) string {
 		return ""
 	}
 	return playerSites[strings.TrimSuffix(name, ".png")]
+}
+
+// PlayerAppName is the Discord application name for the player. keepDefault is true when the default name stays
+// (the MPC family, and no player at all). Players not in the table are called what they are.
+func PlayerAppName(player string) (name string, keepDefault bool) {
+	if player == "" {
+		return "", true
+	}
+	p, ok := playerByName[player]
+	switch {
+	case ok && p.KeepDefault:
+		return "", true
+	case ok && p.AppName != "":
+		return p.AppName, false
+	}
+	return player, false
 }
