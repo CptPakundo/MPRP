@@ -121,9 +121,10 @@ if [ -n "$app" ]; then
   [ "$(jq -r .pid "$MPRP_HOME/ipc.json")" = "$server" ] || fail "opening the app again started another copy"
   n="$(pgrep -f "MPRP.app/Contents/MacOS/MPRP" | wc -l | tr -d ' ')"
   [ "$n" = 1 ] || fail "$n copies are running"
-  # up to 30 s for the window, and when it does not come, what tells why (on GitHub's Intel Macs it did not come at
-  # all, twice): whether the program still runs and answers, whether a direct request shows the window, what macOS
-  # logged as errors, and any crash report
+  # up to 30 s for the window, and when it does not come, what tells why: whether the program still runs and answers,
+  # whether a direct request shows the window, a sample of its main thread, what macOS logged as errors, and any crash
+  # report (on GitHub's Intel Macs the window never came until the program stopped waiting there on macOS's icon
+  # service; the sample showed it)
   shown=""
   for s in $(seq 5 30); do [ "$(windows "$server" 0)" = 1 ] && { shown=$s; break; }; sleep 1; done
   if [ -z "$shown" ]; then

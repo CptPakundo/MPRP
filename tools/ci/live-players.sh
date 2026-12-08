@@ -111,9 +111,9 @@ else
     done
     echo "-- the system log about IINA (last lines):"
     log show --last 3m --style compact --predicate 'process == "IINA"' 2> /dev/null | tail -n 25 || true
-    # GitHub's Intel Macs (the re-run fallback, see ci.yml) do not keep IINA running: it opened its socket, then went
-    # within seconds, three runs in a row (once found before it went; once with a crash report). There only that case
-    # is let through; IINA still running but not found fails as anywhere, and every run tries Apple silicon, where
+    # GitHub's Intel Macs (the re-run fallback, see ci.yml) mostly do not keep IINA running: it opened its socket, then
+    # went within seconds in 6 of 7 runs (its crash report: an abort in macOS's view layout). There only that case is
+    # let through; IINA still running but not found fails as anywhere, and every run tries Apple silicon, where
     # IINA runs, first.
     if [ "$(uname -m)" = x86_64 ] && ! pgrep -x IINA > /dev/null; then
       echo "::notice title=live players::IINA quit by itself on this Intel Mac (GitHub's Intel Macs do not keep it running); the IINA check counts on Apple silicon"
