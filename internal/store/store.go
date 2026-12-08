@@ -230,14 +230,15 @@ func (s *Store) parse(b []byte) *jsonx.Obj {
 	o, ok := v.(*jsonx.Obj)
 	if perr != nil {
 		if !bytes.Equal(b, s.broken) {
-			if err := os.WriteFile(s.brokenName(), b, 0o600); err != nil {
+			name := s.brokenName()
+			if err := os.WriteFile(name, b, 0o600); err != nil {
 				// Logged once per distinct text (s.broken is set either way), and without the folder: only the reason.
 				reason := err
 				var pe *fs.PathError
 				if errors.As(err, &pe) {
 					reason = pe.Err
 				}
-				s.logf("WARN", "Could not keep a copy of the unreadable config.json as "+filepath.Base(s.brokenName())+" ("+reason.Error()+").")
+				s.logf("WARN", "Could not keep a copy of the unreadable config.json as "+filepath.Base(name)+" ("+reason.Error()+").")
 			}
 			s.broken = b
 		}
