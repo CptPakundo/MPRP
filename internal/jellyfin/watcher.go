@@ -69,16 +69,14 @@ func (w *Watcher) Now() *core.Info {
 	if p == nil {
 		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
-	pos, state := p.offset, core.StatePaused
+	var elapsed time.Duration
+	state := core.StatePaused
 	if !p.paused {
 		state = core.StatePlaying
-		pos += int(w.now.Now().Sub(p.at) / time.Millisecond) // players report every few seconds; the time runs on between
+		elapsed = w.now.Now().Sub(p.at) // players report every few seconds; the time runs on between
 	}
 	dur := p.item.Duration()
-	if dur > 0 && pos > dur {
-		pos = dur
-	}
-	in := core.NewInfo(p.item.FileName(), "", "", state, pos, dur, 1)
+	in := core.NewInfo(p.item.FileName(), "", "", state, remote.Position(p.offset, elapsed, dur), dur, 1)
 	if p.item.Path != "" {
 		in.Where = []string{p.item.Path}
 	}

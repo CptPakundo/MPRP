@@ -5,12 +5,10 @@
 package plex
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -91,22 +89,11 @@ func (c *Client) header(req *http.Request, token string) {
 // send sends body (nil for none) to u and decodes the answer into v (when v is not nil). A 401 is ErrToken and 498 is
 // ErrExpired (only the 7-day tokens run out); status gives the code for the caller's own handling of anything else.
 func (c *Client) send(ctx context.Context, method, u, token string, body, v any) (status int, err error) {
-	var r io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return 0, err
-		}
-		r = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, u, r)
+	req, err := remote.NewJSONRequest(method, u, body)
 	if err != nil {
 		return 0, err
 	}
 	c.header(req, token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	res, data, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if res == nil {
 		return 0, err
@@ -119,7 +106,7 @@ func (c *Client) send(ctx context.Context, method, u, token string, body, v any)
 		return res.StatusCode, ErrExpired
 	case res.StatusCode == http.StatusUnauthorized:
 		return res.StatusCode, ErrToken
-	case res.StatusCode < 200 || res.StatusCode > 299:
+	case !remote.OK(res.StatusCode):
 		return res.StatusCode, fmt.Errorf("HTTP %d", res.StatusCode)
 	}
 	if v != nil {

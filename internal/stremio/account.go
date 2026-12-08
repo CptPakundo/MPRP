@@ -5,12 +5,10 @@
 package stremio
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -77,22 +75,11 @@ func (e *apiError) Error() string { return "Stremio: " + e.Message }
 
 // call sends a request and decodes the "result" of the answer into v. A refused session is ErrKey.
 func (c *Client) call(ctx context.Context, method, u string, body any, v any) error {
-	var rd io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return err
-		}
-		rd = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, u, rd)
+	req, err := remote.NewJSONRequest(method, u, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Accept", "application/json")
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	res, raw, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if err != nil {
 		return err
@@ -105,7 +92,7 @@ func (c *Client) call(ctx context.Context, method, u string, body any, v any) er
 		Error  *apiError       `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &r); err != nil {
-		if res.StatusCode < 200 || res.StatusCode > 299 {
+		if !remote.OK(res.StatusCode) {
 			return fmt.Errorf("HTTP %d", res.StatusCode)
 		}
 		return fmt.Errorf("unexpected answer: %w", err)
@@ -117,7 +104,7 @@ func (c *Client) call(ctx context.Context, method, u string, body any, v any) er
 		}
 		return r.Error
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !remote.OK(res.StatusCode) {
 		return fmt.Errorf("HTTP %d", res.StatusCode)
 	}
 	if v != nil && len(r.Result) > 0 {
