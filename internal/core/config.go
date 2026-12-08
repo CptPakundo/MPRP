@@ -193,13 +193,13 @@ func DefaultConfig() Config {
 			ReplaceDots:       true,
 
 			ShowArtwork:      true,
-			ArtworkSources:   []string{"tmdb", "imdb", "cinemeta", "tvmaze", "anilist", "kitsu", "wikipedia"},
+			ArtworkSources:   []string{SrcTMDB, SrcIMDb, SrcCinemeta, SrcTVmaze, SrcAniList, SrcKitsu, SrcWikipedia},
 			DisabledSources:  []string{},
 			HideFiles:        []string{},
 			ArtworkAliases:   map[string]string{},
 			ArtworkOverrides: map[string]string{},
 			ArtworkWaitMs:    1500,
-			AnimeSources:     []string{"anilist", "kitsu"},
+			AnimeSources:     []string{SrcAniList, SrcKitsu},
 			RequestGapMs:     map[string]int{"graphql.anilist.co": 250, "api.jikan.moe": 400},
 
 			EpisodeInDetails:     false,
@@ -210,7 +210,7 @@ func DefaultConfig() Config {
 			LinkButton:           true,
 			UseFolderName:        true,
 			EpisodeTitles:        true,
-			EpisodeSources:       []string{"bulbapedia", "tmdb", "tvmaze", "cinemeta", "kitsu"}, // "jikan" (a self-hosted Jikan in jikanBase) would go first for anime
+			EpisodeSources:       []string{SrcBulbapedia, SrcTMDB, SrcTVmaze, SrcCinemeta, SrcKitsu}, // "jikan" (a self-hosted Jikan in jikanBase) would go first for anime
 
 			LargeImageKey: "mpc-hc",
 			SmallImageKey: "mpc-hc",

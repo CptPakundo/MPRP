@@ -62,7 +62,7 @@ func (a *Artwork) load() {
 			if string(v) != "null" {
 				var ep core.ArtEpisode
 				if json.Unmarshal(v, &ep) == nil {
-					if ep.Source == "Cinemeta" && ep.Absolute {
+					if ep.Source == core.NameCinemeta && ep.Absolute {
 						continue // counted through Cinemeta's seasons, which can be off for anime: looked up again
 					}
 					e.ep = &ep

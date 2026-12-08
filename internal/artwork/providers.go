@@ -149,9 +149,9 @@ func buildProviders() map[string]*Provider {
 	P := map[string]*Provider{}
 
 	// Official API, best data. Needs a free key (tmdbApiKey); skipped without one.
-	P["tmdb"] = &Provider{
-		Label: "TMDB", Types: []string{"movie", "series"},
-		Enabled: func(cfg *core.Config) bool { return cfg.TmdbAPIKey != "" },
+	P[core.SrcTMDB] = &Provider{
+		Label: core.NameTMDB, Types: []string{"movie", "series"},
+		Enabled: func(cfg *core.Config) bool { return core.SourceUsable(core.SrcTMDB, cfg) },
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			kind := "movie"
 			if typ == "series" {
@@ -188,8 +188,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Stremio's keyless IMDb-id catalog.
-	P["cinemeta"] = &Provider{
-		Label: "Cinemeta", Types: []string{"movie", "series"},
+	P[core.SrcCinemeta] = &Provider{
+		Label: core.NameCinemeta, Types: []string{"movie", "series"},
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			j, err := a.net.getJSON(a.cfg.CinemetaBase+"/catalog/"+typ+"/top/search="+encURI(plain(query))+".json", reqInit{})
 			if err != nil {
@@ -204,8 +204,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// IMDb's own search-box backend (unofficial, keyless). Finds titles Cinemeta's search misses.
-	P["imdb"] = &Provider{
-		Label: "IMDb", Types: []string{"movie", "series"}, TrustAlias: true, Ranked: true,
+	P[core.SrcIMDb] = &Provider{
+		Label: core.NameIMDb, Types: []string{"movie", "series"}, TrustAlias: true, Ranked: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			q := jsre.ToLower(plain(query))
 			shard := "x"
@@ -248,8 +248,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Worldwide TV (including non-English shows). Keyless.
-	P["tvmaze"] = &Provider{
-		Label: "TVmaze", Types: []string{"series"},
+	P[core.SrcTVmaze] = &Provider{
+		Label: core.NameTVmaze, Types: []string{"series"},
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			j, err := a.net.getJSON(a.cfg.TvmazeBase+"/search/shows?q="+encURI(plain(query)), reqInit{LateMs: tvmazeLateMs})
 			if err != nil {
@@ -299,8 +299,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Anime: matches romaji, English and native titles plus synonyms. Keyless GraphQL.
-	P["anilist"] = &Provider{
-		Label: "AniList", Types: []string{"movie", "series"}, Earliest: true,
+	P[core.SrcAniList] = &Provider{
+		Label: core.NameAniList, Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			gql := "query ($s: String!) { Page(perPage: " + strconv.Itoa(anilistPerPage) + ") { media(search: $s, type: ANIME, sort: SEARCH_MATCH) { " + anilistFields + " } } }"
 			body := jsonString(struct {
@@ -323,8 +323,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Anime, second opinion: Kitsu (keyless JSON:API).
-	P["kitsu"] = &Provider{
-		Label: "Kitsu", Types: []string{"movie", "series"}, Earliest: true,
+	P[core.SrcKitsu] = &Provider{
+		Label: core.NameKitsu, Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			j, err := a.net.getJSON(a.cfg.KitsuBase+"/anime?filter[text]="+encURI(query)+"&page[limit]="+strconv.Itoa(animeSearchLimit),
 				reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
@@ -343,8 +343,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Anime, third opinion: Jikan (MyAnimeList's unofficial API). Rate-limited, so it goes last.
-	P["jikan"] = &Provider{
-		Label: "MyAnimeList", Types: []string{"movie", "series"}, Earliest: true,
+	P[core.SrcJikan] = &Provider{
+		Label: core.NameJikan, Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			j, err := a.net.getJSON(a.cfg.JikanBase+"/anime?q="+encURI(query)+"&limit="+strconv.Itoa(animeSearchLimit), reqInit{NoRetryOnTimeout: true})
 			if err != nil {
@@ -396,8 +396,8 @@ func buildProviders() map[string]*Provider {
 	}
 
 	// Last resort: the article's lead image. Exact page titles only. Hebrew titles use he.wikipedia.
-	P["wikipedia"] = &Provider{
-		Label: "Wikipedia", Types: []string{"movie", "series"}, ExactOnly: true,
+	P[core.SrcWikipedia] = &Provider{
+		Label: core.NameWikipedia, Types: []string{"movie", "series"}, ExactOnly: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
 			langs := []string{"en"}
 			if reHebrew.Test(query) {

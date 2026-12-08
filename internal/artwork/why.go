@@ -50,7 +50,7 @@ func (a *Artwork) Explain(media *core.Media, found *core.Art) []string {
 		}
 		return out
 	}
-	if found.Source == "override" {
+	if found.Source == core.NameOverride {
 		add("Cover pinned by you (Fix a match).")
 	} else {
 		m := "Matched by " + found.Source + `: "` + found.Name + `"`
@@ -77,7 +77,7 @@ func (a *Artwork) Explain(media *core.Media, found *core.Art) []string {
 			m += `, season "` + found.SeasonName + `"`
 		}
 		add(m + ".")
-		if found.Alt != nil && found.Source != "AniList" && cfg.AnimeTitles != "file" {
+		if found.Alt != nil && found.Source != core.NameAniList && cfg.AnimeTitles != "file" {
 			add("Its anime names come from AniList.")
 		}
 	}

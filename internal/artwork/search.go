@@ -120,7 +120,7 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	if media.Anime && !media.IsEpisode {
 		var ani *Provider
 		for _, p := range a.providerOrder(media) {
-			if p.Label == "AniList" {
+			if p.Label == core.NameAniList {
 				ani = p
 				break
 			}

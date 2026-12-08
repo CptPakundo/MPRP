@@ -18,7 +18,7 @@ func (a *Artwork) findAniList(b *core.Art) (*core.ArtAlt, error) {
 		types = []string{"movie", "series"}
 	}
 	for _, typ := range types {
-		list, err := a.provs["anilist"].Search(a, typ, b.Name, nil)
+		list, err := a.provs[core.SrcAniList].Search(a, typ, b.Name, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -59,7 +59,7 @@ func minutesOf(v any) int {
 
 // attachRuntimes: IMDb's search results carry no runtime. For same-named candidates, read it from Cinemeta.
 func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
-	if !a.cfg.SourceOn("cinemeta") {
+	if !a.cfg.SourceOn(core.SrcCinemeta) {
 		return
 	}
 	want := normTitle(query)
@@ -163,7 +163,7 @@ type imdbFound struct{ id, typ string }
 // name and the file's name, and accepts an exact name, or a candidate holding every word of the file's name when
 // the years agree.
 func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error) {
-	if !a.cfg.SourceOn("imdb") || a.provs["imdb"] == nil {
+	if !a.cfg.SourceOn(core.SrcIMDb) || a.provs[core.SrcIMDb] == nil {
 		return nil, nil
 	}
 	first := "series"
@@ -200,7 +200,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 	}
 	for _, typ := range []string{first, second} {
 		for _, q := range names {
-			all, err := a.provs["imdb"].Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
+			all, err := a.provs[core.SrcIMDb].Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
 			if err != nil {
 				return nil, err
 			}
@@ -276,12 +276,12 @@ func (j *lookupJob) richInfo(base *core.Art) {
 	if !need {
 		return
 	}
-	if base.Source == "AniList" && hasInfoData(base.AniInfo) {
+	if base.Source == core.NameAniList && hasInfoData(base.AniInfo) {
 		base.Info = base.AniInfo // AniList answered with genres and a score already: no second catalog needed
 		a.log("INFO", `Info for "`+media.Title+`" from AniList: `+infoSummary(base.Info)+`.`)
 		return
 	}
-	if !a.cfg.SourceOn("cinemeta") {
+	if !a.cfg.SourceOn(core.SrcCinemeta) {
 		return
 	}
 	why := "no data"
@@ -344,7 +344,7 @@ func (j *lookupJob) altNames(base *core.Art) {
 	a.mu.Lock()
 	need := j.needAlt(base)
 	a.mu.Unlock()
-	if !need || !a.cfg.SourceOn("anilist") {
+	if !need || !a.cfg.SourceOn(core.SrcAniList) {
 		return
 	}
 	alt, err := a.findAniList(base)

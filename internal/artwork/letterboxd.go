@@ -26,7 +26,7 @@ var (
 // needLetterboxd says whether b still lacks its Letterboxd answer; the caller holds a.mu.
 func (j *lookupJob) needLetterboxd(b *core.Art) bool {
 	cfg := j.a.cfg
-	return b != nil && cfg.LetterboxdLink && cfg.LinkButton && b.Source != "override" && b.Letterboxd == "" &&
+	return b != nil && cfg.LetterboxdLink && cfg.LinkButton && b.Source != core.NameOverride && b.Letterboxd == "" &&
 		!b.LbChecked && !j.a.missed(j.lbKey)
 }
 
