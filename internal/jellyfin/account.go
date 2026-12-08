@@ -5,12 +5,10 @@
 package jellyfin
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"net/url"
 	"strings"
@@ -109,22 +107,11 @@ func (c *Client) auth(req *http.Request, token string) {
 // do sends a request and decodes the JSON answer into v (when v is not nil). It also returns the server's clock, from
 // the Date header (zero when there is none).
 func (c *Client) do(ctx context.Context, method, path, token string, body, v any) (time.Time, error) {
-	var rd io.Reader
-	if body != nil {
-		b, err := json.Marshal(body)
-		if err != nil {
-			return time.Time{}, err
-		}
-		rd = bytes.NewReader(b)
-	}
-	req, err := http.NewRequest(method, c.Base+path, rd)
+	req, err := remote.NewJSONRequest(method, c.Base+path, body)
 	if err != nil {
 		return time.Time{}, err
 	}
 	c.auth(req, token)
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
 	res, raw, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if err != nil {
 		return time.Time{}, err
@@ -133,7 +120,7 @@ func (c *Client) do(ctx context.Context, method, path, token string, body, v any
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
 		return date, ErrToken
-	case res.StatusCode < 200 || res.StatusCode > 299:
+	case !remote.OK(res.StatusCode):
 		return date, &httpError{res.StatusCode}
 	}
 	if v != nil {

@@ -123,18 +123,16 @@ func (w *Watcher) Now() *core.Info {
 	if best == nil {
 		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
-	pos, state := best.offset, core.StatePaused
+	var elapsed time.Duration
+	state := core.StatePaused
 	if best.state != "paused" {
 		state = core.StatePlaying
 		if best.state == "playing" {
-			pos += int(now.Sub(best.at) / time.Millisecond) // reports come every few seconds; the time runs on between them
+			elapsed = now.Sub(best.at) // reports come every few seconds; the time runs on between them
 		}
 	}
 	dur := best.item.Duration
-	if dur > 0 && pos > dur {
-		pos = dur
-	}
-	in := core.NewInfo(best.item.Name(), "", "", state, pos, dur, 1)
+	in := core.NewInfo(best.item.Name(), "", "", state, remote.Position(best.offset, elapsed, dur), dur, 1)
 	in.Where = best.item.Where()
 	return in
 }

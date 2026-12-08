@@ -2,8 +2,10 @@
 package remote
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
@@ -163,4 +165,39 @@ func Fetch(ctx context.Context, c *http.Client, req *http.Request, limit int64) 
 	defer res.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(res.Body, limit))
 	return res, body, err
+}
+
+// NewJSONRequest is a request to u with v as its JSON body (nil: none, and no Content-Type). The caller adds its
+// service's headers and sends it with Fetch.
+func NewJSONRequest(method, u string, v any) (*http.Request, error) {
+	var body io.Reader
+	if v != nil {
+		b, err := json.Marshal(v)
+		if err != nil {
+			return nil, err
+		}
+		body = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, u, body)
+	if err != nil {
+		return nil, err
+	}
+	if v != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	return req, nil
+}
+
+// OK tells whether an answer's status is a success (2xx).
+func OK(status int) bool {
+	return status >= 200 && status <= 299
+}
+
+// Position is a playback position (ms) moved on by elapsed, never past dur (ms; 0: not known).
+func Position(offset int, elapsed time.Duration, dur int) int {
+	pos := offset + int(elapsed/time.Millisecond)
+	if dur > 0 && pos > dur {
+		pos = dur
+	}
+	return pos
 }
