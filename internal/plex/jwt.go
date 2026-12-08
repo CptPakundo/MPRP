@@ -30,13 +30,19 @@ type DeviceKey struct {
 	key ed25519.PrivateKey
 }
 
+// keyIDBytes is how many random bytes a device key's id has.
+const keyIDBytes = 16
+
+// jwtLife is how long a signed request to plex.tv is valid.
+const jwtLife = time.Hour
+
 // NewDeviceKey makes a new key with a random id.
 func NewDeviceKey() (*DeviceKey, error) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
 		return nil, err
 	}
-	id := make([]byte, 16)
+	id := make([]byte, keyIDBytes)
 	if _, err := rand.Read(id); err != nil {
 		return nil, err
 	}
@@ -77,7 +83,7 @@ func (k *DeviceKey) sign(clientID, nonce string, now time.Time) (string, error) 
 	if err != nil {
 		return "", err
 	}
-	claims := map[string]any{"aud": "plex.tv", "iss": clientID, "iat": now.Unix(), "exp": now.Add(time.Hour).Unix(), "scope": scope}
+	claims := map[string]any{"aud": "plex.tv", "iss": clientID, "iat": now.Unix(), "exp": now.Add(jwtLife).Unix(), "scope": scope}
 	if nonce != "" {
 		claims["nonce"] = nonce
 	}

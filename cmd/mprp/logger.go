@@ -18,6 +18,9 @@ type logger struct {
 
 const logLimit = 1024 * 1024
 
+// logRingLines is how many of the last lines the logger keeps for the window.
+const logRingLines = 300
+
 func newLogger(path string) *logger {
 	l := &logger{path: path}
 	l.open()
@@ -43,8 +46,8 @@ func (l *logger) log(level, msg string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.ring = append(l.ring, line)
-	if len(l.ring) > 300 {
-		l.ring = l.ring[len(l.ring)-300:]
+	if len(l.ring) > logRingLines {
+		l.ring = l.ring[len(l.ring)-logRingLines:]
 	}
 	if l.f != nil {
 		n, _ := fmt.Fprintln(l.f, line)

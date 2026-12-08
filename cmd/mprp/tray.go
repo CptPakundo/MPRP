@@ -32,6 +32,9 @@ func (a *app) startTray() *winsys.Tray {
 	})
 }
 
+// trayTooltipMax is the longest tooltip in characters (Windows cuts tooltips at 63).
+const trayTooltipMax = 62
+
 // trayTooltip is the icon's tooltip and the menu's status line (Windows cuts tooltips at 63 characters).
 func trayTooltip(s engine.Status) string {
 	t := "MPRP - "
@@ -45,8 +48,8 @@ func trayTooltip(s engine.Status) string {
 	default:
 		t += "Waiting for Discord"
 	}
-	if r := []rune(t); len(r) > 62 {
-		t = string(r[:62])
+	if r := []rune(t); len(r) > trayTooltipMax {
+		t = string(r[:trayTooltipMax])
 	}
 	return t
 }

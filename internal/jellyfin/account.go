@@ -56,9 +56,17 @@ type Client struct {
 	Version  string       // the program's version
 }
 
+// Limits of a request to the server.
+const (
+	// requestTimeout is how long one request may take.
+	requestTimeout = 15 * time.Second
+	// maxResponse is the most bytes of an answer that are read.
+	maxResponse = 16 << 20
+)
+
 // defaultHTTP is the shared client (internal/remote): Go keeps the X-Emby headers (which carry the token) on a redirect
 // elsewhere, and a sign-in would send the password along, so a redirect to another address is refused.
-var defaultHTTP = remote.NewClient(15 * time.Second)
+var defaultHTTP = remote.NewClient(requestTimeout)
 
 func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
@@ -117,7 +125,7 @@ func (c *Client) do(ctx context.Context, method, path, token string, body, v any
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, raw, err := remote.Fetch(ctx, c.http(), req, 16<<20)
+	res, raw, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if err != nil {
 		return time.Time{}, err
 	}

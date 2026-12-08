@@ -53,7 +53,7 @@ func (p *plexAccount) signIn() (map[string]any, error) {
 			return nil, err
 		}
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), serviceRequestWait)
 	var pin *plex.Pin
 	if key != nil {
 		pin, err = c.NewKeyPin(ctx, key)
@@ -65,7 +65,7 @@ func (p *plexAccount) signIn() (map[string]any, error) {
 		return nil, fmt.Errorf("Could not reach plex.tv to sign in (%v).", err)
 	}
 	u := c.AuthURL(pin)
-	wctx, wcancel := p.begin(30*time.Minute, u) // plex.tv's codes last 30 minutes
+	wctx, wcancel := p.begin(plexSignInLimit, u)
 	engine.Go(p.log, "The Plex sign-in", func() {
 		p.poll(wctx, wcancel, p.every, p.log, "The Plex sign-in was not approved in time. Press Sign in to Plex to try again.",
 			func() (bool, string) { return p.check(wctx, c, pin, key) })
@@ -137,7 +137,7 @@ func (p *plexAccount) servers() ([]map[string]any, error) {
 	if cfg.PlexToken == "" {
 		return []map[string]any{}, nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), serviceRequestWait)
 	defer cancel()
 	list, err := p.client(cfg.PlexClient).Servers(ctx, cfg.PlexToken)
 	if errors.Is(err, plex.ErrToken) {
@@ -181,11 +181,14 @@ func (p *plexAccount) choose(id string) error {
 // renewBefore is how long before a 7-day token runs out keepFresh renews it.
 const renewBefore = 2 * 24 * time.Hour
 
+// renewCheckEvery is how often keepFresh looks at the token, unless the caller gives its own.
+const renewCheckEvery = time.Hour
+
 // keepFresh renews a 7-day token (a sign-in made with plexJwt) before it runs out, checking every `every` (an hour
 // by default), until ctx ends. An older long-lived token, or none, is left alone.
 func (p *plexAccount) keepFresh(ctx context.Context, every time.Duration) {
 	if every <= 0 {
-		every = time.Hour
+		every = renewCheckEvery
 	}
 	for {
 		p.renew(ctx)
@@ -212,7 +215,7 @@ func (p *plexAccount) renew(ctx context.Context) {
 		p.log("WARN", "The saved Plex key cannot be read; sign in to Plex again.")
 		return
 	}
-	rctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	rctx, cancel := context.WithTimeout(ctx, serviceRequestWait)
 	defer cancel()
 	token, err := p.client(cfg.PlexClient).Refresh(rctx, key)
 	if err != nil {
@@ -245,7 +248,7 @@ func (p *plexAccount) revoke() {
 	if cfg.PlexToken == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	if err := p.client(cfg.PlexClient).SignOut(ctx, cfg.PlexToken); err != nil && !errors.Is(err, plex.ErrToken) {
 		p.log("WARN", fmt.Sprintf("plex.tv did not confirm the sign-out (%v); the sign-in is forgotten here anyway.", err))

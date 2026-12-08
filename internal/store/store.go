@@ -157,7 +157,7 @@ func New(dir string) (*Store, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	return &Store{Dir: dir, File: filepath.Join(dir, "config.json"), readFile: os.ReadFile, retryWait: 50 * time.Millisecond, sealer: systemSealer()}, nil
+	return &Store{Dir: dir, File: filepath.Join(dir, "config.json"), readFile: os.ReadFile, retryWait: fileRetryPause, sealer: systemSealer()}, nil
 }
 
 func (s *Store) CachePath() string { return filepath.Join(s.Dir, "artwork-cache.json") }
@@ -180,11 +180,11 @@ func (s *Store) load() ([]byte, error) {
 	}
 	var b []byte
 	var err error
-	for i := 0; i < 5; i++ {
+	for i := 0; i < fileTries; i++ {
 		if b, err = read(s.File); err == nil || errors.Is(err, fs.ErrNotExist) {
 			return b, err
 		}
-		if i < 4 {
+		if i < fileTries-1 {
 			time.Sleep(s.retryWait)
 		}
 	}
@@ -241,10 +241,22 @@ func (s *Store) parse(b []byte) *jsonx.Obj {
 	return o
 }
 
+// Limits of the config file handling.
+const (
+	// fileTries is how many times a file that fails to read or rename (a scanner can hold it for a moment) is tried.
+	fileTries = 5
+	// fileRetryPause is the pause between two such tries.
+	fileRetryPause = 50 * time.Millisecond
+	// maxBrokenCopies is the highest number brokenName counts to when it looks for a free name.
+	maxBrokenCopies = 1000
+	// configIndent is how many spaces config.json is indented by.
+	configIndent = 2
+)
+
 // brokenName is where an unreadable config.json is kept: config.json.broken, or a numbered name when one exists.
 func (s *Store) brokenName() string {
 	name := s.File + ".broken"
-	for i := 2; i < 1000; i++ {
+	for i := 2; i < maxBrokenCopies; i++ {
 		if _, err := os.Stat(name); err != nil {
 			break
 		}
@@ -257,7 +269,7 @@ func (s *Store) brokenName() string {
 // s.mu.
 func (s *Store) write(o *jsonx.Obj) error {
 	tmp := s.File + ".tmp"
-	text := []byte(jsonx.Stringify(s.sealSecrets(o), 2))
+	text := []byte(jsonx.Stringify(s.sealSecrets(o), configIndent))
 	// Flushed before the rename: after a power loss the rename can survive while unflushed data does not, which
 	// would leave an empty config.json.
 	f, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
@@ -276,7 +288,7 @@ func (s *Store) write(o *jsonx.Obj) error {
 	}
 	// Atomic: a crash never leaves half a file. On Windows a scanner or a reader can hold the file for a moment
 	// ("access denied"), so the rename is tried a few times.
-	for i := 0; i < 5; i++ {
+	for i := 0; i < fileTries; i++ {
 		if err = os.Rename(tmp, s.File); err == nil {
 			s.last = text
 			return nil
@@ -284,7 +296,7 @@ func (s *Store) write(o *jsonx.Obj) error {
 		if runtime.GOOS != "windows" {
 			break
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(fileRetryPause)
 	}
 	_ = os.Remove(tmp)
 	return err

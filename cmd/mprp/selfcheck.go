@@ -26,12 +26,15 @@ type checkItem struct {
 // checkWait is how long one address gets to answer.
 const checkWait = 5 * time.Second
 
+// checkTotalWait is how long the whole check gets (the player, catalog and update checks run side by side).
+const checkTotalWait = 2 * checkWait
+
 // selfCheck is the window's "Run a check": what works and what does not, in plain lines. It looks at Discord's
 // connection point without connecting (Discord is only contacted once something plays), asks each player once, and
 // asks each catalog and the update server with a plain request that carries no title.
 func (a *app) selfCheck(*jsonx.Obj) (any, error) {
 	cfg, set := a.eng.Config(), a.st.App()
-	ctx, cancel := context.WithTimeout(context.Background(), 2*checkWait)
+	ctx, cancel := context.WithTimeout(context.Background(), checkTotalWait)
 	defer cancel()
 	var (
 		wg      sync.WaitGroup

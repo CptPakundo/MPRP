@@ -34,6 +34,16 @@ var version = "0.9.60"
 
 const preferredPort = 47654
 
+// Limits of the running-copy ping and hand-over requests (pingExisting, handOver).
+const (
+	// pingTimeout is how long the ping of a running copy may take.
+	pingTimeout = 1500 * time.Millisecond
+	// pingBodyLimit is how many bytes of the ping answer are read.
+	pingBodyLimit = 4096
+	// handOverTimeout is how long asking the running copy to show its window may take.
+	handOverTimeout = 3 * time.Second
+)
+
 var (
 	background  bool
 	afterUpdate bool
@@ -117,7 +127,7 @@ func pingExisting(ipcFile string) *ipcInfo {
 	if json.Unmarshal(raw, &info) != nil || info.Port == 0 {
 		return nil
 	}
-	c := &http.Client{Timeout: 1500 * time.Millisecond}
+	c := &http.Client{Timeout: pingTimeout}
 	res, err := c.Get(fmt.Sprintf("http://127.0.0.1:%d/api/ping", info.Port))
 	if err != nil {
 		return nil
@@ -127,7 +137,7 @@ func pingExisting(ipcFile string) *ipcInfo {
 		App string `json:"app"`
 		Pid int    `json:"pid"`
 	}
-	if res.StatusCode != 200 || json.NewDecoder(io.LimitReader(res.Body, 4096)).Decode(&p) != nil || !isOurApp(p.App) {
+	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, pingBodyLimit)).Decode(&p) != nil || !isOurApp(p.App) {
 		return nil
 	}
 	// A file left by a copy that crashed can name a port that another copy (one with its own data folder) answers on
@@ -147,7 +157,7 @@ func handOver(other *ipcInfo) {
 	winsys.AllowForeground(other.Pid)
 	req, _ := http.NewRequest("POST", fmt.Sprintf("http://127.0.0.1:%d/api/open", other.Port), strings.NewReader("{}"))
 	req.Header.Set("X-Token", other.Token)
-	c := &http.Client{Timeout: 3 * time.Second}
+	c := &http.Client{Timeout: handOverTimeout}
 	if res, err := c.Do(req); err == nil {
 		res.Body.Close()
 	}
