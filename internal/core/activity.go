@@ -344,6 +344,7 @@ func chooseTitle(media *Media, cfg *Config, art *Art) string {
 
 // catalogSpelling shows a recognised title the way the catalog spells it, and a split season as "Show: Season name".
 func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
+	// a Wikipedia match is named by its article's title, which is no catalog's spelling of the show
 	if !(cfg.CatalogTitle && art != nil && art.Name != "" && art.Source != NameWikipedia && !strings.ContainsAny(art.Name, "()")) {
 		return title
 	}

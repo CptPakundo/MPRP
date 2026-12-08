@@ -49,6 +49,14 @@ type epProvider struct {
 	byCode bool
 	enable func(cfg *core.Config) bool
 	list   func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error)
+
+	// animeFirst: asked first for anime, whatever its place in episodeSources.
+	animeFirst bool
+	// entryNumbered: its list numbers one catalog entry's episodes (EpItem.Entry), not a show's seasons, so it is not
+	// asked for a franchise season by the TV catalogs' season numbers.
+	entryNumbered bool
+	// noAbsoluteForAnime: its count through a show's seasons is not trusted for anime.
+	noAbsoluteForAnime bool
 }
 
 // Resolver finds episode titles.
@@ -99,20 +107,23 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 	P[core.SrcBulbapedia] = &epProvider{label: core.NameBulbapedia, byCode: true, list: bulbapediaEpisodes}
 
 	// Anime entries found on Kitsu: that entry's own episode list (numbering as the entry counts it).
-	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu, list: kitsuEpisodes}
+	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu, list: kitsuEpisodes, entryNumbered: true}
 
 	// Anime: MyAnimeList's episode list for the show (through Jikan). It numbers an entry's episodes 1, 2, 3... the way
-	// anime files do, so a long-running show's episode 1100 is simply number 1100, without seasons to count through.
-	// Only asked for anime; a later season ("S02") is an entry of its own there, so it is left to the other sources.
-	P[core.SrcJikan] = &epProvider{label: core.NameJikan, list: jikanEpisodes}
+	// anime files do, so a long-running show's episode 1100 is simply number 1100, without seasons to count through:
+	// asked first for anime. Only asked for anime; a later season ("S02") is an entry of its own there, so it is left
+	// to the other sources.
+	P[core.SrcJikan] = &epProvider{label: core.NameJikan, list: jikanEpisodes, animeFirst: true, entryNumbered: true}
 
-	// Stremio's IMDb-keyed catalog: full episode list per IMDb id.
-	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta, list: cinemetaEpisodes}
+	// Stremio's IMDb-keyed catalog: full episode list per IMDb id. Cinemeta (IMDb's data) files some specials of
+	// long-running anime among the episodes, so counting through its seasons can land on a neighbour's title.
+	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta, list: cinemetaEpisodes, noAbsoluteForAnime: true}
 	return P
 }
 
 // sources is the episode-title services in the order to try them, without those switched off in the settings. For
-// anime, MyAnimeList comes first: it numbers episodes the way anime files do (the others keep their order).
+// anime, the one asked first for anime (MyAnimeList) comes first: it numbers episodes the way anime files do (the
+// others keep their order).
 func (r *Resolver) sources(anime bool) []string {
 	var out []string
 	for _, n := range r.cfg.EpisodeSources {
@@ -122,8 +133,8 @@ func (r *Resolver) sources(anime bool) []string {
 	}
 	if anime {
 		for i, n := range out {
-			if n == core.SrcJikan && i > 0 {
-				out = append([]string{core.SrcJikan}, append(out[:i:i], out[i+1:]...)...)
+			if p := r.provs[n]; p != nil && p.animeFirst && i > 0 {
+				out = append([]string{n}, append(out[:i:i], out[i+1:]...)...)
 				break
 			}
 		}
@@ -131,12 +142,19 @@ func (r *Resolver) sources(anime bool) []string {
 	return out
 }
 
-// isAnime tells whether the file or the show it was matched to is anime.
-func isAnime(media *core.Media, hit *core.Art) bool {
+// isAnime tells whether the file or the show it was matched to is anime (matched on a catalog that lists only anime).
+func (r *Resolver) isAnime(media *core.Media, hit *core.Art) bool {
 	if media.Anime || media.AnimeHint {
 		return true
 	}
-	return hit != nil && (hit.Alt != nil || hit.Source == core.NameAniList || hit.Source == core.NameKitsu || hit.Source == core.NameJikan)
+	if hit == nil {
+		return false
+	}
+	if hit.Alt != nil {
+		return true
+	}
+	p := r.a.providerNamed(hit.Source)
+	return p != nil && p.anime
 }
 
 // Find returns the episode the media names, or nil. hit is the artwork match for the show (may be nil).
@@ -155,7 +173,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 	if hit != nil && ids.Imdb == "" {
 		ids.Imdb = imdbIDFrom(hit.URL)
 	}
-	anime := isAnime(media, hit)
+	anime := r.isAnime(media, hit)
 	srcs := r.sources(anime)
 	isPokemon := func() bool { return rePokemon.Test(reNonAZ.ReplaceStr(plain(media.Title), "")) }
 	if media.Code != "" && slices.Contains(srcs, core.SrcBulbapedia) {
@@ -187,7 +205,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 		fctx := epCtx{query: q, split: false, seasonNo: core.NA, codeBlock: true}
 		for _, name := range srcs {
 			p := r.provs[name]
-			if p == nil || name == core.SrcKitsu || name == core.SrcJikan || p.byCode {
+			if p == nil || p.entryNumbered || p.byCode {
 				continue
 			}
 			if p.enable != nil && !p.enable(cfg) {
@@ -244,10 +262,8 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 				continue
 			}
 			pk := pickEpisode(list, media, pickOpts{split: ctx.split, seasonNo: ctx.seasonNo, codeBlock: ctx.codeBlock})
-			if pk != nil && pk.absolute && ctx.anime && name == core.SrcCinemeta {
-				// Cinemeta (IMDb's data) files some specials of long-running anime among the episodes, so counting
-				// through its seasons can land on a neighbour's title: no title is better than a wrong one
-				continue
+			if pk != nil && pk.absolute && ctx.anime && p.noAbsoluteForAnime {
+				continue // no title is better than a neighbour's
 			}
 			if pk != nil && usable(pk.e.Name) {
 				return &core.ArtEpisode{Season: intOrNA(pk.e.Season), Number: intOrNA(pk.e.Number), Title: core.Trim(pk.e.Name), Source: p.label, Absolute: pk.absolute, Via: ctx.query}

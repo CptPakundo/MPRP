@@ -441,9 +441,11 @@ Defaults that change behaviour for existing users need the maintainer's decision
 An entry in `core.Sources` with its id and match name constants (id, label, use, host: it gets its switch on the
 Privacy tab; `Base`, the address the host filter blocks when it is off and Run a check asks; `Usable` if it needs a
 key); a `<Name>Base` field with its default in `core.Config` (tests point it at a fake); its id in the default
-`artworkSources` and/or `episodeSources` (a default change needs the maintainer); its code (search, season, episode
-list, requests, candidates) in its own `artwork/cat_<name>.go`, with a row for its `Provider` in `buildProviders`
-(`artwork/providers.go`) and/or its `epProvider` in `Resolver.buildProviders` (`artwork/episodes.go`); a subtest in
+`artworkSources` and/or `episodeSources` (a default change needs the maintainer); its code (search, season, pinned
+page, episode list, requests, candidates) in its own `artwork/cat_<name>.go`, with a row for its `Provider` in
+`buildProviders` (`artwork/providers.go`) and/or its `epProvider` in `Resolver.buildProviders` (`artwork/episodes.go`)
+whose fields say how its data reads (the comments on the two types list them: the ids it gives, anime only, and so
+on); if a fix can pin its pages, its address in `core.EntryPage` and its readers in `pageReaders`; a subtest in
 `internal/artwork/live_test.go` (the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
 `docs/config.md`.
 
