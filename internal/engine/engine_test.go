@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"encoding/binary"
@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 type mpc struct {
@@ -224,7 +226,7 @@ func eventuallyWithin(t *testing.T, d time.Duration, what string, f func() bool)
 }
 
 // noPipes keeps a player that happens to run on this computer (MPC-QT, mpv) out of the tests.
-func noPipes(core.Config) []PlayerPipe { return nil }
+func noPipes(core.Config) []engine.PlayerPipe { return nil }
 
 // noMPRIS keeps video players on this computer's D-Bus (Linux) out of the tests.
 func noMPRIS(time.Duration) []*core.Info { return nil }
@@ -233,7 +235,7 @@ func noMPRIS(time.Duration) []*core.Info { return nil }
 func noPotPlayer() []*core.Info { return nil }
 
 // testMod adjusts the settings and options of a test engine before it is made.
-type testMod func(*core.Config, *Options)
+type testMod func(*core.Config, *engine.Options)
 
 // testPoll is how often a test engine asks its fakes: ten times faster than the program's floor, so the tests finish
 // in seconds, and the fakes are local. Tests that need a fixed number of checks set PollInterval themselves.
@@ -243,34 +245,36 @@ const testPoll = 25 * time.Millisecond
 // testPoll, looks nothing up, sees no player on this computer (see noPipes, noMPRIS and noPotPlayer), keeps its cache in
 // a temporary folder and is stopped when the test ends. mods change that before the engine is made. Tests never
 // change package variables (they run in parallel): what they need to shorten is an Option.
-func newTestEngine(t *testing.T, mods ...testMod) (*Engine, *disc, *logs) {
+func newTestEngine(t *testing.T, mods ...testMod) (*engine.Engine, *disc, *logs) {
 	d := newDisc(t)
 	cfg := core.DefaultConfig()
 	cfg.PollInterval = int(testPoll / time.Millisecond)
 	cfg.ShowArtwork = false
 	l := &logs{}
-	opts := Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
+	opts := engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
 	for _, mod := range mods {
 		mod(&cfg, &opts)
 	}
-	e := New(cfg, opts)
+	e := engine.New(cfg, opts)
 	t.Cleanup(e.Stop)
 	return e, d, l
 }
 
 // withPort sets the port of the MPC web interface that is asked.
-func withPort(port int) testMod { return func(cfg *core.Config, _ *Options) { cfg.Port = port } }
+func withPort(port int) testMod { return func(cfg *core.Config, _ *engine.Options) { cfg.Port = port } }
 
 // withPipes sets the IPC endpoints that are asked after the web interface.
-func withPipes(pipes []PlayerPipe) testMod {
-	return func(_ *core.Config, o *Options) { o.Pipes = func(core.Config) []PlayerPipe { return pipes } }
+func withPipes(pipes []engine.PlayerPipe) testMod {
+	return func(_ *core.Config, o *engine.Options) {
+		o.Pipes = func(core.Config) []engine.PlayerPipe { return pipes }
+	}
 }
 
 // shortPause makes one "minute" of the pause limit last 300 ms.
-func shortPause(_ *core.Config, o *Options) { o.PauseUnit = 300 * time.Millisecond }
+func shortPause(_ *core.Config, o *engine.Options) { o.PauseUnit = 300 * time.Millisecond }
 
 // setup is a test engine that follows a fake MPC-HC and a fake Discord.
-func setup(t *testing.T) (*Engine, *mpc, *disc, *logs) {
+func setup(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
 	m := newMPC(t)
 	e, d, l := newTestEngine(t, withPort(m.port), shortPause)
 	return e, m, d, l
@@ -393,7 +397,7 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
 	l := &logs{}
-	e := New(cfg, Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}})
+	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}})
 	defer e.Stop()
 	e.Start()
 	eventually(t, "waiting warning", func() bool { return l.has("Could not reach Discord") })
@@ -473,7 +477,7 @@ func isClear(d *disc) bool {
 }
 
 // pauseSetup starts the engine playing with the given pause limit (the test engine's "minute" lasts 300 ms).
-func pauseSetup(t *testing.T, minutes int) (*Engine, *mpc, *disc) {
+func pauseSetup(t *testing.T, minutes int) (*engine.Engine, *mpc, *disc) {
 	e, m, d, _ := setup(t)
 	cfg := e.Config()
 	cfg.PauseClearMinutes = minutes
@@ -491,7 +495,7 @@ func pause(t *testing.T, m *mpc, d *disc) {
 }
 
 // pauseUntilCleared pauses the video and waits until the status is taken down because of it.
-func pauseUntilCleared(t *testing.T, e *Engine, m *mpc, d *disc) {
+func pauseUntilCleared(t *testing.T, e *engine.Engine, m *mpc, d *disc) {
 	m.set(func(m *mpc) { m.state = 1 })
 	eventually(t, "cleared", func() bool { return isClear(d) && e.Status().PauseCleared })
 }
@@ -582,7 +586,7 @@ func TestClearArtworkCache(t *testing.T) {
 	t.Parallel()
 	m := newMPC(t)
 	cache := filepath.Join(t.TempDir(), "c.json")
-	e, d, _ := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *Options) { o.CacheFile = cache })
+	e, d, _ := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.CacheFile = cache })
 
 	// stopped: the file on disk is removed
 	if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
@@ -690,9 +694,9 @@ func (l *lookupCounter) RoundTrip(req *http.Request) (*http.Response, error) {
 func (l *lookupCounter) count() int { l.mu.Lock(); defer l.mu.Unlock(); return len(l.remote) }
 
 // privacySetup is setup() with artwork lookups switched on and watched, so a test can prove none were made.
-func privacySetup(t *testing.T, edit func(*core.Config)) (*Engine, *mpc, *disc, *logs, *lookupCounter) {
+func privacySetup(t *testing.T, edit func(*core.Config)) (*engine.Engine, *mpc, *disc, *logs, *lookupCounter) {
 	m, lc := newMPC(t), &lookupCounter{}
-	e, d, l := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *Options) {
+	e, d, l := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *engine.Options) {
 		cfg.ShowArtwork = true
 		edit(cfg)
 		o.HTTPClient = &http.Client{Transport: lc}

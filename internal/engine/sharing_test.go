@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"context"
@@ -6,12 +6,13 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // No test reads this computer's record of Discord's screen capture: a test that wants a stream sets Options.Sharing.
 func init() {
-	defaultSharing = func() bool { return false }
-	defaultWatchSharing = func(context.Context, func()) {}
+	engine.SetDefaultSharing(func() bool { return false }, func(context.Context, func()) {})
 }
 
 // With the stream title on "auto" (the default) the status is the usual Watching one, turns into "Playing <title>"
@@ -20,7 +21,7 @@ func TestStatusFollowsTheScreenShare(t *testing.T) {
 	t.Parallel()
 	var sharing atomic.Bool
 	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *Options) { o.Sharing = sharing.Load })
+	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.Sharing = sharing.Load })
 	e.Start()
 	eventually(t, "the Watching status", func() bool {
 		s := d.showing()
@@ -46,7 +47,7 @@ func TestStreamTitleOffAndAlwaysDoNotAsk(t *testing.T) {
 	for mode, wantType := range map[string]any{"off": float64(3), "always": nil} {
 		var asked atomic.Int32
 		m := newMPC(t)
-		e, d, _ := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *Options) {
+		e, d, _ := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *engine.Options) {
 			cfg.StreamTitle = mode
 			o.Sharing = func() bool { asked.Add(1); return true }
 		})
@@ -66,7 +67,7 @@ func TestStreamTitleOffAndAlwaysDoNotAsk(t *testing.T) {
 func TestHiddenTitleIgnoresTheScreenShare(t *testing.T) {
 	t.Parallel()
 	m := newMPC(t)
-	e, d, _ := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *Options) {
+	e, d, _ := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *engine.Options) {
 		cfg.HideTitle = true
 		o.Sharing = func() bool { return true }
 	})

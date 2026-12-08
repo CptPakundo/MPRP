@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"fmt"
@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // The Never show list also matches where a server keeps the item: a Plex library's name, or a folder of the file's
@@ -13,23 +15,23 @@ import (
 func TestNeverShowMatchesServerLibraryAndPath(t *testing.T) {
 	t.Parallel()
 	hide := func(entries ...string) testMod {
-		return func(cfg *core.Config, _ *Options) { cfg.HideFiles = entries }
+		return func(cfg *core.Config, _ *engine.Options) { cfg.HideFiles = entries }
 	}
 	for _, c := range []struct {
 		name  string
-		start func(t *testing.T) (*Engine, *disc, *logs, func())
+		start func(t *testing.T) (*engine.Engine, *disc, *logs, func())
 	}{
-		{"Plex library", func(t *testing.T) (*Engine, *disc, *logs, func()) {
+		{"Plex library", func(t *testing.T) (*engine.Engine, *disc, *logs, func()) {
 			p := newFakePlex(t)
 			e, d, l := newTestEngine(t, withPort(deadPort(t)), shortPause, withPlex(p), hide("TV"))
 			return e, d, l, func() { p.play(60000, "playing") }
 		}},
-		{"Plex folder", func(t *testing.T) (*Engine, *disc, *logs, func()) {
+		{"Plex folder", func(t *testing.T) (*engine.Engine, *disc, *logs, func()) {
 			p := newFakePlex(t)
 			e, d, l := newTestEngine(t, withPort(deadPort(t)), shortPause, withPlex(p), hide("/data/shows/*"))
 			return e, d, l, func() { p.play(60000, "playing") }
 		}},
-		{"Jellyfin folder", func(t *testing.T) (*Engine, *disc, *logs, func()) {
+		{"Jellyfin folder", func(t *testing.T) (*engine.Engine, *disc, *logs, func()) {
 			f := newFakeJellyfin(t)
 			e, d, l := newTestEngine(t, withPort(deadPort(t)), shortPause, withJellyfin(f, "Jellyfin"), hide("Kids"))
 			return e, d, l, func() {}

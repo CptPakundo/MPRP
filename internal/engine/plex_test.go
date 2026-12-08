@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"fmt"
@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // fakePlex is plex.tv (the account's one server) and that Plex Media Server, in one test server. The answers are
@@ -76,13 +78,13 @@ func (f *fakePlex) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.aske
 
 // withPlex signs the engine in to the fake Plex.
 func withPlex(p *fakePlex) testMod {
-	return func(cfg *core.Config, o *Options) {
+	return func(cfg *core.Config, o *engine.Options) {
 		o.PlexTV = p.URL
 		cfg.PlexToken, cfg.PlexClient, cfg.PlexServer, cfg.PlexAccount = "account-token", "test-install", "srv-1", 12345
 	}
 }
 
-func plexEngine(t *testing.T, port int, p *fakePlex) (*Engine, *disc, *logs) {
+func plexEngine(t *testing.T, port int, p *fakePlex) (*engine.Engine, *disc, *logs) {
 	return newTestEngine(t, withPort(port), shortPause, withPlex(p))
 }
 
@@ -126,7 +128,7 @@ func TestPlexNotAskedWithoutSignIn(t *testing.T) {
 	t.Parallel()
 	p := newFakePlex(t)
 	e, _, l := plexEngine(t, deadPort(t), p)
-	e.cfg.PlexToken = ""
+	e.EditConfig(func(c *core.Config) { c.PlexToken = "" })
 	e.Start()
 	eventually(t, "a few ticks", func() bool { return l.has("Sending the status to Discord.") })
 	for i := 0; i < 3; i++ {
@@ -141,10 +143,10 @@ func TestPlexProblemShownAndStoppedWithPresence(t *testing.T) {
 	t.Parallel()
 	p := newFakePlex(t)
 	e, _, _ := plexEngine(t, deadPort(t), p)
-	e.cfg.PlexServer = "gone"
+	e.EditConfig(func(c *core.Config) { c.PlexServer = "gone" })
 	e.Start()
 	eventually(t, "hint", func() bool { return strings.Contains(e.Status().Hint, "no longer in your Plex account") })
-	e.cfg.PlexServer = "srv-1"
+	e.EditConfig(func(c *core.Config) { c.PlexServer = "srv-1" })
 	e.Stop()
 	e.ApplySettings(e.Config()) // unchanged: stays stopped
 	if s := e.Status(); s.Running || s.Hint != "" {
@@ -166,8 +168,8 @@ func TestPlexSignInWhileRunning(t *testing.T) {
 	t.Parallel()
 	p := newFakePlex(t)
 	e, _, l := plexEngine(t, deadPort(t), p)
-	token := e.cfg.PlexToken
-	e.cfg.PlexToken = ""
+	token := e.Config().PlexToken
+	e.EditConfig(func(c *core.Config) { c.PlexToken = "" })
 	e.Start()
 	eventually(t, "started", func() bool { return l.has("Sending the status to Discord.") })
 	cfg := e.Config()

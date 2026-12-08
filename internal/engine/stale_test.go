@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"testing"
@@ -6,6 +6,8 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // clears counts the SET_ACTIVITY calls without an activity (a cleared status) from the n-th call on.
@@ -70,7 +72,7 @@ func TestFailedClearIsRetried(t *testing.T) {
 func TestNothingPlayingIsClearedAgainNowAndThen(t *testing.T) {
 	t.Parallel()
 	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *Options) { o.ReclearEvery = 300 * time.Millisecond })
+	e, d, l := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *engine.Options) { o.ReclearEvery = 300 * time.Millisecond })
 	e.Start()
 	eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
 	n := len(d.list())

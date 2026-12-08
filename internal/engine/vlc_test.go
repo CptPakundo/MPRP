@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"fmt"
@@ -9,6 +9,10 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // fakeVLCWeb is VLC's web interface: status.json and playlist.json behind its password.
@@ -55,9 +59,9 @@ func (f *fakeVLCWeb) set(fn func(*fakeVLCWeb)) { f.mu.Lock(); fn(f); f.mu.Unlock
 func (f *fakeVLCWeb) count() int               { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
 
 // vlcEngine is pipeEngine with VLC's web interface set up.
-func vlcEngine(t *testing.T, port int, pipes []PlayerPipe, v *fakeVLCWeb, password string) (*Engine, *disc, *logs) {
+func vlcEngine(t *testing.T, port int, pipes []engine.PlayerPipe, v *fakeVLCWeb, password string) (*engine.Engine, *disc, *logs) {
 	e, d, l := pipeEngine(t, port, pipes)
-	e.cfg.VlcPort, e.cfg.VlcPassword = v.port, password
+	e.EditConfig(func(c *core.Config) { c.VlcPort, c.VlcPassword = v.port, password })
 	return e, d, l
 }
 
@@ -109,7 +113,7 @@ func TestVLCInThePlayerOrder(t *testing.T) {
 	web.set(func(m *mpc) { m.state = -1 }) // MPC-HC open, nothing playing
 	m := newFakeMpv(t, map[string]any{"idle-active": true})
 	v := newFakeVLCWeb(t, "pw")
-	e, _, _ := vlcEngine(t, web.port, []PlayerPipe{{"mpv", m.path}}, v, "pw")
+	e, _, _ := vlcEngine(t, web.port, []engine.PlayerPipe{{"mpv", m.path}}, v, "pw")
 	e.Start()
 	eventually(t, "VLC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "VLC" })
 

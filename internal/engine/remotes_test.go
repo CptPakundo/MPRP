@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"strings"
@@ -7,12 +7,14 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 // remoteRig is an engine that follows one remote (Plex, Stremio, Jellyfin or Emby) whose fake shows "Sample Show".
 type remoteRig struct {
 	name  string // the player the window shows
-	e     *Engine
+	e     *engine.Engine
 	play  func()     // makes the remote report the episode as playing
 	stop  func()     // makes the remote report that it stopped (nil: the fake cannot)
 	count func() int // the requests the fake got
@@ -77,7 +79,7 @@ func TestRemotesStopWhileResting(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var mayRest atomic.Bool
 			// the fake Discord of the test engine is not the one asked, so Discord looks closed
-			rig := tc.build(t, deadPort(t), func(_ *core.Config, o *Options) {
+			rig := tc.build(t, deadPort(t), func(_ *core.Config, o *engine.Options) {
 				o.DiscordPaths = []string{fakePath(sockDir(t))}
 				o.MayRest = mayRest.Load
 			})

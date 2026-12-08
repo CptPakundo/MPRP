@@ -1,4 +1,4 @@
-package engine
+package engine_test
 
 import (
 	"os"
@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+
+	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
 func (d *disc) handshakes() []string {
@@ -96,7 +98,7 @@ func TestClientIDChangeReconnectsToDiscord(t *testing.T) {
 // Every setting says what a change of it reaches (core.Config's reach tag).
 func TestEverySettingHasAReach(t *testing.T) {
 	for _, f := range core.ConfigFields() {
-		if _, ok := reachNames[f.Tag.Get("reach")]; !ok {
+		if _, ok := engine.ReachNames[f.Tag.Get("reach")]; !ok {
 			t.Errorf("%s has no known reach tag (one of check, lookups, players, discord, none): %q", f.Name, f.Tag.Get("reach"))
 		}
 	}
