@@ -9,15 +9,19 @@ import (
 
 // tick is one check: ask the players, then take the status down (clearWhenIdle, clearWhenPausedLong), connect to
 // Discord, or send an update (sendUpdate). e.mu is held between the reads and released around every call that does I/O
-// (a player, Discord, the log), so each helper below says whether it expects it held.
+// (a player, Discord, the log), so each helper below says whether it expects it held. Its main section is the one place
+// that takes e.mu by hand rather than in a locked block: it hands the held lock to the two clears.
 func (e *Engine) tick(r *run) {
 	if e.rest(r) {
 		return
 	}
-	e.mu.Lock()
-	cfg, st := e.cfg, stamp{cfg: e.cfgGen}
-	save := e.statTime(time.Now(), e.pollInterval(cfg))
-	e.mu.Unlock()
+	var cfg core.Config
+	var st stamp
+	var save *statWrite
+	e.locked(func(*pendingLog) {
+		cfg, st = e.cfg, stamp{cfg: e.cfgGen}
+		save = e.statTime(time.Now(), e.pollInterval(cfg))
+	})
 	e.writeStats(save)
 
 	info := e.fetchPlayer(r.ctx, cfg)
@@ -39,11 +43,15 @@ func (e *Engine) tick(r *run) {
 		}
 	}
 
+	// The lines this section logs wait in out until e.mu is released: every exit writes them right after its Unlock
+	// (clearWhenIdle and clearWhenPausedLong after theirs), before Discord is asked.
+	var out pendingLog
 	e.mu.Lock()
 	if e.cur != r || e.cfgGen != st.cfg {
 		// stopped, or started again, while the players were asked: the answer is not this run's; or the settings changed
 		// (ApplySettings asks for the next check at once)
 		e.mu.Unlock()
+		e.writeLog(out)
 		return
 	}
 	// One check without any answer is not yet "the player is gone": a player that loads a file or seeks on a slow disk
@@ -53,23 +61,21 @@ func (e *Engine) tick(r *run) {
 	if info == nil && e.shown && !e.missed {
 		e.missed = true
 		e.mu.Unlock()
+		e.writeLog(out)
 		time.AfterFunc(min(missWait, e.pollInterval(cfg)), e.Wake)
 		return
 	}
 	e.missed = false
-	e.notePlayer(info)
-	if e.cur != r {
-		e.mu.Unlock() // notePlayer lets go of the lock for its log line
-		return
-	}
+	e.notePlayer(info, &out)
 
 	if !active || hidden {
-		e.clearWhenIdle(r, hidden, ended)
+		e.clearWhenIdle(r, hidden, ended, out)
 		return
 	}
 	e.hidden = false
 	if !e.disc.ready {
 		e.mu.Unlock()
+		e.writeLog(out)
 		e.connectDiscord(r)
 		return
 	}
@@ -82,20 +88,14 @@ func (e *Engine) tick(r *run) {
 		if live {
 			word = "began: the status is sent as Playing, so Discord names the stream after the title."
 		}
-		e.mu.Unlock()
-		e.log("INFO", "Discord's screen share "+word)
-		e.mu.Lock()
-		if e.cur != r {
-			e.mu.Unlock()
-			return
-		}
+		out.add("INFO", "Discord's screen share "+word)
 	}
 	update := e.notePlayback(info, &cfg, now)
 	if !update && streamBar(info, &cfg) != e.barShown {
 		update = true // the stream form's text bar filled another cell
 	}
 	if !update && e.pausedLongEnough(info, &cfg, now) {
-		e.clearWhenPausedLong(r, rpc, cfg.PauseClearMinutes)
+		e.clearWhenPausedLong(r, rpc, cfg.PauseClearMinutes, out)
 		return
 	}
 	if update && now.Before(e.backoff.at) {
@@ -104,6 +104,7 @@ func (e *Engine) tick(r *run) {
 	}
 	art := e.art
 	e.mu.Unlock()
+	e.writeLog(out)
 	if !update {
 		return
 	}
@@ -114,22 +115,20 @@ func (e *Engine) tick(r *run) {
 // when either changed meanwhile (ApplySettings).
 type stamp struct{ cfg, disc uint64 }
 
-// notePlayer remembers which player answers (none: "") and logs when it changes. Called with e.mu held; it is
-// released around the log and returned with it held.
-func (e *Engine) notePlayer(info *core.Info) {
+// notePlayer remembers which player answers (none: "") and queues a line in out when it changes. Called with e.mu
+// held; returns with it held.
+func (e *Engine) notePlayer(info *core.Info, out *pendingLog) {
 	player := ""
 	if info != nil {
 		player = info.Player
 	}
 	if player != e.player {
 		e.player = player
-		e.mu.Unlock()
 		if player != "" {
-			e.log("INFO", player+" detected.")
+			out.add("INFO", player+" detected.")
 		} else {
-			e.log("INFO", "No player reachable (closed, or its web interface or IPC is off).")
+			out.add("INFO", "No player reachable (closed, or its web interface or IPC is off).")
 		}
-		e.mu.Lock()
 	}
 }
 
@@ -143,9 +142,10 @@ func (e *Engine) loop(r *run) {
 			}()
 			e.tick(r)
 		}()
-		e.mu.Lock()
-		interval := e.pollInterval(e.cfg) // read each time: a settings change takes effect without a restart
-		e.mu.Unlock()
+		var interval time.Duration
+		e.locked(func(*pendingLog) {
+			interval = e.pollInterval(e.cfg) // read each time: a settings change takes effect without a restart
+		})
 		t := time.NewTimer(interval)
 		select {
 		case <-r.ctx.Done():

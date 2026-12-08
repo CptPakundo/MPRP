@@ -46,14 +46,16 @@ func (e *Engine) logClearFailed(err error) {
 
 // clearWhenIdle is the tick when nothing plays, or the file is on the Never show list: it clears what is shown, and
 // while nothing plays it clears again now and then (reclearEvery), so a clear Discord missed, or a status it applied
-// although its answer never came, cannot stay up. Called with e.mu held; returns with it released.
-func (e *Engine) clearWhenIdle(r *run, hidden, ended bool) {
+// although its answer never came, cannot stay up. Called with e.mu held; returns with it released. out is what the
+// check queued: it is written once e.mu is released, before Discord is asked.
+func (e *Engine) clearWhenIdle(r *run, hidden, ended bool, out pendingLog) {
 	var clear *discord.Client
 	shown := e.shown
 	if e.disc.ready && (shown || time.Since(e.clearedAt) >= e.pace.reclearEvery) {
 		clear = e.disc.rpc
 	}
 	e.mu.Unlock()
+	e.writeLog(out)
 	failed := false
 	if clear != nil {
 		first := false
@@ -94,18 +96,21 @@ func (e *Engine) pausedLongEnough(info *core.Info, cfg *core.Config, now time.Ti
 }
 
 // clearWhenPausedLong takes the status down after a long pause, until something changes. Called with e.mu held;
-// returns with it released.
+// returns with it released. out is what the check queued: it is written once e.mu is released, before Discord is
+// asked.
 //
 // The state changes once Discord took the clear, not before: while it is asked (a Discord that hangs takes ten
 // seconds to fail), and when it refuses, the status is still up and the window goes on showing it; the next check
 // tries again.
-func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int) {
+func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int, out pendingLog) {
 	if e.pauseCleared || !e.shown {
 		e.pauseCleared, e.preview = true, nil // nothing is up (any more): there is nothing to ask Discord
 		e.mu.Unlock()
+		e.writeLog(out)
 		return
 	}
 	e.mu.Unlock()
+	e.writeLog(out)
 	first := false
 	err := e.clearStatus(r, rpc, func(err error) {
 		first = err != nil && !e.clearStuck

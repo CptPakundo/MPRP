@@ -28,9 +28,8 @@ type remote struct {
 // askRemotes offers what the remotes play, in order. The list is read when they are reached, so remotes stopped by
 // resting meanwhile are not asked.
 func (e *Engine) askRemotes(rn *round, offer func(*core.Info) bool) {
-	e.mu.Lock()
-	remotes := e.remotes
-	e.mu.Unlock()
+	var remotes []remote
+	e.locked(func(*pendingLog) { remotes = e.remotes })
 	for _, r := range remotes {
 		if rn.ctx.Err() != nil {
 			return
@@ -65,43 +64,48 @@ func (e *Engine) discordRunning() bool {
 // starts and ends the resting state; the Plex, Stremio and Jellyfin/Emby watchers run only while it does not rest.
 func (e *Engine) rest(r *run) bool {
 	want := e.opts.MayRest != nil && e.opts.MayRest() && !e.discordRunning()
-	e.mu.Lock()
-	if e.cur != r {
-		e.mu.Unlock()
-		return true
-	}
-	if want {
-		if e.resting {
-			e.mu.Unlock()
-			return true
+	rests, began := true, false
+	var stop context.CancelFunc
+	e.locked(func(out *pendingLog) {
+		switch {
+		case e.cur != r, want && e.resting:
+		case want:
+			began, stop = true, e.restLocked()
+		default:
+			rests = false
+			if e.resting {
+				out.add("INFO", "Resting ended: looking for a player again.")
+			}
+			e.resting = false
+			if e.stopRemote == nil {
+				e.startRemote(r)
+			}
 		}
-		e.resting = true
-		stop := e.stopRemote
-		e.stopRemote, e.remotes = nil, nil
-		e.player, e.vlcProblem, e.kodiProblem = "", "", ""
-		e.shown, e.prev, e.nowPlaying, e.preview, e.paused = false, nil, nil, nil, false
-		e.pausedSince, e.pauseCleared, e.hidden = time.Time{}, false, false
-		e.statTick = time.Time{}
-		e.mu.Unlock()
-		if stop != nil {
-			stop()
-		}
-		e.log("INFO", "Discord is not running: resting until it starts (no player is asked meanwhile).")
-		if e.opts.OnRest != nil {
-			e.opts.OnRest()
-		}
-		return true
+	})
+	if !began {
+		return rests
 	}
-	was := e.resting
-	e.resting = false
-	if e.stopRemote == nil {
-		e.startRemote(r)
+	if stop != nil {
+		stop()
 	}
-	e.mu.Unlock()
-	if was {
-		e.log("INFO", "Resting ended: looking for a player again.")
+	e.log("INFO", "Discord is not running: resting until it starts (no player is asked meanwhile).")
+	if e.opts.OnRest != nil {
+		e.opts.OnRest()
 	}
-	return false
+	return true
+}
+
+// restLocked begins resting: it lets the remotes go and forgets what the check found (e.mu held). It returns the
+// remotes' stop, to be called once e.mu is released.
+func (e *Engine) restLocked() context.CancelFunc {
+	e.resting = true
+	stop := e.stopRemote
+	e.stopRemote, e.remotes = nil, nil
+	e.player, e.vlcProblem, e.kodiProblem = "", "", ""
+	e.shown, e.prev, e.nowPlaying, e.preview, e.paused = false, nil, nil, nil, false
+	e.pausedSince, e.pauseCleared, e.hidden = time.Time{}, false, false
+	e.statTick = time.Time{}
+	return stop
 }
 
 // startRemote starts following the Plex, Stremio and Jellyfin or Emby accounts and servers the user signed in to (e.mu

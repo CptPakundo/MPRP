@@ -143,9 +143,9 @@ func (e *Engine) watchPlayers(ctx context.Context) {
 	t := time.NewTicker(watchRetry)
 	defer t.Stop()
 	for {
-		e.mu.Lock()
-		cfg, resting := e.cfg, e.resting
-		e.mu.Unlock()
+		var cfg core.Config
+		var resting bool
+		e.locked(func(*pendingLog) { cfg, resting = e.cfg, e.resting })
 		for _, s := range e.eventSources(cfg) {
 			mu.Lock()
 			busy := watching[s.key]

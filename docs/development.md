@@ -363,6 +363,13 @@ timing (`pace`) is fixed in `New` and read without the lock. The rules that keep
    second).
 8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen and builds the stream form
    ("always") or the usual one ("off"); a change of that sends the same file again.
+9. `e.mu` is taken in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. The one exception
+   is the check's main section in `tick`, which hands the held lock to `clearWhenIdle` and `clearWhenPausedLong`.
+   Inside a block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the
+   remotes, `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
+   not reentrant: that hangs), logs, calls `OnRest`, or waits for Discord or a player. Log lines are queued
+   (`pendingLog`) and written in order as soon as the lock is released. One read under the lock remains: the cover
+   finder reads its cache file when it is made (start, and a settings change that reaches the lookups).
 
 Tests: `internal/engine/state_test.go`. `TestStatusConverges` runs random orders of player, Discord and settings events
 against the fakes and checks that Discord ends up showing exactly what the player's last state calls for. After a

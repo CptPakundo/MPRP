@@ -85,9 +85,7 @@ func (e *Engine) writeStats(w *statWrite) {
 		e.statWritten = w.seq
 		return
 	}
-	e.mu.Lock()
-	e.statDirty = true
-	e.mu.Unlock()
+	e.locked(func(*pendingLog) { e.statDirty = true })
 }
 
 // statTime adds the time since the last tick to the watched time when the status showed something playing in between
@@ -140,10 +138,11 @@ func (e *Engine) Stats() Stats {
 
 // ResetStats starts counting again from today.
 func (e *Engine) ResetStats() {
-	e.mu.Lock()
-	now := time.Now()
-	e.stats, e.statKey, e.statFound, e.statDirty = freshStats(now), "", false, true
-	save := e.statSnapshot(now)
-	e.mu.Unlock()
+	var save *statWrite
+	e.locked(func(*pendingLog) {
+		now := time.Now()
+		e.stats, e.statKey, e.statFound, e.statDirty = freshStats(now), "", false, true
+		save = e.statSnapshot(now)
+	})
 	e.writeStats(save)
 }
