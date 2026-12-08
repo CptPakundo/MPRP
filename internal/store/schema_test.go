@@ -10,16 +10,16 @@ import (
 )
 
 // fieldKinds are the kinds a Field can be; ui.js draws each.
-var fieldKinds = []string{"bool", "int", "text", "secret", "choice", "map", "sources", "lines", "fixes", "textlines", "heading"}
+var fieldKinds = []Kind{"bool", "int", "text", "secret", "choice", "map", "sources", "lines", "fixes", "textlines", "heading"}
 
 // Every field is of a known kind and every kind is used; a heading has no key; every other field is a setting whose
 // value, as the window shows it on a new install and sends it back (through JSON), passes Clean (no field falls through to "bad field").
 func TestEveryFieldKindIsKnown(t *testing.T) {
-	known := map[string]bool{}
+	known := map[Kind]bool{}
 	for _, k := range fieldKinds {
 		known[k] = true
 	}
-	used := map[string]bool{}
+	used := map[Kind]bool{}
 	values := openStore(t, t.TempDir()).Values()
 	for _, f := range AllFields() {
 		used[f.Type] = true

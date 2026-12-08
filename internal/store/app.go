@@ -172,7 +172,7 @@ func cleanApp(patch, cur *jsonx.Obj) (*jsonx.Obj, error) {
 			app.Set(f.key, b)
 			continue
 		}
-		s := jsTrim(jsString(orEmpty(v)))
+		s := core.Trim(jsString(orEmpty(v)))
 		if f.repo && s != "" && !reRepo.Test(s) {
 			return nil, &ValidationError{"Update source must look like owner/repo"}
 		}
