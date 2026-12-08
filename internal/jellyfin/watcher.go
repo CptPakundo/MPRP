@@ -67,11 +67,11 @@ func (w *Watcher) Now() *core.Info {
 	}
 	p := w.play
 	if p == nil {
-		return core.NewInfo("", "", "", -1, 0, 0, 1)
+		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
-	pos, state := p.offset, 1
+	pos, state := p.offset, core.StatePaused
 	if !p.paused {
-		state = 2
+		state = core.StatePlaying
 		pos += int(w.now.Now().Sub(p.at) / time.Millisecond) // players report every few seconds; the time runs on between
 	}
 	dur := p.item.Duration()
@@ -89,9 +89,9 @@ func (w *Watcher) Now() *core.Info {
 func (w *Watcher) Run(ctx context.Context) {
 	every := w.Every
 	if every <= 0 {
-		every = 5 * time.Second
+		every = pollEvery
 	}
-	first := 5 * time.Second
+	first := retryFirst
 	if w.retry > 0 {
 		first = w.retry
 	}
@@ -112,7 +112,7 @@ func (w *Watcher) Run(ctx context.Context) {
 				w.SetProblem(fmt.Sprintf("Could not reach your %s server (%v). Is it running, and can this computer reach it?", w.product(), Reason(err)), w.Log)
 			}
 			next, ok = wait, false
-			if wait < 2*time.Minute {
+			if wait < remote.RetryMax {
 				wait *= 2
 			}
 		} else {
@@ -139,13 +139,26 @@ func sameID(a, b string) bool {
 	return a != "" && n(a) == n(b)
 }
 
+// Timing of the watcher.
+const (
+	// pollEvery is how often the server is asked, unless the watcher sets its own.
+	pollEvery = 5 * time.Second
+	// retryFirst is the first wait after a failed poll; each failure doubles it up to remote.RetryMax.
+	retryFirst = 5 * time.Second
+	// pollWait is how long one poll may take.
+	pollWait = 10 * time.Second
+	// maxReportAge is the longest time since a player's last report that still moves the position on; an older
+	// report is taken as it is.
+	maxReportAge = time.Minute
+)
+
 // staleAfter is how long a playing session may go without a report before it no longer counts (Jellyfin keeps the
 // session of a player that crashed or lost its network until it times out itself).
 const staleAfter = 5 * time.Minute
 
 // poll asks the server once and remembers what the user plays.
 func (w *Watcher) poll(ctx context.Context) error {
-	c, cancel := context.WithTimeout(ctx, 10*time.Second)
+	c, cancel := context.WithTimeout(ctx, pollWait)
 	defer cancel()
 	var list []session
 	date, err := w.Client.do(c, "GET", "/Sessions", w.Token, nil, &list)
@@ -180,13 +193,13 @@ func (w *Watcher) poll(ctx context.Context) error {
 	}
 	pos := 0
 	if t := best.PlayState.PositionTicks; t != nil {
-		pos = int(*t / 10000)
+		pos = int(*t / ticksPerMillisecond)
 	}
 	// The position is the one the player last reported. How long ago that was, by the server's clock, moves it on to
 	// now (both times come from the server, so this computer's clock does not matter).
 	at := now
 	if !bestAt.IsZero() && !date.IsZero() {
-		if age := date.Sub(bestAt); age > 0 && age < time.Minute {
+		if age := date.Sub(bestAt); age > 0 && age < maxReportAge {
 			at = now.Add(-age)
 		}
 	}

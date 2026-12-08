@@ -23,12 +23,21 @@ const (
 // iconSize is the logo's size in the notification, in pixels (64 KB of pixels; sharp on a high-DPI screen too).
 const iconSize = 128
 
+// The icon's pixel format: 8 bits per sample, 4 samples (R, G, B, A) per pixel.
+const (
+	iconBitsPerSample = 8
+	iconChannels      = 4
+)
+
+// expireDefault is the Notify call's expire_timeout meaning "the service decides how long it stays".
+const expireDefault = -1
+
 // icon is the image-data hint (iiibiiay): width, height, row stride, has alpha, bits per sample, channels and the
 // pixels, RGBA without premultiplied alpha, as image.NRGBA holds them. Version 1.2 of the notification specification
 // named it image-data (image_data in 1.1, icon_data before); every current service takes that name.
 var icon = sync.OnceValue(func() dbus.Variant {
 	img := logo.Image(iconSize, false)
-	return dbus.Variant{Sig: "(iiibiiay)", Value: []any{int32(iconSize), int32(iconSize), int32(img.Stride), true, int32(8), int32(4), img.Pix}}
+	return dbus.Variant{Sig: "(iiibiiay)", Value: []any{int32(iconSize), int32(iconSize), int32(img.Stride), true, int32(iconBitsPerSample), int32(iconChannels), img.Pix}}
 })
 
 // timeout bounds connecting to the bus and each call.
@@ -67,7 +76,7 @@ func (n *Notifier) Show(title, text string) bool {
 		// actions: a click on the notification (the default action; its label is shown by services that show it as
 		// a button); hints: the logo; expire_timeout -1: the service decides how long it stays
 		got, err := n.conn.CallStart(service, object, service, "Notify", timeout, "susssasa{sv}i",
-			n.AppName, uint32(0), "", title, text, []string{defaultAction, "Open settings"}, map[string]any{"image-data": icon()}, int32(-1))
+			n.AppName, uint32(0), "", title, text, []string{defaultAction, "Open settings"}, map[string]any{"image-data": icon()}, int32(expireDefault))
 		if err == nil {
 			if len(got) > 0 {
 				if id, ok := got[0].(uint32); ok && id != 0 {

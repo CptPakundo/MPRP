@@ -60,9 +60,19 @@ func (c *Client) http() *http.Client {
 	return defaultHTTP
 }
 
+// Limits of a request to plex.tv.
+const (
+	// requestTimeout is how long one request may take.
+	requestTimeout = 15 * time.Second
+	// maxResponse is the most bytes of an answer that are read.
+	maxResponse = 8 << 20
+	// statusTokenExpired is the status plex.tv answers with when a JWT token has expired.
+	statusTokenExpired = 498
+)
+
 // defaultHTTP is the shared client (internal/remote): a redirect to another host is refused, which also keeps
 // X-Plex-Token (Go only drops its own Authorization header there) from being passed on.
-var defaultHTTP = remote.NewClient(15 * time.Second)
+var defaultHTTP = remote.NewClient(requestTimeout)
 
 // header sets what Plex expects from every app. The token goes in a header, never in the address.
 func (c *Client) header(req *http.Request, token string) {
@@ -96,7 +106,7 @@ func (c *Client) send(ctx context.Context, method, u, token string, body, v any)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, data, err := remote.Fetch(ctx, c.http(), req, 8<<20)
+	res, data, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if res == nil {
 		return 0, err
 	}
@@ -104,7 +114,7 @@ func (c *Client) send(ctx context.Context, method, u, token string, body, v any)
 		return res.StatusCode, err
 	}
 	switch {
-	case res.StatusCode == 498:
+	case res.StatusCode == statusTokenExpired:
 		return res.StatusCode, ErrExpired
 	case res.StatusCode == http.StatusUnauthorized:
 		return res.StatusCode, ErrToken

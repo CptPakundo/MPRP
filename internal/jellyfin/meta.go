@@ -32,8 +32,11 @@ func (it *Item) IsVideo() bool {
 	return it.MediaType == "Video"
 }
 
+// ticksPerMillisecond is how many of the server's 100 ns ticks make a millisecond.
+const ticksPerMillisecond = 10000
+
 // Duration is the item's length in milliseconds (0 when unknown).
-func (it *Item) Duration() int { return int(it.RunTimeTicks / 10000) }
+func (it *Item) Duration() int { return int(it.RunTimeTicks / ticksPerMillisecond) }
 
 var (
 	// rePlaceholder matches a title that only repeats the numbering ("Episode 5", "S01E05").

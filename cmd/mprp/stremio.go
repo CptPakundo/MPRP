@@ -38,7 +38,7 @@ func (s *stremioAccount) state() map[string]any {
 // signIn asks Stremio for a code, opens the page that approves it, and waits for the approval in the background.
 func (s *stremioAccount) signIn() (map[string]any, error) {
 	c := s.client()
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), serviceRequestWait)
 	l, err := c.NewLink(ctx)
 	cancel()
 	if errors.Is(err, stremio.ErrBadLink) {
@@ -46,7 +46,7 @@ func (s *stremioAccount) signIn() (map[string]any, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("Could not reach Stremio to sign in (%v).", err)
 	}
-	wctx, wcancel := s.begin(15*time.Minute, l.URL)
+	wctx, wcancel := s.begin(stremioSignInLimit, l.URL)
 	engine.Go(s.log, "The Stremio sign-in", func() {
 		s.poll(wctx, wcancel, s.every, s.log, "The Stremio sign-in was not approved in time. Press Sign in to Stremio to try again.",
 			func() (bool, string) { return s.check(wctx, c, l) })
@@ -81,7 +81,7 @@ func (s *stremioAccount) revoke() {
 	if key == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	if err := s.client().SignOut(ctx, key); err != nil && !errors.Is(err, stremio.ErrKey) {
 		s.log("WARN", fmt.Sprintf("Stremio did not confirm the sign-out (%v); the key is forgotten here anyway.", err))

@@ -23,6 +23,43 @@ const (
 	PushLong  = 180 * time.Second
 )
 
+// Timing of the watcher, apart from the player's update intervals above.
+const (
+	// defaultPollEvery is how often the library is asked, unless the watcher sets its own.
+	defaultPollEvery = 20 * time.Second
+	// pollWait is how long one poll (the list of changes and the entries) may take.
+	pollWait = 20 * time.Second
+	// staleSlack is the time added to a late regular update before the video is given up (see stale).
+	staleSlack = 15 * time.Second
+	// keyRefusedWait is how long the watcher waits before asking again after Stremio refused the key.
+	keyRefusedWait = 2 * time.Minute
+	// clockSkewAllowed is how far in the future an entry's update may be dated (another device's clock) and still
+	// count as just made, when the first poll looks for what plays.
+	clockSkewAllowed = time.Minute
+	// maxChangedEntries is how many of the changed entries a poll fetches (a library sync from another device
+	// changes many at once).
+	maxChangedEntries = 5
+)
+
+// The numbers judge and keptPlaying compare, see judge. Times in milliseconds are in the player's own timeline.
+const (
+	// endMarginMs: an update within this much of the video's end is the end.
+	endMarginMs = 1000
+	// sameSpotMs: an update whose time moved less than this either way is "where it was" (a start or a resume).
+	sameSpotMs = 3000
+	// keptPlayingMinMs is the least the time must move on between two updates for keptPlaying.
+	keptPlayingMinMs = 30_000
+	// keptPlayingSlackMs is how far the time may differ from the clock's movement and still count as kept playing.
+	keptPlayingSlackMs = 10_000
+	// steadyGap is the longest wait between two answers of the library (since the last regular update) that cannot
+	// hide an update; the interval is learned only while the answers came at least this often.
+	steadyGap = 45 * time.Second
+	// dueEarly is how much earlier than the interval an update may come and still be taken for the regular one.
+	dueEarly = 10 * time.Second
+	// longLate is how much later than PushLong a regular update may come and still show a 180-second player.
+	longLate = 20 * time.Second
+)
+
 // Watcher follows the account's library and knows what plays. The library does not say "paused": an update that
 // comes before the next regular one is due, after the video moved on, is a pause or a stop, and the status is taken
 // down; an update that finds the video where it was is a start or a resume. When the regular updates stop coming,
@@ -60,7 +97,7 @@ func (w *Watcher) every() time.Duration {
 	if w.Every > 0 {
 		return w.Every
 	}
-	return 20 * time.Second
+	return defaultPollEvery
 }
 
 // interval is the player's regular update interval: the learned one, else the longer (so nothing is given up early).
@@ -72,7 +109,7 @@ func (w *Watcher) interval() time.Duration {
 }
 
 // stale is how long after its last update a playing video is given up (a regular update is late).
-func (w *Watcher) stale() time.Duration { return w.interval() + 2*w.every() + 15*time.Second }
+func (w *Watcher) stale() time.Duration { return w.interval() + 2*w.every() + staleSlack }
 
 // Now is what the user watches in Stremio: nil while the library has not answered, an Info with State -1 when
 // nothing plays, else the video, playing.
@@ -87,7 +124,7 @@ func (w *Watcher) Now() *core.Info {
 		w.cur = nil // the regular updates stopped
 	}
 	if w.cur == nil {
-		return core.NewInfo("", "", "", -1, 0, 0, 1)
+		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
 	c := w.cur
 	// the time runs on since the update: from when the device says it was made, unless its clock is far off ours
@@ -100,7 +137,7 @@ func (w *Watcher) Now() *core.Info {
 	if dur > 0 && pos > dur {
 		pos = dur
 	}
-	return core.NewInfo(c.item.FileName(), "", "", 2, int(pos), int(dur), 1)
+	return core.NewInfo(c.item.FileName(), "", "", core.StatePlaying, int(pos), int(dur), 1)
 }
 
 // Run follows the library until ctx ends.
@@ -115,10 +152,10 @@ func (w *Watcher) Run(ctx context.Context) {
 		switch {
 		case errors.Is(err, ErrKey):
 			w.SetProblem("Stremio refused the sign-in. Sign in to Stremio again (Players > Stremio).", w.Log)
-			next = 2 * time.Minute
+			next = keyRefusedWait
 		case err != nil:
 			w.SetProblem(fmt.Sprintf("Could not reach Stremio's library (%v).", err), w.Log)
-			if wait < 2*time.Minute {
+			if wait < remote.RetryMax {
 				wait *= 2
 			}
 			next = wait
@@ -136,7 +173,7 @@ func (w *Watcher) Run(ctx context.Context) {
 
 // poll asks which library entries changed, fetches the ones that did and decides what plays.
 func (w *Watcher) poll(ctx context.Context) error {
-	cctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, pollWait)
 	defer cancel()
 	m, err := w.Client.mtimes(cctx, w.Key)
 	if err != nil {
@@ -149,7 +186,7 @@ func (w *Watcher) poll(ctx context.Context) error {
 	for id, t := range m {
 		if first {
 			// at the start, only an entry updated within the last regular update or so can be playing
-			if age := now.UnixMilli() - t; age < (PushLong+w.every()).Milliseconds() && age > -time.Minute.Milliseconds() {
+			if age := now.UnixMilli() - t; age < (PushLong+w.every()).Milliseconds() && age > -clockSkewAllowed.Milliseconds() {
 				changed = append(changed, id)
 			}
 		} else if t > w.mtimes[id] {
@@ -158,8 +195,8 @@ func (w *Watcher) poll(ctx context.Context) error {
 	}
 	w.mu.Unlock()
 	sort.Slice(changed, func(i, j int) bool { return m[changed[i]] > m[changed[j]] })
-	if len(changed) > 5 {
-		changed = changed[:5] // a library sync from another device: the newest ones are enough
+	if len(changed) > maxChangedEntries {
+		changed = changed[:maxChangedEntries] // a library sync from another device: the newest ones are enough
 	}
 	var items []Item
 	if len(changed) > 0 {
@@ -214,7 +251,7 @@ func sameVideo(a, b *entry) bool {
 // keptPlaying is true when the time moved on from a to b about as much as the clock did (no pause or seek between).
 func keptPlaying(a, b *entry) bool {
 	dO, dM := b.item.State.TimeOffset-a.item.State.TimeOffset, b.mtime-a.mtime
-	return dO >= 30_000 && dO-dM > -10_000 && dO-dM < 10_000
+	return dO >= keptPlayingMinMs && dO-dM > -keptPlayingSlackMs && dO-dM < keptPlayingSlackMs
 }
 
 // setReg takes e for the last regular update (w.mu held).
@@ -230,7 +267,7 @@ func (w *Watcher) setReg(e entry) {
 // last regular one counts as regular, as for a 90-second player.
 func (w *Watcher) judge(prev entry, had bool, e entry) bool {
 	o, d := e.item.State.TimeOffset, e.item.State.Duration
-	if d > 0 && o >= d-1000 {
+	if d > 0 && o >= d-endMarginMs {
 		return false // the end
 	}
 	if !had {
@@ -251,7 +288,7 @@ func (w *Watcher) judge(prev entry, had bool, e entry) bool {
 	if !sameVideo(w.reg, &e) {
 		w.setReg(prev) // another entry played in between: its updates are the best guess
 	}
-	steady := w.gap <= 45*time.Second
+	steady := w.gap <= steadyGap
 	if w.push == PushLong && steady && sameVideo(w.paused, &e) && w.paused.mtime == prev.mtime && keptPlaying(&prev, &e) {
 		w.push = PushShort // the "pause" was a regular update of a 90-second player
 		w.setReg(prev)
@@ -261,14 +298,14 @@ func (w *Watcher) judge(prev entry, had bool, e entry) bool {
 		due = PushShort
 	}
 	g := time.Duration(e.mtime-w.reg.mtime) * time.Millisecond
-	if dO := o - po; dO > -3000 && dO < 3000 {
-		if g >= due-10*time.Second {
+	if dO := o - po; dO > -sameSpotMs && dO < sameSpotMs {
+		if g >= due-dueEarly {
 			w.setReg(e) // a resume after the interval ran out: the regular update follows at once
 		}
 		return true // it is where it was: a start or a resume
 	}
-	if g >= due-10*time.Second {
-		if steady && g >= PushLong-10*time.Second && g <= PushLong+20*time.Second && keptPlaying(w.reg, &e) {
+	if g >= due-dueEarly {
+		if steady && g >= PushLong-dueEarly && g <= PushLong+longLate && keptPlaying(w.reg, &e) {
 			w.push = PushLong
 		}
 		w.setReg(e)

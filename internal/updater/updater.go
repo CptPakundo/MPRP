@@ -45,6 +45,22 @@ var (
 	WebBase = "https://github.com"
 )
 
+// Limits of the update check and download.
+const (
+	// checkWait is how long one update check (the API or the website) may take.
+	checkWait = 10 * time.Second
+	// downloadWait is how long the whole download (the checksum and the program) may take.
+	downloadWait = 10 * time.Minute
+	// maxReleaseJSON is the most bytes of the release answer that are read.
+	maxReleaseJSON = 8 << 20
+	// maxChecksumFile is the most bytes of the checksum file that are read.
+	maxChecksumFile = 4096
+	// maxNotesRunes is how many characters of the release notes are kept.
+	maxNotesRunes = 1500
+	// maxRedirects is how many redirects a download follows.
+	maxRedirects = 10
+)
+
 var reTagPath = regexp.MustCompile(`/releases/tag/([^/?#]+)$`)
 
 // checkWeb finds the latest release through the website instead of the API: its "latest release" address redirects
@@ -52,7 +68,7 @@ var reTagPath = regexp.MustCompile(`/releases/tag/([^/?#]+)$`)
 func checkWeb(client *http.Client, repo, current string) (*Info, error) {
 	noRedirect := *client
 	noRedirect.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), checkWait)
 	defer cancel()
 	res, err := get(ctx, &noRedirect, WebBase+"/"+repo+"/releases/latest", "", "")
 	if err != nil {
@@ -206,7 +222,7 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 	if client == nil {
 		client = http.DefaultClient
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), checkWait)
 	defer cancel()
 	api := APIBase + "/repos/" + repo + "/releases/latest"
 	cached, etag := lastRelease(api)
@@ -220,10 +236,10 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 		cached.Current, cached.Newer = current, Compare(current, cached.Latest) < 0
 		return cached, nil
 	}
-	if res.StatusCode == 404 {
+	if res.StatusCode == http.StatusNotFound {
 		return &Info{Configured: true, Error: "No releases published there yet."}, nil
 	}
-	if res.StatusCode == 403 || res.StatusCode == 429 {
+	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests {
 		// GitHub's API allows 60 checks an hour per internet address without an account, shared by every program
 		// and person behind it; the website has no such limit.
 		if info, err := checkWeb(client, repo, current); err == nil {
@@ -247,14 +263,14 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 			URL  string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, 8<<20)).Decode(&rel); err != nil {
+	if err := json.NewDecoder(io.LimitReader(res.Body, maxReleaseJSON)).Decode(&rel); err != nil {
 		return nil, err
 	}
 	latest := trimV(rel.TagName)
 	info := &Info{Configured: true, Current: current, Latest: latest, Newer: Compare(current, latest) < 0, Page: rel.HTMLURL}
 	notes := []rune(whatsNew(rel.Body))
-	if len(notes) > 1500 {
-		notes = notes[:1500]
+	if len(notes) > maxNotesRunes {
+		notes = notes[:maxNotesRunes]
 	}
 	info.Notes = string(notes)
 	for _, a := range rel.Assets {
@@ -340,14 +356,14 @@ func Download(client *http.Client, info *Info, exe string) (string, error) {
 		if prev != nil {
 			return prev(req, via)
 		}
-		if len(via) >= 10 {
-			return errors.New("stopped after 10 redirects")
+		if len(via) >= maxRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxRedirects)
 		}
 		return nil
 	}
 	client = &c
 
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
+	ctx, cancel := context.WithTimeout(context.Background(), downloadWait)
 	defer cancel()
 	sres, err := get(ctx, client, info.ShaURL, "", "")
 	if err != nil {
@@ -357,7 +373,7 @@ func Download(client *http.Client, info *Info, exe string) (string, error) {
 	if sres.StatusCode != http.StatusOK {
 		return "", fmt.Errorf("The checksum file could not be fetched (HTTP %d), so the download was not installed.", sres.StatusCode)
 	}
-	txt, _ := io.ReadAll(io.LimitReader(sres.Body, 4096))
+	txt, _ := io.ReadAll(io.LimitReader(sres.Body, maxChecksumFile))
 	f := strings.Fields(string(txt))
 	if len(f) == 0 || !reSHA256.MatchString(f[0]) {
 		return "", errors.New("The checksum file is not valid, so the download was not installed.")
