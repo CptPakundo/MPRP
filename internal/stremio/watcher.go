@@ -154,7 +154,7 @@ func (w *Watcher) Run(ctx context.Context) {
 			w.SetProblem("Stremio refused the sign-in. Sign in to Stremio again (Players > Stremio).", w.Log)
 			next = keyRefusedWait
 		case err != nil:
-			w.SetProblem(fmt.Sprintf("Could not reach Stremio's library (%v).", err), w.Log)
+			w.SetProblem(fmt.Sprintf("Could not reach Stremio's library (%s).", remote.Reason(err)), w.Log)
 			if wait < remote.RetryMax {
 				wait *= 2
 			}

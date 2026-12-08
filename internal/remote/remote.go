@@ -89,6 +89,19 @@ func NetReason(err error) string {
 	return ""
 }
 
+// Reason says briefly why a request failed, without the server's address (which the window and the log must not
+// hold): a failed connection is a *url.Error that carries it. An error that is not a network failure keeps its own
+// wording.
+func Reason(err error) string {
+	if s := NetReason(err); s != "" {
+		return s
+	}
+	if errors.As(err, new(net.Error)) {
+		return NoConnection
+	}
+	return err.Error()
+}
+
 // SameOrigin tells whether a redirect stays on the host of the first request and does not drop from https to http.
 func SameOrigin(req *http.Request, via []*http.Request) bool {
 	return req.URL.Host == via[0].URL.Host && !(via[0].URL.Scheme == "https" && req.URL.Scheme != "https")

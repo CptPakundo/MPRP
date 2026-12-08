@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
 	"net/url"
 	"strings"
@@ -191,7 +190,7 @@ func (w *Watcher) find(ctx context.Context) (Server, error) {
 		if errors.Is(err, ErrToken) {
 			return Server{}, err
 		}
-		return Server{}, fmt.Errorf("Could not ask plex.tv for your Plex servers (%s).", reason(err))
+		return Server{}, fmt.Errorf("Could not ask plex.tv for your Plex servers (%s).", remote.Reason(err))
 	}
 	for _, s := range list {
 		if w.Server == "" || s.ID == w.Server {
@@ -236,18 +235,6 @@ func (w *Watcher) reach(ctx context.Context, s Server, token string) (string, er
 		return "", fmt.Errorf("The Plex server%s does not answer at the address set in Players > Plex server address.", quoted(s.Name))
 	}
 	return "", fmt.Errorf("Could not reach the Plex server%s. Is it running, and can this computer reach it?", quoted(s.Name))
-}
-
-// reason says briefly why a request failed, without the server's address (which the window and the log must not
-// hold): a failed connection is a *url.Error that carries it.
-func reason(err error) string {
-	if s := remote.NetReason(err); s != "" {
-		return s
-	}
-	if errors.As(err, new(net.Error)) {
-		return remote.NoConnection
-	}
-	return err.Error()
 }
 
 // quoted is "\"name\"" (or nothing): server names can be personal, and the diagnostics leave out what is quoted.
@@ -310,7 +297,7 @@ func (w *Watcher) follow(ctx context.Context) error {
 		if ctx.Err() == nil && sctx.Err() != nil {
 			err = context.DeadlineExceeded
 		}
-		return fmt.Errorf("Could not open the Plex server's notifications (%s).", reason(err))
+		return fmt.Errorf("Could not open the Plex server's notifications (%s).", remote.Reason(err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode == http.StatusUnauthorized {
