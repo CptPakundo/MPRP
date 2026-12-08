@@ -131,3 +131,30 @@ func TestControlCharactersAreRefused(t *testing.T) {
 		t.Errorf("password = %q", got)
 	}
 }
+
+// A copy of an unreadable config.json that cannot be written is logged once (by its base name, without the folder),
+// not discarded and not repeated at every read.
+func TestBrokenCopyFailureIsLogged(t *testing.T) {
+	dir := t.TempDir()
+	s := openStore(t, dir)
+	var lines []string
+	s.Log = func(level, msg string) { lines = append(lines, level+": "+msg) }
+	s.readFile = func(string) ([]byte, error) { return []byte("not json"), nil }
+	if err := os.RemoveAll(dir); err != nil { // the folder is gone: the copy cannot be written
+		t.Fatal(err)
+	}
+	s.Config()
+	s.Config()
+	var got []string
+	for _, l := range lines {
+		if strings.Contains(l, "config.json.broken") {
+			got = append(got, l)
+		}
+	}
+	if len(got) != 1 || !strings.HasPrefix(got[0], "WARN: Could not keep a copy of the unreadable config.json as config.json.broken (") {
+		t.Fatalf("want one WARN line about config.json.broken, got %q", lines)
+	}
+	if strings.Contains(got[0], dir) {
+		t.Errorf("the log line names the folder: %q", got[0])
+	}
+}
