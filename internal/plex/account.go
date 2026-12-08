@@ -1,6 +1,7 @@
 // Package plex reads what the signed-in user plays on a Plex Media Server. The account part signs in through plex.tv
 // (a PIN the user approves in the browser) and lists the servers the account can use; the watcher part follows one
-// server's play notifications (watcher.go). Only reading is done: nothing is ever played, paused or changed.
+// server's play notifications (watcher.go, server.go, events.go). Only reading is done: nothing is ever played,
+// paused or changed.
 package plex
 
 import (
