@@ -289,3 +289,72 @@ func TestPinnedPageFallback(t *testing.T) {
 		})
 	}
 }
+
+// A pinned TMDB page is read from TMDB by its kind and id, only with a key; a show gets its season's poster and keeps
+// its TMDB id for the episode side (a movie's id is of another list, so it is not kept).
+func TestPinnedTMDBEntry(t *testing.T) {
+	fake := newFakeCatalogs(
+		`^api\.themoviedb\.org/3/movie/11\?`, `{"id":11,"title":"Sample Movie","release_date":"2020-05-01","poster_path":"/sm.jpg"}`,
+		`^api\.themoviedb\.org/3/tv/12/season/1\?`, `{"name":"Season 1","poster_path":"/ss-s1.jpg"}`,
+		`^api\.themoviedb\.org/3/tv/12\?`, `{"id":12,"name":"Sample Show","first_air_date":"2019-01-01","poster_path":"/ss.jpg"}`,
+	)
+	cases := []struct {
+		entry, file, name, typ, poster, tmdbID string
+	}{
+		{"https://www.themoviedb.org/movie/11", "Sample Movie (2020).mkv", "Sample Movie", "movie", "https://image.tmdb.org/t/p/w500/sm.jpg", ""},
+		{"https://www.themoviedb.org/tv/12", "Sample Show S01E02.mkv", "Sample Show", "series", "https://image.tmdb.org/t/p/w500/ss-s1.jpg", "12"},
+	}
+	for _, c := range cases {
+		cfg := pinConfig()
+		cfg.TmdbAPIKey = "sample-key"
+		media := core.ParseMedia(c.file, &cfg, nil)
+		cfg.MatchFixes = []core.MatchFix{{Match: media.Title, Entry: c.entry}}
+		art := New(&cfg, Options{Client: &http.Client{Transport: fake}}).Lookup(media)
+		if art == nil || art.Name != c.name || art.Source != "TMDB" || art.Type != c.typ || art.Poster != c.poster ||
+			art.IDs == nil || art.IDs.Tmdb != c.tmdbID {
+			t.Errorf("%s: %+v", c.entry, art)
+		}
+	}
+	// without a key TMDB is never asked: the read title is searched instead
+	cfg := pinConfig()
+	media := core.ParseMedia("Sample Movie (2020).mkv", &cfg, nil)
+	cfg.MatchFixes = []core.MatchFix{{Match: media.Title, Entry: "https://www.themoviedb.org/movie/11"}}
+	before := fake.count("api.themoviedb.org")
+	if art := New(&cfg, Options{Client: &http.Client{Transport: fake}}).Lookup(media); (art != nil && art.Source == "TMDB") || fake.count("api.themoviedb.org") != before {
+		t.Errorf("without a key: %+v", art)
+	}
+}
+
+// A show matched on a catalog that lists only anime is anime even without its other names (a match cached without
+// them, say), so Cinemeta's count through its seasons is not used for it; a match from IMDb keeps that count.
+func TestAnimeCatalogMatchIsAnime(t *testing.T) {
+	r, fake := animeResolver(t, []string{"cinemeta"}, true)
+	for _, source := range []string{"AniList", "Kitsu", "MyAnimeList", "IMDb"} {
+		m := sagaEpisode(120)
+		m.Anime = false
+		hit := sagaHit()
+		hit.Source, hit.Alt = source, nil
+		ep := r.Find(m, hit, "Sample Saga", func(string, string) {})
+		if anime := source != "IMDb"; (ep == nil) != anime {
+			t.Errorf("%s: anime %v, got %+v (requests %v)", source, anime, ep, fake.urls)
+		}
+	}
+}
+
+// Kitsu and MyAnimeList number one entry's episodes, not a franchise's seasons: for a season split off as an entry
+// of its own and named by a production code, each is asked once, by its own entry and the file's episode number.
+func TestEntryNumberedCatalogsAskedByTheirEntry(t *testing.T) {
+	r, fake := animeResolver(t, []string{"kitsu", "jikan"}, true)
+	m := sagaEpisode(5)
+	m.Season, m.Code = 2, "SG205"
+	hit := sagaHit()
+	hit.Name, hit.Source, hit.Split, hit.IDs = "Sample Saga Second Stage", "Kitsu", true, &core.ArtIDs{Kitsu: "77"}
+	_ = r.Find(m, hit, "Sample Saga", func(string, string) {})
+	fake.mu.Lock()
+	urls := slices.Clone(fake.urls)
+	fake.mu.Unlock()
+	if len(urls) != 2 || fake.asked("kitsu.io/api/edge/anime/77/episodes?filter[number]=5&") != 1 ||
+		fake.asked("api.jikan.moe/v4/anime?q=Sample%20Saga%20Second%20Stage") != 1 {
+		t.Errorf("requests %v", urls)
+	}
+}
