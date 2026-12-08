@@ -66,5 +66,5 @@ func (e *Engine) LinkModes() (basic, noLinks bool) {
 func (e *Engine) PausedSince() time.Time {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.pausedSince
+	return e.chk.pause.since
 }

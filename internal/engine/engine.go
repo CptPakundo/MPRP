@@ -154,13 +154,8 @@ type Engine struct {
 	shown      bool      // a status may be up on Discord (also after a send whose answer did not come)
 	clearedAt  time.Time // when the status was last cleared: while nothing plays it is cleared again now and then
 	clearStuck bool      // the last clear failed (logged once until one works)
-	prev       *core.Prev
-	missed     bool   // the last check got no answer from any player while a status was up (see tick)
-	live       bool   // the status is in its stream form: Discord shares the screen (StreamTitle "auto")
-	resend     bool   // the status must go out again although the player reports no change (a new connection, a cover that arrived, a send that failed)
-	barShown   string // the stream form's progress text last sent (streamBar)
 	art        *artwork.Artwork
-	player     string // the player that answered last
+	chk        checkState // what the check decides on and changes (decide.go)
 	vlc        *vlchttp.Reader
 	vlcProblem string             // why VLC's web interface did not answer (logged once; the window shows it)
 	remotes    []remote           // the Plex, Stremio and Jellyfin/Emby watchers of the run, in the order they are asked
@@ -175,16 +170,12 @@ type Engine struct {
 	why        []string   // how the title shown was read and found (Status.Why; only while nowPlaying is set)
 	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set)
 	preview    *core.Preview
-	paused     bool
 	lastError  *string
 
 	kodi        *kodi.Reader
 	kodiProblem string // why Kodi did not answer (logged once; the window shows it)
 
-	// pause handling: when the current pause began, and whether the status was cleared because of it
-	pausedSince  time.Time
-	pauseCleared bool
-	hidden       bool // the playing file is on the user's "don't show" list
+	hidden bool // the playing file is on the user's "don't show" list
 
 	// the counts kept for the window (stats.go): what was shown and for how long; the key only tells videos apart
 	stats     Stats
@@ -202,11 +193,6 @@ type Engine struct {
 
 	// the folder last listed for folderEpisodeNumbers (folder.go; it has its own lock)
 	folders folderNames
-
-	// an episode shown without its title (a catalog did not answer) is asked about again a few times while it plays
-	recheckKey string
-	recheckAt  time.Time
-	rechecks   int
 
 	// stopMu serialises Start/Stop/ApplySettings.
 	stopMu sync.Mutex
@@ -336,13 +322,13 @@ func (e *Engine) startLocked() (*run, core.Config) {
 	r := &run{ctx: ctx, cancel: cancel}
 	e.cur = r
 	e.mode, e.backoff = linkMode{}, sendBackoff{}
-	e.prev, e.shown, e.disc.warned, e.player = nil, false, false, ""
-	e.pausedSince, e.pauseCleared, e.preview, e.hidden = time.Time{}, false, nil, false
+	e.chk.prev, e.shown, e.disc.warned, e.chk.player = nil, false, false, ""
+	e.chk.pause.since, e.chk.pause.cleared, e.preview, e.hidden = time.Time{}, false, nil, false // paused: stop left it false
 	e.vlcProblem, e.kodiProblem, e.disc.refused = "", "", false
 	e.lastError, e.nowPlaying, e.why = nil, nil, nil
-	e.resend, e.live, e.missed = false, false, false
+	e.chk.resend, e.chk.live, e.chk.missed = false, false, false
 	e.clearStuck, e.clearedAt = false, time.Time{}
-	e.recheckKey, e.recheckAt, e.rechecks = "", time.Time{}, 0
+	e.chk.recheck = recheckState{}
 	cfg := e.cfg
 	e.art = e.newArtwork(cfg)
 	e.remotes, e.stopRemote, e.resting = nil, nil, false // the first check starts them (unless it rests)
@@ -357,7 +343,7 @@ func (e *Engine) newArtwork(cfg core.Config) *artwork.Artwork {
 		CacheFile:  e.opts.CacheFile,
 		Log:        e.log,
 		Client:     e.opts.HTTPClient,
-		OnResolved: func(*core.Art) { e.locked(func(*pendingLog) { e.resend = true }) },
+		OnResolved: func(*core.Art) { e.locked(func(*pendingLog) { e.chk.resend = true }) },
 	})
 }
 
@@ -414,9 +400,9 @@ func (e *Engine) stop() {
 	var save *statWrite
 	e.locked(func(*pendingLog) {
 		e.disc.rpc, e.disc.ready, e.disc.connecting = nil, false, false // warned and refused stay until the next start
-		e.shown, e.prev, e.resend = false, nil, false
+		e.shown, e.chk.prev, e.chk.resend = false, nil, false
 		e.nowPlaying, e.preview = nil, nil
-		e.pausedSince, e.pauseCleared, e.hidden, e.paused = time.Time{}, false, false, false
+		e.chk.pause, e.hidden = pauseState{}, false
 		e.remotes, e.stopRemote, e.resting = nil, nil, false // their runs ended with the run's context
 		e.stopWatch, e.stopShare = nil, nil                  // so did the watches
 		save = e.statSnapshot(time.Now())
@@ -439,7 +425,7 @@ func (e *Engine) ClearArtworkCache() {
 	var art *artwork.Artwork
 	e.locked(func(*pendingLog) {
 		art = e.art
-		e.resend = true
+		e.chk.resend = true
 	})
 	if art != nil {
 		art.ClearCache()
@@ -467,14 +453,14 @@ func (e *Engine) Status() Status {
 		if e.disc.refused && !e.disc.ready {
 			s.DiscordProblem = "Discord refused the connection. It is probably running as administrator: start it normally."
 		}
-		s.Paused = e.paused
-		s.PlayerAnswers = e.player != ""
-		s.Player = e.player
+		s.Paused = e.chk.pause.paused
+		s.PlayerAnswers = e.chk.player != ""
+		s.Player = e.chk.player
 		s.NowPlaying = e.nowPlaying
 		if e.nowPlaying != nil {
 			s.Why, s.Match = e.why, e.match
 		}
-		s.PauseCleared = e.pauseCleared
+		s.PauseCleared = e.chk.pause.cleared
 		s.Hidden = e.hidden
 		s.Preview = e.preview
 		var hints []string

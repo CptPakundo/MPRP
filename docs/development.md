@@ -134,7 +134,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
-| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` the check and loop · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
+| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` the check and loop · `decide.go` what a check does, as a pure function (`decide`) · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
 | `core` | settings and defaults (`config.go`), file-name parsing (`parse.go`), the activity (`activity.go`), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), player logos, sites and Discord names (`icons.go`), titles written like file names (`names.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`) |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
@@ -347,8 +347,10 @@ setting whose reach does not make them again).
 **The engine's state** is many fields under `e.mu`, changed by the check, the connect goroutine, the connection watch,
 the cover finder and the API. Some are grouped: `mode` (`linkMode`) and `backoff` (`sendBackoff`) are always reset
 whole (their zero value); `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset
-whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). The
-timing (`pace`) is fixed in `New` and read without the lock. The rules that keep them in step:
+whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). `chk`
+(`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock (`pause`) and
+the title recheck (`recheck`); it is reset field by field (start, stop, rest, the idle clear). The timing (`pace`) is
+fixed in `New` and read without the lock. The rules that keep them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
    late cover, a send Discord did not take).
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.
@@ -363,17 +365,24 @@ timing (`pace`) is fixed in `New` and read without the lock. The rules that keep
    second).
 8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen and builds the stream form
    ("always") or the usual one ("off"); a change of that sends the same file again.
-9. `e.mu` is taken in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. The one exception
-   is the check's main section in `tick`, which hands the held lock to `clearWhenIdle` and `clearWhenPausedLong`.
-   Inside a block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the
-   remotes, `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
+9. `e.mu` is taken only in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. Inside a
+   block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the remotes,
+   `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
    not reentrant: that hangs), logs, calls `OnRest`, or waits for Discord or a player. Log lines are queued
    (`pendingLog`) and written in order as soon as the lock is released. One read under the lock remains: the cover
    finder reads its cache file when it is made (start, and a settings change that reaches the lookups).
+10. The check (`tick`) is observe -> decide -> act. `observe` asks the players and works out what their answer means
+    (playing, hidden, ended, the screen share), with `e.mu` released. `decideLocked` takes `e.mu` once: it lets an
+    answer go whose run ended or whose settings changed meanwhile, calls `decide`, books its answer, and reads what
+    `act` needs (the connection, the cover finder, `discGen`). `decide` is a pure function: the check's state
+    (`chk`), what it reads from the rest of the engine (`world`) and the observation go in; the step, the next state
+    and the lines to log come out. `act` does the step with `e.mu` released (ask again, clear, connect or send) and
+    books Discord's answer in short locked sections, under rule 3.
 
-Tests: `internal/engine/state_test.go`. `TestStatusConverges` runs random orders of player, Discord and settings events
-against the fakes and checks that Discord ends up showing exactly what the player's last state calls for. After a
-change to the check loop, run it with more orders:
+Tests: `internal/engine/decide_test.go` and `state_test.go`. `TestDecide` lists the check's paths through `decide` as
+a table, each with the whole state after it and the exact lines. `TestStatusConverges` runs random orders of player,
+Discord and settings events against the fakes and checks that Discord ends up showing exactly what the player's last
+state calls for. After a change to the check loop, run it with more orders:
 
     MPRP_CONVERGE_SEEDS=500 go test -count=1 -run TestStatusConverges ./internal/engine
 
@@ -508,8 +517,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
   itself runs with `Options.HTTPClient` unset, which these tests do not cover.
 - Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
-  that file, never a test's checks. Unit tests of single functions (`disc`, `fixes`, `folder`, `stream`, `safego`) and
-  of the stats file's write order (`stats_test.go`) stay in package `engine`.
+  that file, never a test's checks. Unit tests of single functions (`decide`, `disc`, `fixes`, `folder`, `stream`,
+  `safego`) and of the stats file's write order (`stats_test.go`) stay in package `engine`.
 - Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`,
   `RecheckAfter` and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
   that has to (it shortens `discord.RequestTimeout`) stays sequential.
