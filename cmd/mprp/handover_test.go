@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -150,5 +153,39 @@ func TestAutoInstallSkipsAVersionThatDidNotStart(t *testing.T) {
 			t.Fatal("did not finish")
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// A start in the background (at login) that finds the program running just leaves; one by hand asks it to show its
+// window. A fake server counts the requests; the ipcInfo names this test's own process, so the foreground grant is
+// one this process has.
+func TestHandOverStaysQuietInTheBackground(t *testing.T) {
+	var mu sync.Mutex
+	opens := 0
+	token := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == "POST" && r.URL.Path == "/api/open" {
+			mu.Lock()
+			opens++
+			token = r.Header.Get("X-Token")
+			mu.Unlock()
+		}
+	}))
+	defer srv.Close()
+	other := &ipcInfo{Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "tok", Pid: os.Getpid()}
+	defer func(b bool) { background = b }(background)
+	count := func() int { mu.Lock(); defer mu.Unlock(); return opens }
+
+	background = true
+	handOver(other)
+	if n := count(); n != 0 {
+		t.Fatalf("a start in the background sent %d /api/open requests: it must leave quietly", n)
+	}
+	background = false
+	handOver(other)
+	mu.Lock()
+	defer mu.Unlock()
+	if opens != 1 || token != "tok" {
+		t.Fatalf("a start by hand sent %d /api/open requests (token %q), want 1 with the running copy's token", opens, token)
 	}
 }
