@@ -1,0 +1,189 @@
+package engine
+
+import (
+	"context"
+	"fmt"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/potplayer"
+)
+
+// A reader is one kind of player (or the signed-in accounts). The table readers below is the one list of them, in the
+// order they are asked: the check (fetchPlayer), Run a check (Probe) and the log line "Looking for a player on ..."
+// (lookingOn) all follow it. A new player is one more row, after the existing ones (MPC-HC behaves as before).
+type reader struct {
+	// on says whether this kind is asked at all with these settings and options (a password set, the system, a test
+	// hook).
+	on func(cfg core.Config, opts *Options) bool
+	// ask offers this kind's answers to the check, one at a time, until offer returns true.
+	ask func(e *Engine, r *round, offer func(*core.Info) bool)
+	// probe gives this kind's steps of Run a check; every step runs side by side with all the others.
+	probe func(e *Engine, ctx context.Context, cfg core.Config) []probeStep
+	// place names where this kind is looked for, for the log line; it leaves out what is not set.
+	place func(cfg core.Config) []string
+}
+
+// round is one check's look for a player: what the readers need, and what the MPC web interface found out for the
+// pipes.
+type round struct {
+	ctx     context.Context
+	cfg     core.Config
+	pipes   func(core.Config) []PlayerPipe
+	askedQt bool // the web interface was MPC-QT's and its pipe was asked already: the pipes leave it out
+}
+
+// probeStep asks one player for Run a check and gives its rows.
+type probeStep func() []PlayerProbe
+
+// readers are the kinds of player in the order they are asked. The MPC web interface comes first: when it is
+// MPC-QT's, it asks MPC-QT's pipe too and says so in round.askedQt, which the pipes read. The accounts come last.
+var readers = []reader{
+	{on: always, ask: (*Engine).askMPCWeb, probe: (*Engine).probeMPCWeb, place: placeMPCWeb},
+	{on: always, ask: (*Engine).askPipes, probe: (*Engine).probePipes, place: placePipes}, // MPC-QT, mpv, IINA
+	{on: vlcOn, ask: (*Engine).askVLC, probe: (*Engine).probeVLC, place: placeVLC},
+	{on: mprisOn, ask: (*Engine).askMPRIS, probe: (*Engine).probeMPRIS, place: placeMPRIS},
+	{on: potPlayerOn, ask: (*Engine).askPotPlayer, probe: (*Engine).probePotPlayer, place: placePotPlayer},
+	{on: kodiOn, ask: (*Engine).askKodi, probe: (*Engine).probeKodi, place: placeKodi},
+	{on: always, ask: (*Engine).askRemotes, probe: (*Engine).probeAccounts, place: placeAccounts}, // Plex, Stremio, Jellyfin/Emby
+}
+
+// always is the on of the readers that are always asked.
+func always(core.Config, *Options) bool { return true }
+
+// lookingOn names the places a started engine looks for a player, for the log. It is written for the program's own
+// options, without test hooks: PotPlayer is named on Windows only, whatever Options.PotPlayer says.
+func lookingOn(cfg core.Config) string {
+	var plain Options
+	var places []string
+	for _, r := range readers {
+		if r.on(cfg, &plain) {
+			places = append(places, r.place(cfg)...)
+		}
+	}
+	return strings.Join(places[:len(places)-1], ", ") + " and " + places[len(places)-1]
+}
+
+// The rows of the readers table: when each kind is asked, how the check asks it and where the log line says it
+// looks. Run a check's side is in probe.go, the accounts' ask in remote.go, the players' own queries in players.go.
+
+// pipeList is where the pipes come from: PlayerPipes, or the tests' Options.Pipes.
+func (e *Engine) pipeList() func(core.Config) []PlayerPipe {
+	if e.opts.Pipes != nil {
+		return e.opts.Pipes
+	}
+	return PlayerPipes
+}
+
+// askMPCWeb asks the MPC web interface and, when it is MPC-QT's, MPC-QT's pipe too (noted in r.askedQt).
+func (e *Engine) askMPCWeb(r *round, offer func(*core.Info) bool) {
+	var in *core.Info
+	in, r.askedQt = e.fetchMPCOrQt(r.ctx, r.cfg, r.pipes)
+	offer(in)
+}
+
+func placeMPCWeb(cfg core.Config) []string {
+	return []string{fmt.Sprintf("the web interface on port %d (MPC-HC, MPC-BE, MPC-QT)", cfg.Port)}
+}
+
+// askPipes asks the pipes in their order; MPC-QT's only when the web interface did not ask it already.
+func (e *Engine) askPipes(r *round, offer func(*core.Info) bool) {
+	for _, p := range r.pipes(r.cfg) {
+		if r.ctx.Err() != nil {
+			return
+		}
+		if r.askedQt && p.Name == "MPC-QT" {
+			continue
+		}
+		if offer(askPipe(p)) {
+			return
+		}
+	}
+}
+
+// placePipes names the pipes the settings ask for (MPC-QT's is always there).
+func placePipes(cfg core.Config) []string {
+	places := []string{"MPC-QT's own connection"}
+	if cfg.MpvPipe != "" {
+		places = append(places, fmt.Sprintf("mpv's (%s)", cfg.MpvPipe))
+	}
+	if runtime.GOOS == "darwin" && cfg.IinaPipe != "" {
+		places = append(places, fmt.Sprintf("IINA's (%s)", cfg.IinaPipe))
+	}
+	return places
+}
+
+func vlcOn(cfg core.Config, _ *Options) bool { return cfg.VlcPassword != "" }
+
+func (e *Engine) askVLC(r *round, offer func(*core.Info) bool) { offer(e.fetchVLC(r.ctx, r.cfg)) }
+
+func placeVLC(cfg core.Config) []string {
+	return []string{fmt.Sprintf("VLC's web interface on port %d", cfg.VlcPort)}
+}
+
+func mprisOn(cfg core.Config, _ *Options) bool { return HasMPRIS && cfg.Mpris }
+
+// mprisQuery asks the MPRIS players: QueryMPRIS, or the tests' Options.MPRIS.
+func (e *Engine) mprisQuery() func(time.Duration) []*core.Info {
+	if e.opts.MPRIS != nil {
+		return e.opts.MPRIS
+	}
+	return QueryMPRIS
+}
+
+func (e *Engine) askMPRIS(_ *round, offer func(*core.Info) bool) {
+	for _, in := range e.mprisQuery()(localQueryTimeout) {
+		if offer(in) {
+			return
+		}
+	}
+}
+
+func placeMPRIS(core.Config) []string { return []string{"the video players on D-Bus (MPRIS)"} }
+
+// potPlayerOn: PotPlayer is Windows only; tests stand in for it anywhere.
+func potPlayerOn(_ core.Config, opts *Options) bool {
+	return runtime.GOOS == "windows" || opts.PotPlayer != nil
+}
+
+// potPlayerQuery asks PotPlayer's windows: potplayer.Query, or the tests' Options.PotPlayer.
+func (e *Engine) potPlayerQuery() func() []*core.Info {
+	if e.opts.PotPlayer != nil {
+		return e.opts.PotPlayer
+	}
+	return potplayer.Query
+}
+
+func (e *Engine) askPotPlayer(_ *round, offer func(*core.Info) bool) {
+	for _, in := range e.potPlayerQuery()() {
+		in.Player = "PotPlayer"
+		if offer(in) {
+			return
+		}
+	}
+}
+
+func placePotPlayer(core.Config) []string { return []string{"PotPlayer"} }
+
+func kodiOn(cfg core.Config, _ *Options) bool { return cfg.KodiPassword != "" }
+
+func (e *Engine) askKodi(r *round, offer func(*core.Info) bool) { offer(e.fetchKodi(r.ctx, r.cfg)) }
+
+func placeKodi(core.Config) []string { return []string{"Kodi's web server"} }
+
+// placeAccounts names the accounts and servers the user signed in to.
+func placeAccounts(cfg core.Config) []string {
+	var places []string
+	if cfg.PlexToken != "" {
+		places = append(places, "your Plex server")
+	}
+	if cfg.StremioKey != "" {
+		places = append(places, "your Stremio account")
+	}
+	if cfg.JellyfinToken != "" && cfg.JellyfinAddress != "" {
+		places = append(places, "your "+orJellyfin(cfg.JellyfinProduct)+" server")
+	}
+	return places
+}

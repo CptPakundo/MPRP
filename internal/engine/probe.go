@@ -2,14 +2,11 @@ package engine
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"runtime"
 	"sync"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/kodi"
-	"github.com/CptPakundo/MPRP/internal/potplayer"
 	"github.com/CptPakundo/MPRP/internal/vlchttp"
 )
 
@@ -49,103 +46,13 @@ func stateOf(in *core.Info) string {
 // only reported as signed in or not.
 func (e *Engine) Probe(ctx context.Context) []PlayerProbe {
 	cfg := e.Config()
-	pipes := PlayerPipes
-	if e.opts.Pipes != nil {
-		pipes = e.opts.Pipes
-	}
-	// each step gives its probes; they run side by side and are put back in the order the engine asks
-	var steps []func() []PlayerProbe
-	one := func(name string, in *core.Info, problem string) []PlayerProbe {
-		if in == nil {
-			return []PlayerProbe{{Name: name, Problem: problem}}
+	// each reader gives its steps; they run side by side and are put back in the order the engine asks
+	var steps []probeStep
+	for _, r := range readers {
+		if r.on(cfg, &e.opts) {
+			steps = append(steps, r.probe(e, ctx, cfg)...)
 		}
-		if in.Player != "" {
-			name = in.Player
-		}
-		return []PlayerProbe{{Name: name, Answers: true, State: stateOf(in)}}
 	}
-	steps = append(steps, func() []PlayerProbe {
-		return one(fmt.Sprintf("MPC-HC, MPC-BE or MPC-QT (web interface, port %d)", cfg.Port), e.fetchMPC(ctx, cfg.Port), "")
-	})
-	for _, p := range pipes(cfg) {
-		steps = append(steps, func() []PlayerProbe { return one(p.Name, askPipe(p), "") })
-	}
-	if cfg.VlcPassword != "" {
-		steps = append(steps, func() []PlayerProbe {
-			c, cancel := context.WithTimeout(ctx, webQueryTimeout)
-			defer cancel()
-			in, err := (&vlchttp.Reader{Client: e.opts.HTTPClient}).Query(c, cfg.VlcPort, cfg.VlcPassword)
-			problem := ""
-			switch {
-			case errors.Is(err, vlchttp.ErrPassword):
-				problem = "VLC refused the password."
-			case errors.Is(err, vlchttp.ErrNoPassword):
-				problem = "VLC's web interface has no password, so VLC keeps it closed."
-			case errors.Is(err, vlchttp.ErrNotVLC):
-				problem = fmt.Sprintf("Port %d answers, but not as VLC.", cfg.VlcPort)
-			}
-			if err != nil {
-				in = nil
-			} else {
-				in.Player = "VLC"
-			}
-			return one("VLC", in, problem)
-		})
-	}
-	if HasMPRIS && cfg.Mpris {
-		steps = append(steps, func() []PlayerProbe {
-			query := QueryMPRIS
-			if e.opts.MPRIS != nil {
-				query = e.opts.MPRIS
-			}
-			var out []PlayerProbe
-			for _, in := range query(localQueryTimeout) {
-				out = append(out, one("a player on D-Bus", in, "")...)
-			}
-			if len(out) == 0 {
-				out = one("video players on D-Bus (MPRIS)", nil, "")
-			}
-			return out
-		})
-	}
-	if runtime.GOOS == "windows" || e.opts.PotPlayer != nil {
-		steps = append(steps, func() []PlayerProbe {
-			query := potplayer.Query
-			if e.opts.PotPlayer != nil {
-				query = e.opts.PotPlayer
-			}
-			var out []PlayerProbe
-			for _, in := range query() {
-				in.Player = "PotPlayer"
-				out = append(out, one("PotPlayer", in, "")...)
-			}
-			if len(out) == 0 {
-				out = one("PotPlayer", nil, "")
-			}
-			return out
-		})
-	}
-	if cfg.KodiPassword != "" {
-		steps = append(steps, func() []PlayerProbe {
-			c, cancel := context.WithTimeout(ctx, webQueryTimeout)
-			defer cancel()
-			in, err := (&kodi.Reader{Client: e.opts.HTTPClient}).Query(c, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
-			problem := ""
-			switch {
-			case errors.Is(err, kodi.ErrPassword):
-				problem = "Kodi refused the user name or password."
-			case errors.Is(err, kodi.ErrNotKodi):
-				problem = "The Kodi address answers, but not as Kodi."
-			}
-			if err != nil {
-				in = nil
-			} else {
-				in.Player = "Kodi"
-			}
-			return one("Kodi", in, problem)
-		})
-	}
-
 	results := make([][]PlayerProbe, len(steps))
 	var wg sync.WaitGroup
 	for i, step := range steps {
@@ -160,13 +67,88 @@ func (e *Engine) Probe(ctx context.Context) []PlayerProbe {
 	for _, r := range results {
 		out = append(out, r...)
 	}
-	// the accounts: read from the settings, no request
-	out = append(out, PlayerProbe{Name: "Plex", Account: true, Answers: cfg.PlexToken != ""},
-		PlayerProbe{Name: "Stremio", Account: true, Answers: cfg.StremioKey != ""})
-	if cfg.JellyfinToken != "" && cfg.JellyfinAddress != "" {
-		out = append(out, PlayerProbe{Name: orJellyfin(cfg.JellyfinProduct), Account: true, Answers: true})
-	} else {
-		out = append(out, PlayerProbe{Name: "Jellyfin or Emby", Account: true})
-	}
 	return out
+}
+
+// probeRow is the row of one player: what it answered (in, nil = nothing) under its own name when it gave one, or
+// why it did not answer.
+func probeRow(name string, in *core.Info, problem string) []PlayerProbe {
+	if in == nil {
+		return []PlayerProbe{{Name: name, Problem: problem}}
+	}
+	if in.Player != "" {
+		name = in.Player
+	}
+	return []PlayerProbe{{Name: name, Answers: true, State: stateOf(in)}}
+}
+
+// The rows of the readers table (readers.go) for Run a check. They never touch the check's own readers and problems
+// (e.vlc, e.kodi): VLC and Kodi are asked through readers of their own.
+
+func (e *Engine) probeMPCWeb(ctx context.Context, cfg core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		return probeRow(fmt.Sprintf("MPC-HC, MPC-BE or MPC-QT (web interface, port %d)", cfg.Port), e.fetchMPC(ctx, cfg.Port), "")
+	}}
+}
+
+// probePipes asks every pipe, MPC-QT's too (the selfcheck leaves out a second MPC-QT row).
+func (e *Engine) probePipes(_ context.Context, cfg core.Config) []probeStep {
+	var steps []probeStep
+	for _, p := range e.pipeList()(cfg) {
+		steps = append(steps, func() []PlayerProbe { return probeRow(p.Name, askPipe(p), "") })
+	}
+	return steps
+}
+
+func (e *Engine) probeVLC(ctx context.Context, cfg core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		in, problem, _ := queryVLC(ctx, &vlchttp.Reader{Client: e.opts.HTTPClient}, cfg)
+		return probeRow("VLC", in, problem)
+	}}
+}
+
+func (e *Engine) probeMPRIS(context.Context, core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		var out []PlayerProbe
+		for _, in := range e.mprisQuery()(localQueryTimeout) {
+			out = append(out, probeRow("a player on D-Bus", in, "")...)
+		}
+		if len(out) == 0 {
+			out = probeRow("video players on D-Bus (MPRIS)", nil, "")
+		}
+		return out
+	}}
+}
+
+func (e *Engine) probePotPlayer(context.Context, core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		var out []PlayerProbe
+		for _, in := range e.potPlayerQuery()() {
+			in.Player = "PotPlayer"
+			out = append(out, probeRow("PotPlayer", in, "")...)
+		}
+		if len(out) == 0 {
+			out = probeRow("PotPlayer", nil, "")
+		}
+		return out
+	}}
+}
+
+func (e *Engine) probeKodi(ctx context.Context, cfg core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		in, problem, _ := queryKodi(ctx, &kodi.Reader{Client: e.opts.HTTPClient}, cfg)
+		return probeRow("Kodi", in, problem)
+	}}
+}
+
+// probeAccounts reports the accounts from the settings, with no request: signed in or not.
+func (e *Engine) probeAccounts(_ context.Context, cfg core.Config) []probeStep {
+	return []probeStep{func() []PlayerProbe {
+		out := []PlayerProbe{{Name: "Plex", Account: true, Answers: cfg.PlexToken != ""},
+			{Name: "Stremio", Account: true, Answers: cfg.StremioKey != ""}}
+		if cfg.JellyfinToken != "" && cfg.JellyfinAddress != "" {
+			return append(out, PlayerProbe{Name: orJellyfin(cfg.JellyfinProduct), Account: true, Answers: true})
+		}
+		return append(out, PlayerProbe{Name: "Jellyfin or Emby", Account: true})
+	}}
 }

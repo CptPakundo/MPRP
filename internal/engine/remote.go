@@ -25,22 +25,20 @@ type remote struct {
 	w    watcher
 }
 
-// remoteSource offers what the remotes play, in order. The list is read when the source runs, so remotes stopped by
+// askRemotes offers what the remotes play, in order. The list is read when they are reached, so remotes stopped by
 // resting meanwhile are not asked.
-func (e *Engine) remoteSource(ctx context.Context) source {
-	return func(offer func(*core.Info) bool) {
-		e.mu.Lock()
-		remotes := e.remotes
-		e.mu.Unlock()
-		for _, r := range remotes {
-			if ctx.Err() != nil {
+func (e *Engine) askRemotes(rn *round, offer func(*core.Info) bool) {
+	e.mu.Lock()
+	remotes := e.remotes
+	e.mu.Unlock()
+	for _, r := range remotes {
+		if rn.ctx.Err() != nil {
+			return
+		}
+		if in := r.w.Now(); in != nil {
+			in.Player = r.name
+			if offer(in) {
 				return
-			}
-			if in := r.w.Now(); in != nil {
-				in.Player = r.name
-				if offer(in) {
-					return
-				}
 			}
 		}
 	}
