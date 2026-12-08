@@ -98,3 +98,24 @@ func advance(t *testing.T, m *mpc) {
 		}
 	}()
 }
+
+// A status that is up is cleared at once when the player goes, also when an earlier clear was a moment ago: the wait
+// between quiet clears (reclearEvery) is only for clears while nothing is shown.
+func TestStatusUpIsClearedAtOnceAfterAnEarlierClear(t *testing.T) {
+	t.Parallel()
+	const cleared = "Nothing playing - status cleared."
+	m := newMPC(t)
+	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.ReclearEvery = time.Hour })
+	advance(t, m)
+	e.Start()
+	for i, round := range []string{"first", "second"} {
+		eventually(t, round+": shown", func() bool { return e.Status().NowPlaying != nil && len(d.showing()) == 1 })
+		n := len(d.list())
+		m.set(func(m *mpc) { m.down = true })
+		eventually(t, round+": cleared", func() bool { return clears(d, n) >= 1 && len(d.showing()) == 0 && l.count(cleared) == i+1 })
+		m.set(func(m *mpc) { m.down = false })
+	}
+	if n := l.count(cleared); n != 2 {
+		t.Errorf("logged the clear %d times, want 2:\n%v", n, l.list())
+	}
+}
