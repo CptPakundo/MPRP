@@ -517,8 +517,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
   itself runs with `Options.HTTPClient` unset, which these tests do not cover.
 - Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
-  that file, never a test's checks. Unit tests of single functions (`disc`, `fixes`, `folder`, `stream`, `safego`) and
-  of the stats file's write order (`stats_test.go`) stay in package `engine`.
+  that file, never a test's checks. Unit tests of single functions (`decide`, `disc`, `fixes`, `folder`, `stream`,
+  `safego`) and of the stats file's write order (`stats_test.go`) stay in package `engine`.
 - Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`,
   `RecheckAfter` and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
   that has to (it shortens `discord.RequestTimeout`) stays sequential.
