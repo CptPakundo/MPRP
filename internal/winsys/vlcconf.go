@@ -13,6 +13,12 @@ import (
 // VLC's own default port for its web interface.
 const vlcDefaultPort = 8080
 
+// portLimit is one more than the highest TCP port; vlcPasswordBytes is the length of a new password, in random bytes.
+const (
+	portLimit        = 65536
+	vlcPasswordBytes = 12
+)
+
 // vlcrcValue finds an option in vlcrc text. VLC reads the file line by line and ignores the [section] lines, so the
 // last "key=value" line wins; commented lines ("#key=" is how VLC writes a default) are skipped.
 func vlcrcValue(text, key string) (string, bool) {
@@ -131,7 +137,7 @@ type vlcResult struct {
 func enableVlcHTTP(file, text string, port int, password string) vlcResult {
 	cur := func(k string) string { v, _ := vlcrcValue(text, k); return v }
 	usePort := port
-	if p, err := strconv.Atoi(strings.TrimSpace(cur("http-port"))); err == nil && p > 0 && p < 65536 {
+	if p, err := strconv.Atoi(strings.TrimSpace(cur("http-port"))); err == nil && p > 0 && p < portLimit {
 		usePort = p
 	}
 	if usePort <= 0 {
@@ -154,7 +160,7 @@ func enableVlcHTTP(file, text string, port int, password string) vlcResult {
 		pw = password
 	}
 	if pw == "" {
-		b := make([]byte, 12)
+		b := make([]byte, vlcPasswordBytes)
 		if _, err := rand.Read(b); err != nil {
 			return vlcResult{Message: "VLC: could not make a password."}
 		}

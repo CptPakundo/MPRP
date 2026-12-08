@@ -20,6 +20,14 @@ import (
 // iinaDomain is IINA's settings domain (its bundle identifier).
 const iinaDomain = "com.colliderli.iina"
 
+// After VLC was asked to quit, it is looked at up to vlcQuitTries times, vlcQuitStep apart; one that is still open is
+// killed and given vlcKillSettle to go.
+const (
+	vlcQuitTries  = 12
+	vlcQuitStep   = 250 * time.Millisecond
+	vlcKillSettle = time.Second
+)
+
 func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword string, iinaPipe string) SetupResult {
 	mac := runtime.GOOS == "darwin"
 	home, _ := os.UserHomeDir()
@@ -42,12 +50,12 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 	}
 	if closeVlc {
 		run("osascript", "-e", `tell application id "org.videolan.vlc" to quit`)
-		for i := 0; i < 12 && len(runningExes([]player{vlcPlayer})) > 0; i++ {
-			time.Sleep(250 * time.Millisecond)
+		for i := 0; i < vlcQuitTries && len(runningExes([]player{vlcPlayer})) > 0; i++ {
+			time.Sleep(vlcQuitStep)
 		}
 		if len(runningExes([]player{vlcPlayer})) > 0 {
 			run("pkill", "-x", "VLC")
-			time.Sleep(time.Second)
+			time.Sleep(vlcKillSettle)
 		}
 		if b, err := os.ReadFile(vlcFile); err == nil {
 			vlcText = string(b) // VLC may have saved its settings on the way out

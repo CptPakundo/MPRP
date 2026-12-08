@@ -256,6 +256,18 @@ func init() { runtime.LockOSThread() }
 // macApp is true where this file is built: the menu bar icon and the window of its own exist.
 const macApp = true
 
+// The menu loop looks for a menu command every macTickEvery and refreshes the status every macRefreshTicks ticks; after a
+// command it refreshes on the next tick. The commands are the numbers C.macTrayTakeAction returns (see pending above).
+const (
+	macTickEvery    = 250 * time.Millisecond
+	macRefreshTicks = 4
+	macCmdOpen      = 1
+	macCmdToggle    = 2
+	macCmdQuit      = 3
+	macCmdHide      = 4
+	macCmdStream    = 5
+)
+
 // RunMain runs the program (f) beside the Cocoa event loop, which takes over the main thread; the process ends when
 // f returns.
 func RunMain(f func()) {
@@ -347,7 +359,7 @@ func (t *Tray) push(st menuState) {
 
 // loop hands menu commands to the program and keeps the status line current.
 func (t *Tray) loop() {
-	tick := time.NewTicker(250 * time.Millisecond) // menu commands wait at most this long; the status refreshes every fourth tick
+	tick := time.NewTicker(macTickEvery) // menu commands wait at most this long
 	defer tick.Stop()
 	var last menuState
 	n := 0
@@ -360,22 +372,22 @@ func (t *Tray) loop() {
 		}
 		var f func()
 		switch C.macTrayTakeAction() {
-		case 1:
+		case macCmdOpen:
 			f = t.o.OnOpen
-		case 2:
+		case macCmdToggle:
 			f = t.o.OnToggle
-		case 3:
+		case macCmdQuit:
 			f = t.o.OnQuit
-		case 4:
+		case macCmdHide:
 			f = t.o.OnHide
-		case 5:
+		case macCmdStream:
 			f = t.o.OnStream
 		}
 		if f != nil {
 			go f()
-			n = 3 // show the result soon
+			n = macRefreshTicks - 1 // show the result soon
 		}
-		if n++; n >= 4 {
+		if n++; n >= macRefreshTicks {
 			n = 0
 			if st := t.state(); st != last {
 				last = st

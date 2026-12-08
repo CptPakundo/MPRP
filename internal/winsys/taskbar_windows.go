@@ -39,7 +39,8 @@ const (
 )
 
 const (
-	vtLPWSTR = 31 // a PROPVARIANT that holds a UTF-16 string
+	vtLPWSTR                = 31  // a PROPVARIANT that holds a UTF-16 string
+	coinitApartmentThreaded = 0x2 // COINIT_APARTMENTTHREADED: COM set up for this thread (single-threaded apartment)
 
 	// the methods of IPropertyStore, by their place in its table
 	storeRelease  = 2
@@ -212,6 +213,7 @@ const (
 	hshellWindowDestroyed = 2
 	hshellRedraw          = 6 // a taskbar button is drawn again: its window's title or icon changed
 	wmGetIcon             = 0x007F
+	wmGetIconTimeoutMs    = 200 // how long asking a window for its icon may take (SendMessageTimeout), in ms
 	smtoAbortIfHung       = 0x0002
 	wsPopup               = 0x80000000
 
@@ -763,7 +765,7 @@ type windowString struct {
 func setWindowStrings(hwnd uintptr, values []windowString) bool {
 	runtime.LockOSThread() // COM is set up per thread
 	defer runtime.UnlockOSThread()
-	if hr, _, _ := pCoInitializeEx.Call(0, 2); int32(hr) >= 0 { // COINIT_APARTMENTTHREADED; S_FALSE: already set up
+	if hr, _, _ := pCoInitializeEx.Call(0, coinitApartmentThreaded); int32(hr) >= 0 { // S_FALSE: already set up
 		defer pCoUninitialize.Call()
 	}
 	var store *propertyStore
@@ -802,8 +804,9 @@ var (
 )
 
 const (
-	wmSetIcon = 0x0080
-	smCxIcon  = 11 // the width of a large icon on this screen; smCxSmIcon (tray_windows.go) is the small one's
+	wmSetIcon           = 0x0080
+	iconResourceVersion = 0x00030000 // the version CreateIconFromResourceEx asks for
+	smCxIcon            = 11         // the width of a large icon on this screen; smCxSmIcon (tray_windows.go) is the small one's
 )
 
 // icoImage finds in an .ico file the image for an icon of size px: the one of exactly that size, else the smallest
@@ -854,7 +857,7 @@ func loadWindowIcons(exe string) {
 		var icon uintptr
 		if img := icoImage(assets.Icon, int(size)); img != nil {
 			b := append([]byte(nil), img...)
-			icon, _, _ = pCreateIconFromResourceEx.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 1, 0x00030000, size, size, 0)
+			icon, _, _ = pCreateIconFromResourceEx.Call(uintptr(unsafe.Pointer(&b[0])), uintptr(len(b)), 1, iconResourceVersion, size, size, 0)
 		}
 		if icon == 0 && exe != "" {
 			if path, err := syscall.UTF16PtrFromString(exe); err == nil {
@@ -884,7 +887,7 @@ func checkWindowIcons(hwnd uintptr) iconState {
 	state := iconsOurs
 	for i, icon := range want {
 		var has uintptr
-		r, _, _ := pSendMessageTimeout.Call(hwnd, wmGetIcon, uintptr(i), 0, smtoAbortIfHung, 200, uintptr(unsafe.Pointer(&has)))
+		r, _, _ := pSendMessageTimeout.Call(hwnd, wmGetIcon, uintptr(i), 0, smtoAbortIfHung, wmGetIconTimeoutMs, uintptr(unsafe.Pointer(&has)))
 		if icon == 0 || r == 0 {
 			state = iconsUnknown
 			continue

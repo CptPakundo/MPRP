@@ -24,8 +24,11 @@ func parsePlist(r io.Reader) (any, error) {
 	}
 }
 
+// plistMaxDepth is how deeply nested a plist may be read.
+const plistMaxDepth = 32
+
 func plistValue(d *xml.Decoder, se xml.StartElement, depth int) (any, error) {
-	if depth > 32 {
+	if depth > plistMaxDepth {
 		return nil, errors.New("plist: nested too deeply")
 	}
 	switch se.Name.Local {

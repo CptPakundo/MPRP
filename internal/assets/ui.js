@@ -3,6 +3,8 @@
 // cases both must agree on (the page's test runs them through MPRP_LINES.expand).
 const MPRP_LINES = (() => {
   const SEP = ' · ';
+  const LINE_MAX = 128; // Discord shows up to this many characters a line
+  const LINE_CUT = 125; // a longer line is cut to this many characters, then '...' follows
   const COVER = '{title}[ ({year})]';
   const KEYS = ['episodeDetails', 'episodeState', 'movieDetails', 'movieState', 'movieCover'];
   // episode first and second line, film first and second line, film cover text (Standard is the program's own lines;
@@ -31,7 +33,7 @@ const MPRP_LINES = (() => {
       return empty ? '' : inner;
     });
     s = fill(s).split(SEP).map((p) => p.trim()).filter(Boolean).join(SEP).trim();
-    if (s.length > 128) s = s.slice(0, 125) + '...';
+    if (s.length > LINE_MAX) s = s.slice(0, LINE_CUT) + '...';
     return s;
   }
   // the placeholders in tpls that v does not know ("" when there are none)
@@ -44,6 +46,19 @@ const MPRP_LINES = (() => {
 })();
 
 (() => {
+  const NOTE_CLEAR_MS = 2500; // "Saved" stays this long in the bottom line
+  const UNDO_NOTE_MS = 8000; // the line with "Undo" stays this long
+  const SAVE_DEBOUNCE_MS = 1000; // a text change is saved this long after the last key
+  const SEARCH_DEBOUNCE_MS = 350; // a search starts this long after the last key
+  const DIALOG_WAIT_MS = 300; // how often a waiting task looks whether the open dialog has closed
+  const ALIVE_RETRY_MS = 1000; // how often the window asks the program whether it is still there
+  const LOG_SCROLL_DELAY_MS = 50; // the opened log scrolls to its end after this
+  const POLL_MS = 1000; // the status
+  const LOG_POLL_MS = 3000; // the log
+  const CONNS_POLL_MS = 5000; // the connections
+  const SIGNIN_REFRESH_MS = 2000; // a sign-in that waits asks again after this
+  const SIGNIN_RETRY_MS = 4000; // and after a failed answer, this
+  const HELP_LONG_CHARS = 110; // a setting's help longer than this shows only its first sentence
   // The page gets its token when it is opened with a one-time code. It keeps the token for this window (a reload
   // comes without one) and takes the code, or a token, out of its address.
   let TOKEN = document.querySelector('meta[name="token"]').content;
@@ -64,7 +79,7 @@ const MPRP_LINES = (() => {
   const help = (text) => el('div', { className: 'help', textContent: text });
   // a setting's help: a long one shows its first sentence, the rest behind "More"
   const longHelp = (text) => {
-    const m = text.length > 110 && /^(.{20,}?[.:])\s+(\S.*)$/s.exec(text);
+    const m = text.length > HELP_LONG_CHARS && /^(.{20,}?[.:])\s+(\S.*)$/s.exec(text);
     if (!m) return help(text);
     return el('div', { className: 'help' }, document.createTextNode(m[1] + ' '), el('details', {}, el('summary', { textContent: 'More' }), document.createTextNode(m[2])));
   };
@@ -73,7 +88,7 @@ const MPRP_LINES = (() => {
   // the bottom line: empty at rest, "Saving…" and "Saved" for a moment after a change, errors until the next change
   const note = (text, err) => {
     clearTimeout(clearTimer); $('msg').className = 'msg' + (err ? ' err' : ''); $('msg').textContent = text;
-    if (!err) clearTimer = setTimeout(() => { $('msg').textContent = ''; }, 2500);
+    if (!err) clearTimer = setTimeout(() => { $('msg').textContent = ''; }, NOTE_CLEAR_MS);
   };
   // one change at a time, in order
   const later = (task) => { queued++; const run = async () => { try { await task(); } finally { queued--; } }; queue = queue.then(run, run); };
@@ -134,7 +149,7 @@ const MPRP_LINES = (() => {
     btns[opt.focus || 0].focus();
   });
   // resolves once no dialog is open
-  const noDialog = async () => { while (document.querySelector('.dlg-back')) await new Promise((r) => setTimeout(r, 300)); };
+  const noDialog = async () => { while (document.querySelector('.dlg-back')) await new Promise((r) => setTimeout(r, DIALOG_WAIT_MS)); };
   // a yes/no question (Cancel first); with cancel set to null it is a message with a single button
   const ask = async (title, text, yes, danger, cancel = 'Cancel') => {
     const ok = [yes, danger ? 'danger-fill' : 'primary'];
@@ -334,7 +349,7 @@ const MPRP_LINES = (() => {
     const show = (o) => { L.KEYS.forEach((k) => { inputs[k].value = (o && o[k]) || ''; }); draw(); };
     const run = saver('settings', f.key, read, show);
     const save = () => { clearTimeout(timer); saveLater(run); };
-    const soon = () => { draw(); clearTimeout(timer); timer = setTimeout(save, 1000); };
+    const soon = () => { draw(); clearTimeout(timer); timer = setTimeout(save, SAVE_DEBOUNCE_MS); };
     const groups = [
       ['episode', 'Episodes', [['episodeDetails', 'First line'], ['episodeState', 'Second line']]],
       ['movie', 'Films', [['movieDetails', 'First line'], ['movieState', 'Second line'], ['movieCover', 'Cover text']]],
@@ -485,7 +500,7 @@ const MPRP_LINES = (() => {
     m.className = 'msg'; m.textContent = '';
     b.onclick = () => { m.textContent = ''; undo(); };
     m.append(document.createTextNode(text + ' '), b);
-    clearTimer = setTimeout(() => { m.textContent = ''; }, 8000);
+    clearTimer = setTimeout(() => { m.textContent = ''; }, UNDO_NOTE_MS);
   }
   // a dialog with content of its own (modal() is for a question with buttons). Escape and a click outside close it;
   // Tab stays inside it.
@@ -586,7 +601,7 @@ const MPRP_LINES = (() => {
         render(r.results || [], r.error || '');
       } catch (e) { if (my === n) render([], e.message); }
     }
-    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search(false), 350); });
+    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search(false), SEARCH_DEBOUNCE_MS); });
     q.addEventListener('keydown', (e) => {
       const all = rows(), i = all.findIndex((x) => x.getAttribute('aria-selected') === 'true');
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -808,12 +823,12 @@ const MPRP_LINES = (() => {
       if (p.waiting) {
         text.textContent = 'Approve the sign-in on the page that opened in your browser.';
         btn.textContent = 'Cancel';
-        timer = setTimeout(refresh, 2000);
+        timer = setTimeout(refresh, SIGNIN_REFRESH_MS);
       } else if (p.signedIn) text.textContent = o.signedIn(p);
       else { text.textContent = o.intro; btn.textContent = 'Sign in to ' + o.service; }
       if (o.onShow) o.onShow(p);
     };
-    const refresh = async () => { if (!box.isConnected) return; try { show(await api(name)); } catch (_) { timer = setTimeout(refresh, 4000); } };
+    const refresh = async () => { if (!box.isConnected) return; try { show(await api(name)); } catch (_) { timer = setTimeout(refresh, SIGNIN_RETRY_MS); } };
     const busy = (on) => { btn.disabled = out.disabled = on; if (o.onBusy) o.onBusy(on); };
     const act = (call, body) => later(async () => { busy(true); try { show(await api(call, body || {})); } catch (e) { fail(e.message); } busy(false); });
     btn.onclick = () => act(name + (cur && cur.waiting ? '-cancel' : '-signin'));
@@ -899,7 +914,7 @@ const MPRP_LINES = (() => {
       if (p.waiting) {
         code.textContent = p.code;
         text.textContent = 'Enter this code in Jellyfin: your profile > Quick Connect.';
-        timer = setTimeout(refresh, 2000);
+        timer = setTimeout(refresh, SIGNIN_REFRESH_MS);
       } else if (p.signedIn) {
         text.textContent = 'Signed in as ' + (p.user || 'your user') + ' on ' + name + '.';
         pwMode = false;
@@ -913,7 +928,7 @@ const MPRP_LINES = (() => {
         if (p.address && !addr.value) addr.value = p.address.replace(/\/emby$/, '');
       }
     };
-    const refresh = async () => { if (!box.isConnected) return; try { show(await api('jellyfin')); } catch (_) { timer = setTimeout(refresh, 4000); } };
+    const refresh = async () => { if (!box.isConnected) return; try { show(await api('jellyfin')); } catch (_) { timer = setTimeout(refresh, SIGNIN_RETRY_MS); } };
     const act = (name, body) => later(async () => {
       [btn, out, cancel, usePw].forEach((b) => { b.disabled = true; });
       fail('');
@@ -1100,7 +1115,7 @@ const MPRP_LINES = (() => {
       } catch (_) {}
       if (gone) return;
       try { if (!(await fetch('/api/ping')).ok) break; } catch (_) { break; }
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, ALIVE_RETRY_MS));
     }
     closeWindow();
   }
@@ -1167,7 +1182,7 @@ const MPRP_LINES = (() => {
     btn.disabled = false;
   }
   $('enableWeb').onclick = () => setUpPlayers($('enableWeb'), $('webMsg'));
-  $('logFold').addEventListener('toggle', () => { if ($('logFold').open) { pollLog(); setTimeout(() => { $('log').scrollTop = $('log').scrollHeight; }, 50); } });
+  $('logFold').addEventListener('toggle', () => { if ($('logFold').open) { pollLog(); setTimeout(() => { $('log').scrollTop = $('log').scrollHeight; }, LOG_SCROLL_DELAY_MS); } });
   // Release notes as GitHub writes them (Markdown), shown with their paragraphs, bullet points, bold and code. Built
   // from text nodes only, so nothing in the notes can act as HTML.
   function notesOf(md) {
@@ -1307,7 +1322,7 @@ const MPRP_LINES = (() => {
     if (m.app.seenVersion !== m.version) { showChangelog(false); later(async () => { try { model = await api('save', { app: { seenVersion: m.version } }); } catch (_) {} }); }
     showUpdate(m.update, false);
   }).catch((e) => { document.body.replaceChildren(el('main', {}, el('p', { textContent: 'Could not reach the program: ' + e.message }))); });
-  timers = [setInterval(poll, 1000), setInterval(pollLog, 3000), setInterval(pollConns, 5000)];
+  timers = [setInterval(poll, POLL_MS), setInterval(pollLog, LOG_POLL_MS), setInterval(pollConns, CONNS_POLL_MS)];
   // a hidden window asks for nothing; when it shows again it catches up at once
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { poll(); pollLog(); pollConns(); } });
 })();
