@@ -39,7 +39,7 @@ func linkedMovie(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
 func TestRefusedLinksDoNotCostTheNextFile(t *testing.T) {
 	t.Parallel()
 	e, m, d, l := linkedMovie(t)
-	d.rejectLinks = true
+	d.set(func(d *disc) { d.rejectLinks = true })
 	e.Start()
 	eventually(t, "links refused", func() bool { return l.has("Sending them without links") })
 	eventually(t, "sent without links", func() bool {

@@ -345,10 +345,10 @@ setting whose reach does not make them again).
 - Tests: `internal/engine/stale_test.go` (the fake Discord's `slow` and `failClears`).
 
 **The engine's state** is many fields under `e.mu`, changed by the check, the connect goroutine, the connection watch,
-the cover finder and the API. Fields that are always reset together are one struct, so a reset assigns its zero
-value: `disc` (`discordConn`, the connection and its attempt; zero is "not connected"), `mode` (`linkMode`) and
-`backoff` (`sendBackoff`). The timing (`pace`) is fixed in `New` and read without the lock. The rules that keep
-them in step:
+the cover finder and the API. Some are grouped: `mode` (`linkMode`) and `backoff` (`sendBackoff`) are always reset
+whole (their zero value); `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset
+whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). The
+timing (`pace`) is fixed in `New` and read without the lock. The rules that keep them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
    late cover, a send Discord did not take).
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.
