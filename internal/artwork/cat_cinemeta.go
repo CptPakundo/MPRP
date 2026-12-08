@@ -4,6 +4,15 @@ package artwork
 
 import "github.com/CptPakundo/MPRP/internal/core"
 
+// catCinemeta: Stremio's keyless IMDb-id catalog. It lists IMDb's entries, so the dialog asks it only when IMDb is off.
+// Its episode list per IMDb id is full, but it files some specials of long-running anime among the episodes (IMDb's
+// data), so counting through its seasons can land on a neighbour's title.
+var catCinemeta = &Catalog{
+	ID: core.SrcCinemeta, Label: core.NameCinemeta, Types: []string{"movie", "series"},
+	Search: cinemetaSearch, Episodes: cinemetaEpisodes, page: cinemetaPage, standsInFor: core.SrcIMDb,
+	noAbsoluteForAnime: true,
+}
+
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // cinemetaSearch finds movies or shows by name (the cover side).

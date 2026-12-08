@@ -13,6 +13,13 @@ const (
 	kitsuEpisodeLimit = 2
 )
 
+// catKitsu: anime, a second opinion (keyless JSON:API). Its episode list is that of an entry found on Kitsu, numbered
+// as the entry counts it.
+var catKitsu = &Catalog{
+	ID: core.SrcKitsu, Label: core.NameKitsu, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	Search: kitsuSearch, Episodes: kitsuEpisodes, page: kitsuPage, ids: kitsuIDs,
+}
+
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // kitsuSearch finds anime by name (the cover side).

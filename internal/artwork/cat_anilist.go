@@ -13,6 +13,12 @@ const (
 	anilistPerPage = 25
 )
 
+// catAniList: anime, keyless GraphQL. It matches romaji, English and native titles plus synonyms.
+var catAniList = &Catalog{
+	ID: core.SrcAniList, Label: core.NameAniList, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	Search: anilistSearch, page: anilistPage,
+}
+
 // anilistFields are the fields asked of each AniList entry.
 const anilistFields = "siteUrl format episodes duration genres averageScore startDate { year } title { romaji english native } synonyms coverImage { large } " +
 	"staff(perPage: 8, sort: RELEVANCE) { edges { role node { name { full } } } }"

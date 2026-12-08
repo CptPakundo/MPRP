@@ -12,11 +12,11 @@ import (
 
 // ---- helpers --------------------------------------------------------------------------
 
-func (a *Artwork) providerOrder(media *core.Media) []*Provider {
+func (a *Artwork) providerOrder(media *core.Media) []*Catalog {
 	cfg := a.cfg
 	var order []string
 	for _, n := range cfg.ArtworkSources {
-		if a.provs[n] != nil && cfg.SourceOn(n) {
+		if c := catalogOf(n); c != nil && c.Search != nil && cfg.SourceOn(n) {
 			order = append(order, n)
 		}
 	}
@@ -39,10 +39,10 @@ func (a *Artwork) providerOrder(media *core.Media) []*Provider {
 		}
 		order = append(group, rest...)
 	}
-	var out []*Provider
+	var out []*Catalog
 	for _, n := range order {
-		p := a.provs[n]
-		if p.Enabled == nil || p.Enabled(cfg) {
+		p := catalogOf(n)
+		if p.usable(cfg) {
 			out = append(out, p)
 		}
 	}
@@ -50,7 +50,7 @@ func (a *Artwork) providerOrder(media *core.Media) []*Provider {
 }
 
 type provResult struct {
-	p     *Provider
+	p     *Catalog
 	typ   string
 	names []string
 	cands []*Cand
@@ -81,7 +81,7 @@ func (a *Artwork) async(f func() *provResult) *future {
 
 func (f *future) wait() *provResult { <-f.done; return f.v }
 
-func (a *Artwork) idsOf(p *Provider, c *Cand) *core.ArtIDs {
+func (a *Artwork) idsOf(p *Catalog, c *Cand) *core.ArtIDs {
 	ids := &core.ArtIDs{}
 	if im := imdbIDFrom(c.URL); im != "" {
 		ids.Imdb = im
@@ -92,7 +92,7 @@ func (a *Artwork) idsOf(p *Provider, c *Cand) *core.ArtIDs {
 	return ids
 }
 
-func (a *Artwork) hitOf(p *Provider, typ string, c *Cand) *core.Art {
+func (a *Artwork) hitOf(p *Catalog, typ string, c *Cand) *core.Art {
 	art := core.NewArt()
 	art.Poster, art.URL, art.URLLabel = c.Poster, c.URL, c.URLLabel
 	if len(c.Titles) > 0 {
@@ -109,7 +109,7 @@ func (a *Artwork) hitOf(p *Provider, typ string, c *Cand) *core.Art {
 	return art
 }
 
-func (a *Artwork) runProvider(p *Provider, typ, query string, media *core.Media, contain []string) *provResult {
+func (a *Artwork) runProvider(p *Catalog, typ, query string, media *core.Media, contain []string) *provResult {
 	all, err := p.Search(a, typ, query, media)
 	if err != nil {
 		if unavailable(err) {

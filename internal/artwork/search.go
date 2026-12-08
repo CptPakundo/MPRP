@@ -109,7 +109,7 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 		types = []string{"series", "movie"}
 	}
 	memo := map[string]*future{}
-	run := func(p *Provider, typ string) *future {
+	run := func(p *Catalog, typ string) *future {
 		k := p.Label + "|" + typ
 		if memo[k] == nil {
 			memo[k] = a.async(func() *provResult { return a.runProvider(p, typ, query, media, contain) })
@@ -118,7 +118,7 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	}
 	// Fansub-style (anime) files: AniList answers for every kind of title before any other catalog is consulted.
 	if media.Anime && !media.IsEpisode {
-		var ani *Provider
+		var ani *Catalog
 		for _, p := range a.providerOrder(media) {
 			if p.Label == core.NameAniList {
 				ani = p
@@ -137,7 +137,7 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 		}
 	}
 	for _, typ := range types {
-		var provs []*Provider
+		var provs []*Catalog
 		for _, p := range a.providerOrder(media) {
 			if p.handles(typ) {
 				provs = append(provs, p)
