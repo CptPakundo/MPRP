@@ -334,7 +334,7 @@ func (j *lookupJob) baseArt() *core.Art {
 // episode is the episode's own title: the cached one or a fresh lookup. A source that did not answer is asked
 // again sooner than one that had no such episode.
 func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
-	a, media := j.a, j.media
+	a := j.a
 	a.mu.Lock()
 	cached, present := a.getEp(j.epKey)
 	missEp := a.missed(j.epKey)
@@ -346,6 +346,25 @@ func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
 		return nil
 	}
 	failed := false // a source did not answer (rather than not having the episode)
+	epMedia := j.episodeMedia(base)
+	var ep *core.ArtEpisode
+	if epMedia != nil {
+		q := j.query
+		if j.fix != nil && j.fix.Entry != "" && base != nil && base.Name != "" && base.Source != core.NameOverride {
+			q = base.Name // episodes are looked up as the pinned entry
+		}
+		ep = a.res.Find(epMedia, base, q, func(k, msg string) { failed = true; a.warnOnce(k, msg) })
+	}
+	j.saveEpisode(base, epMedia, ep, failed)
+	if ep != nil {
+		j.logEpisode(ep)
+	}
+	return ep
+}
+
+// episodeMedia is the media the episode is looked up for, or nil when this one has no episode to ask for.
+func (j *lookupJob) episodeMedia(base *core.Art) *core.Media {
+	media := j.media
 	var epMedia *core.Media
 	if media.IsEpisode {
 		epMedia = media
@@ -361,14 +380,12 @@ func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
 		cp.IsEpisode, cp.Episode = true, media.Index
 		epMedia = &cp
 	}
-	var ep *core.ArtEpisode
-	if epMedia != nil {
-		q := j.query
-		if j.fix != nil && j.fix.Entry != "" && base != nil && base.Name != "" && base.Source != core.NameOverride {
-			q = base.Name // episodes are looked up as the pinned entry
-		}
-		ep = a.res.Find(epMedia, base, q, func(k, msg string) { failed = true; a.warnOnce(k, msg) })
-	}
+	return epMedia
+}
+
+// saveEpisode records the answer: the episode, or the miss (soon again when a source did not answer).
+func (j *lookupJob) saveEpisode(base *core.Art, epMedia *core.Media, ep *core.ArtEpisode, failed bool) {
+	a := j.a
 	a.mu.Lock()
 	if epMedia == nil && base != nil {
 		a.put(j.epKey, &diskEntry{isEp: true}) // a movie: the list number is not an episode
@@ -391,24 +408,26 @@ func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
 		}
 	}
 	a.mu.Unlock()
-	if ep != nil {
-		num := func(n int) string {
-			if n == core.NA {
-				return "NaN"
-			}
-			return strconv.Itoa(n)
+}
+
+// logEpisode writes the found episode to the log.
+func (j *lookupJob) logEpisode(ep *core.ArtEpisode) {
+	a, media := j.a, j.media
+	num := func(n int) string {
+		if n == core.NA {
+			return "NaN"
 		}
-		id := "S" + pad2(ep.Season) + "E" + pad2(ep.Number)
-		if ep.Absolute {
-			id = "#" + num(ep.Number)
-		}
-		via := ""
-		if ep.Via != "" {
-			via = ` (looked up as "` + ep.Via + `")`
-		}
-		a.log("INFO", `Episode: "`+media.Title+`" `+id+` = "`+ep.Title+`" via `+ep.Source+via+`.`)
+		return strconv.Itoa(n)
 	}
-	return ep
+	id := "S" + pad2(ep.Season) + "E" + pad2(ep.Number)
+	if ep.Absolute {
+		id = "#" + num(ep.Number)
+	}
+	via := ""
+	if ep.Via != "" {
+		via = ` (looked up as "` + ep.Via + `")`
+	}
+	a.log("INFO", `Episode: "`+media.Title+`" `+id+` = "`+ep.Title+`" via `+ep.Source+via+`.`)
 }
 
 func pad2(n int) string {

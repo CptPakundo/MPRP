@@ -41,48 +41,9 @@ func pickEpisode(list []EpItem, media *core.Media, o pickOpts) *picked {
 	}
 	nf := float64(n)
 	if o.codeBlock && media.Season != core.NA {
-		count := func(sn int) int {
-			c := 0
-			for _, x := range list {
-				if epSeasonIs(x, sn) {
-					c++
-				}
-			}
-			return c
-		}
-		here := count(media.Season)
-		off := 0
-		for k := 0; media.Season-k >= 1; k++ {
-			rel := n - off
-			if rel >= 1 && rel <= here {
-				for _, x := range list {
-					if epSeasonIs(x, media.Season) && x.Number == float64(rel) {
-						return &picked{x, false}
-					}
-				}
-				return nil
-			}
-			prev := count(media.Season - k - 1)
-			if prev == 0 {
-				break
-			}
-			off += prev
-		}
-		return nil
+		return pickInCodeBlock(list, media, n)
 	}
-	var seasons []float64
-	seen := map[float64]bool{}
-	allEntry := true
-	for _, x := range list {
-		if !seen[x.Season] {
-			seen[x.Season] = true
-			seasons = append(seasons, x.Season)
-		}
-		if !x.Entry {
-			allEntry = false
-		}
-	}
-	sort.SliceStable(seasons, func(i, j int) bool { return seasons[i] < seasons[j] })
+	seasons, allEntry := listSeasons(list)
 	// A catalog entry that is one season of a franchise ("<Franchise> Part 2") must not borrow a multi-season show's season 1.
 	if o.split && len(seasons) > 1 && media.Season != 1 && !allEntry {
 		return nil
@@ -117,6 +78,62 @@ func pickEpisode(list []EpItem, media *core.Media, o pickOpts) *picked {
 		return nil
 	}
 	// Several seasons and the filename names none: assume absolute numbering ("Show - 30").
+	return pickAbsolute(list, n)
+}
+
+// pickInCodeBlock counts the episodes of the file's season and the seasons before it: a code-block entry numbers
+// them as one run.
+func pickInCodeBlock(list []EpItem, media *core.Media, n int) *picked {
+	count := func(sn int) int {
+		c := 0
+		for _, x := range list {
+			if epSeasonIs(x, sn) {
+				c++
+			}
+		}
+		return c
+	}
+	here := count(media.Season)
+	off := 0
+	for k := 0; media.Season-k >= 1; k++ {
+		rel := n - off
+		if rel >= 1 && rel <= here {
+			for _, x := range list {
+				if epSeasonIs(x, media.Season) && x.Number == float64(rel) {
+					return &picked{x, false}
+				}
+			}
+			return nil
+		}
+		prev := count(media.Season - k - 1)
+		if prev == 0 {
+			break
+		}
+		off += prev
+	}
+	return nil
+}
+
+// listSeasons is the list's season numbers in order, and whether every item is a catalog entry.
+func listSeasons(list []EpItem) ([]float64, bool) {
+	var seasons []float64
+	seen := map[float64]bool{}
+	allEntry := true
+	for _, x := range list {
+		if !seen[x.Season] {
+			seen[x.Season] = true
+			seasons = append(seasons, x.Season)
+		}
+		if !x.Entry {
+			allEntry = false
+		}
+	}
+	sort.SliceStable(seasons, func(i, j int) bool { return seasons[i] < seasons[j] })
+	return seasons, allEntry
+}
+
+// pickAbsolute takes the n-th episode of the whole list in season and number order.
+func pickAbsolute(list []EpItem, n int) *picked {
 	sorted := append([]EpItem(nil), list...)
 	sort.SliceStable(sorted, func(i, j int) bool {
 		a, b := sorted[i], sorted[j]
