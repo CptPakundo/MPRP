@@ -347,8 +347,10 @@ setting whose reach does not make them again).
 **The engine's state** is many fields under `e.mu`, changed by the check, the connect goroutine, the connection watch,
 the cover finder and the API. Some are grouped: `mode` (`linkMode`) and `backoff` (`sendBackoff`) are always reset
 whole (their zero value); `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset
-whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). The
-timing (`pace`) is fixed in `New` and read without the lock. The rules that keep them in step:
+whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). `chk`
+(`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock (`pause`) and
+the title recheck (`recheck`); it is reset field by field (start, stop, rest, the idle clear). The timing (`pace`) is
+fixed in `New` and read without the lock. The rules that keep them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
    late cover, a send Discord did not take).
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.
@@ -363,17 +365,24 @@ timing (`pace`) is fixed in `New` and read without the lock. The rules that keep
    second).
 8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen and builds the stream form
    ("always") or the usual one ("off"); a change of that sends the same file again.
-9. `e.mu` is taken in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. The one exception
-   is the check's main section in `tick`, which hands the held lock to `clearWhenIdle` and `clearWhenPausedLong`.
-   Inside a block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the
-   remotes, `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
+9. `e.mu` is taken only in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. Inside a
+   block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the remotes,
+   `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
    not reentrant: that hangs), logs, calls `OnRest`, or waits for Discord or a player. Log lines are queued
    (`pendingLog`) and written in order as soon as the lock is released. One read under the lock remains: the cover
    finder reads its cache file when it is made (start, and a settings change that reaches the lookups).
+10. The check (`tick`) is observe -> decide -> act. `observe` asks the players and works out what their answer means
+    (playing, hidden, ended, the screen share), with `e.mu` released. `decideLocked` takes `e.mu` once: it lets an
+    answer go whose run ended or whose settings changed meanwhile, calls `decide`, books its answer, and reads what
+    `act` needs (the connection, the cover finder, `discGen`). `decide` is a pure function: the check's state
+    (`chk`), what it reads from the rest of the engine (`world`) and the observation go in; the step, the next state
+    and the lines to log come out. `act` does the step with `e.mu` released (ask again, clear, connect or send) and
+    books Discord's answer in short locked sections, under rule 3.
 
-Tests: `internal/engine/state_test.go`. `TestStatusConverges` runs random orders of player, Discord and settings events
-against the fakes and checks that Discord ends up showing exactly what the player's last state calls for. After a
-change to the check loop, run it with more orders:
+Tests: `internal/engine/decide_test.go` and `state_test.go`. `TestDecide` lists the check's paths through `decide` as
+a table, each with the whole state after it and the exact lines. `TestStatusConverges` runs random orders of player,
+Discord and settings events against the fakes and checks that Discord ends up showing exactly what the player's last
+state calls for. After a change to the check loop, run it with more orders:
 
     MPRP_CONVERGE_SEEDS=500 go test -count=1 -run TestStatusConverges ./internal/engine
 

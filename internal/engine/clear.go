@@ -43,18 +43,12 @@ func (e *Engine) logClearFailed(err error) {
 	e.log("WARN", "Discord did not take the clearing of the status ("+err.Error()+"). Trying again at the next check.")
 }
 
-// clearWhenIdle is the tick when nothing plays, or the file is on the Never show list: it clears what is shown, and
+// clearWhenIdle is the check when nothing plays, or the file is on the Never show list: it clears what is shown, and
 // while nothing plays it clears again now and then (reclearEvery), so a clear Discord missed, or a status it applied
-// although its answer never came, cannot stay up. Called with e.mu held; returns with it released. out is what the
-// check queued: it is written once e.mu is released, before Discord is asked.
-func (e *Engine) clearWhenIdle(r *run, hidden, ended bool, out pendingLog) {
-	var clear *discord.Client
-	shown := e.shown
-	if e.disc.ready && (shown || time.Since(e.clearedAt) >= e.pace.reclearEvery) {
-		clear = e.disc.rpc
-	}
-	e.mu.Unlock()
-	e.writeLog(out)
+// although its answer never came, cannot stay up. clear is the connection to clear (nil: none now) and shown whether a
+// status may be up, both read with the decision (decideLocked). Called with e.mu released; it takes it for the
+// bookkeeping.
+func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, ended bool) {
 	failed := false
 	if clear != nil {
 		first := false
@@ -90,15 +84,12 @@ func (e *Engine) clearWhenIdle(r *run, hidden, ended bool, out pendingLog) {
 }
 
 // clearWhenPausedLong takes the status down after a long pause, until something changes (decide found a status up).
-// Called with e.mu held; returns with it released. out is what the check queued: it is written once e.mu is
-// released, before Discord is asked.
+// Called with e.mu released; it takes it for the bookkeeping (clearStatus).
 //
 // The state changes once Discord took the clear, not before: while it is asked (a Discord that hangs takes ten
 // seconds to fail), and when it refuses, the status is still up and the window goes on showing it; the next check
 // tries again.
-func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int, out pendingLog) {
-	e.mu.Unlock()
-	e.writeLog(out)
+func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int) {
 	first := false
 	err := e.clearStatus(r, rpc, func(err error) {
 		first = err != nil && !e.clearStuck

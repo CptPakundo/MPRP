@@ -5,58 +5,77 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/CptPakundo/MPRP/internal/artwork"
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/discord"
 )
 
-// tick is one check: ask the players (observe), decide what to do (decide, under e.mu), then take the status down
-// (clearWhenIdle, clearWhenPausedLong), connect to Discord, or send an update (sendUpdate). e.mu is released around
-// every call that does I/O (a player, Discord, the log), so each helper below says whether it expects it held. Its
-// main section is the one place that takes e.mu by hand rather than in a locked block: it hands the held lock to the
-// two clears.
+// tick is one check: it reads the settings (startCheck) and asks the players (observe), decides what to do under e.mu
+// (decideLocked; the logic is decide, a pure function), then does it with e.mu released (act): ask again soon, take
+// the status down, connect to Discord, or send an update.
 func (e *Engine) tick(r *run) {
 	if e.rest(r) {
 		return
 	}
 	cfg, st := e.startCheck()
 	o := e.observe(r.ctx, cfg)
+	if d, a, ok := e.decideLocked(r, st, o); ok {
+		e.act(r, a, o, d)
+	}
+}
 
-	e.mu.Lock()
-	if e.cur != r || e.cfgGen != st.cfg {
-		// stopped, or started again, while the players were asked: the answer is not this run's; or the settings changed
-		// (ApplySettings asks for the next check at once)
-		e.mu.Unlock()
-		return
-	}
-	d := decide(e.chk, e.world(), o)
-	// The lines decide queued wait in out until e.mu is released: every exit writes them right after its Unlock
-	// (clearWhenIdle and clearWhenPausedLong after theirs), before Discord is asked.
-	out := d.log
-	e.chk = d.next
-	if d.activeVisible {
-		e.hidden = false
-	}
-	if d.pauseCleared {
-		e.preview = nil // the status is marked cleared after a long pause although nothing was up
-	}
-	switch d.step {
-	case stepClearIdle:
-		e.clearWhenIdle(r, o.hidden, o.ended, out)
-		return
-	case stepClearPaused:
-		e.clearWhenPausedLong(r, e.disc.rpc, o.cfg.PauseClearMinutes, out)
-		return
-	}
-	rpc, art := e.disc.rpc, e.art
-	st.disc = e.discGen
-	e.mu.Unlock()
-	e.writeLog(out)
+// acting is what act needs from the engine, read in the same critical section as the decision: act must not read it
+// again, or ApplySettings could swap the connection in between.
+type acting struct {
+	st    stamp            // cfgGen and discGen as the decision saw them
+	rpc   *discord.Client  // the connection the send or the clear after a long pause goes to
+	art   *artwork.Artwork // the finder the send looks up with
+	shown bool             // a status may be up (the idle clear books it)
+	clear *discord.Client  // the idle clear's connection: nil when Discord is not connected, or nothing is to be cleared now
+}
+
+// decideLocked decides in one locked block. A check whose run ended, or whose settings changed, while the players
+// were asked decides nothing (ok false). Otherwise it books the decision and reads what act needs. The lines decide
+// queued are written once e.mu is released, before act asks Discord.
+func (e *Engine) decideLocked(r *run, st stamp, o observation) (d decision, a acting, ok bool) {
+	e.locked(func(out *pendingLog) {
+		if e.cur != r || e.cfgGen != st.cfg {
+			// stopped, or started again, while the players were asked: the answer is not this run's; or the settings
+			// changed (ApplySettings asks for the next check at once)
+			return
+		}
+		d, ok = decide(e.chk, e.world(), o), true
+		e.chk = d.next
+		if d.activeVisible {
+			e.hidden = false
+		}
+		if d.pauseCleared {
+			e.preview = nil // the status is marked cleared after a long pause although nothing was up
+		}
+		st.disc = e.discGen
+		a = acting{st: st, rpc: e.disc.rpc, art: e.art, shown: e.shown}
+		// nothing plays: what is shown is cleared, and while nothing plays it is cleared again now and then
+		if d.step == stepClearIdle && e.disc.ready && (e.shown || time.Since(e.clearedAt) >= e.pace.reclearEvery) {
+			a.clear = e.disc.rpc
+		}
+		*out = d.log
+	})
+	return d, a, ok
+}
+
+// act does what the check decided (e.mu released).
+func (e *Engine) act(r *run, a acting, o observation, d decision) {
 	switch d.step {
 	case stepAskAgain:
 		time.AfterFunc(min(missWait, e.pollInterval(o.cfg)), e.Wake)
+	case stepClearIdle:
+		e.clearWhenIdle(r, a.clear, a.shown, o.hidden, o.ended)
 	case stepConnect:
 		e.connectDiscord(r)
+	case stepClearPaused:
+		e.clearWhenPausedLong(r, a.rpc, o.cfg.PauseClearMinutes)
 	case stepSend:
-		e.sendUpdate(r, rpc, st, o.info, &o.cfg, art, o.at)
+		e.sendUpdate(r, a.rpc, a.st, o.info, &o.cfg, a.art, o.at)
 	}
 }
 
