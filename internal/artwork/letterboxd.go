@@ -15,6 +15,9 @@ import (
 // redirect not followed, tells whether there is a page and where. It has no API without a key, and this is the
 // only thing asked of it.
 
+// letterboxdTimeout is how long one Letterboxd request is waited for.
+const letterboxdTimeout = 5 * time.Second
+
 var (
 	reTmdbMovie = regexp.MustCompile(`^https://www\.themoviedb\.org/movie/(\d+)$`)
 	reLbFilm    = regexp.MustCompile(`^/film/[a-z0-9-]+/?$`)
@@ -67,7 +70,7 @@ func (j *lookupJob) letterboxd(base *core.Art) {
 		failed = failed || !ok
 	}
 	if failed {
-		j.miss(j.lbKey, 30*time.Minute)
+		j.miss(j.lbKey, missTTL)
 		return
 	}
 	base.LbChecked = true
@@ -79,7 +82,7 @@ func (a *Artwork) letterboxdPage(path string) (page string, ok bool) {
 	base := strings.TrimRight(a.cfg.LetterboxdBase, "/")
 	u := base + path
 	a.net.reserveGap(hostOf(u))
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), letterboxdTimeout)
 	defer cancel()
 	res, err := a.net.doRequest(ctx, u, reqInit{NoRedirect: true})
 	if err != nil {

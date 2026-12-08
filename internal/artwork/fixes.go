@@ -84,7 +84,7 @@ func fixKey(fx *core.MatchFix) string {
 // coverOK checks a fix's own image address (http or https, at most 256 characters), with a warning once otherwise.
 func (a *Artwork) coverOK(fx *core.MatchFix, media *core.Media) bool {
 	c := fx.Cover
-	if (strings.HasPrefix(c, "http://") || strings.HasPrefix(c, "https://")) && u16len(c) <= 256 {
+	if (strings.HasPrefix(c, "http://") || strings.HasPrefix(c, "https://")) && u16len(c) <= maxPosterLen {
 		return true
 	}
 	a.warnOnce("ov:"+normTitle(fx.Match), `The cover pinned for "`+media.Title+`" must be an http(s) image address (at most 256 characters).`)
@@ -262,6 +262,17 @@ type suggestEntry struct {
 // suggestTTL is how long the dialog's answers are kept: typing the same letters again asks nothing.
 const suggestTTL = 5 * time.Minute
 
+// Limits of the dialog's searches.
+const (
+	// minSuggestQuery is the fewest characters of a search that asks the catalogs.
+	minSuggestQuery = 2
+	// maxSuggestions is how many entries one search gives; maxCovers is how many covers one search gives.
+	maxSuggestions = 12
+	maxCovers      = 5
+	// maxSuggestPosterLen is the longest cover address (in bytes) a suggestion keeps.
+	maxSuggestPosterLen = 512
+)
+
 // maxSuggestCatalogs is how many catalogs one search of the dialog asks.
 const maxSuggestCatalogs = 3
 
@@ -316,7 +327,7 @@ func (a *Artwork) keep(key string, e suggestEntry) {
 // empty list with no error: nothing found, or every catalog is off.
 func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 	query = core.Trim(query)
-	if u16len(query) < 2 {
+	if u16len(query) < minSuggestQuery {
 		return nil, nil
 	}
 	key := "s|" + strings.ToLower(query)
@@ -377,7 +388,7 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 			seen[c.URL] = true
 			// the catalog whose page it is (TVmaze lists a show by its IMDb page when it knows it)
 			s := Suggestion{Name: c.Titles[0], Year: c.Year, Kind: j.typ, Catalog: entryLabels[e.Catalog], Entry: c.URL}
-			if len(c.Poster) <= 512 {
+			if len(c.Poster) <= maxSuggestPosterLen {
 				s.Poster = c.Poster
 			}
 			out = append(out, s)
@@ -398,8 +409,8 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 		return 2
 	}
 	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
-	if len(out) > 12 {
-		out = out[:12]
+	if len(out) > maxSuggestions {
+		out = out[:maxSuggestions]
 	}
 	if len(out) == 0 && failed != nil {
 		return nil, failed
@@ -452,7 +463,7 @@ func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
 	for _, j := range jobs {
 		var usable []*Cand
 		for _, c := range j.list {
-			if c.Poster != "" && u16len(c.Poster) <= 256 {
+			if c.Poster != "" && u16len(c.Poster) <= maxPosterLen {
 				usable = append(usable, c)
 			}
 		}
@@ -462,7 +473,7 @@ func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
 		}
 		seen[c.Poster] = true
 		out = append(out, Cover{URL: c.Poster, Catalog: j.p.Label})
-		if len(out) == 5 {
+		if len(out) == maxCovers {
 			break
 		}
 	}
