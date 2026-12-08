@@ -274,7 +274,8 @@ type pendingLog []logLine
 func (p *pendingLog) add(level, msg string) { *p = append(*p, logLine{level, msg}) }
 
 // locked runs fn with e.mu held (released by defer, also when fn panics), then writes the lines fn queued. Inside fn
-// only field work: nothing that takes e.mu (it is not reentrant), logs, or waits for I/O.
+// nothing that takes e.mu (it is not reentrant), logs, or waits for Discord or a player (docs/development.md, The
+// engine's state, rule 9).
 func (e *Engine) locked(fn func(out *pendingLog)) {
 	var out pendingLog
 	func() {
