@@ -135,7 +135,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
 | | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
-| `core` | settings and defaults (`config.go`), file-name parsing (`parse.go`), the activity (`activity.go`), preview, privacy rules, catalog services (`sources.go`), every other outside address (`hosts.go`), player logos, sites and Discord names (`icons.go`), titles written like file names (`names.go`) |
+| `core` | settings and defaults (`config.go`), file-name parsing (`parse.go`), the activity (`activity.go`), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), player logos, sites and Discord names (`icons.go`), titles written like file names (`names.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`) |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
 | `notify` | Linux: the update notices through the desktop's notification service (`org.freedesktop.Notifications` on the session bus), with the logo as pixels (the `image-data` hint); a click calls back to open the window |
@@ -438,12 +438,13 @@ hides something from the status must hide it in the log and in Copy diagnostics 
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
 
 ### A new catalog service
-An entry in `core.Sources` (id, label, use, host: it gets its switch on the Privacy tab); a `<Name>Base` field with its
-default in `core.Config` (tests point it at a fake); its id in the default `artworkSources` and/or `episodeSources` (a
-default change needs the maintainer); the `Provider` in `artwork/providers.go` and/or the `epProvider` in
-`artwork/episodes.go`; its line in `blockedHostFilter` (`artwork/disabled.go`); a subtest in
-`internal/artwork/live_test.go` (the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits,
-`THIRD-PARTY-NOTICES.md`); and `docs/config.md`.
+An entry in `core.Sources` with its id and match name constants (id, label, use, host: it gets its switch on the
+Privacy tab; `Base`, the address the host filter blocks when it is off and Run a check asks; `Usable` if it needs a
+key); a `<Name>Base` field with its default in `core.Config` (tests point it at a fake); its id in the default
+`artworkSources` and/or `episodeSources` (a default change needs the maintainer); the `Provider` in
+`artwork/providers.go` and/or the `epProvider` in `artwork/episodes.go`; a subtest in `internal/artwork/live_test.go`
+(the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
+`docs/config.md`.
 
 ### A new outside address
 Any host the code names (a service, a link, an image) goes in `core.Hosts` (or `core.Sources`) and in `SECURITY.md` >

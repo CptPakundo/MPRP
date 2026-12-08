@@ -141,8 +141,8 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 		}
 	}
 	switch e.Catalog {
-	case "imdb":
-		if on("imdb") {
+	case core.SrcIMDb:
+		if on(core.SrcIMDb) {
 			j, err := a.net.getJSON(cfg.ImdbSuggestBase+"/suggestion/t/"+e.ID+".json", reqInit{})
 			if err != nil {
 				keep(err)
@@ -155,10 +155,10 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 				if q := str(get(d, "qid")); q == "tvSeries" || q == "tvMiniSeries" {
 					typ = "series"
 				}
-				return a.provs["imdb"], typ, imdbCand(d), nil
+				return a.provs[core.SrcIMDb], typ, imdbCand(d), nil
 			}
 		}
-		if on("cinemeta") {
+		if on(core.SrcCinemeta) {
 			for _, typ := range []string{"series", "movie"} {
 				j, err := a.net.getJSON(cfg.CinemetaBase+"/meta/"+typ+"/"+e.ID+".json", reqInit{})
 				if err != nil {
@@ -166,20 +166,20 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 					continue
 				}
 				if m := get(j, "meta"); truthy(get(m, "name")) {
-					return a.provs["cinemeta"], typ, cinemetaCand(m), nil
+					return a.provs[core.SrcCinemeta], typ, cinemetaCand(m), nil
 				}
 			}
 		}
-		if on("tvmaze") {
+		if on(core.SrcTVmaze) {
 			j, err := a.net.getJSON(cfg.TvmazeBase+"/lookup/shows?imdb="+e.ID, reqInit{})
 			if err != nil {
 				keep(err)
 			} else if truthy(get(j, "name")) {
-				return a.provs["tvmaze"], "series", tvmazeCand(j), nil
+				return a.provs[core.SrcTVmaze], "series", tvmazeCand(j), nil
 			}
 		}
-	case "tmdb":
-		if on("tmdb") {
+	case core.SrcTMDB:
+		if on(core.SrcTMDB) {
 			kind := "movie"
 			if e.Kind == "series" {
 				kind = "tv"
@@ -188,20 +188,20 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 			if err != nil {
 				keep(err)
 			} else if truthy(get(j, "id")) {
-				return a.provs["tmdb"], e.Kind, tmdbCand(j, kind), nil
+				return a.provs[core.SrcTMDB], e.Kind, tmdbCand(j, kind), nil
 			}
 		}
-	case "tvmaze":
-		if on("tvmaze") {
+	case core.SrcTVmaze:
+		if on(core.SrcTVmaze) {
 			j, err := a.net.getJSON(cfg.TvmazeBase+"/shows/"+e.ID, reqInit{})
 			if err != nil {
 				keep(err)
 			} else if truthy(get(j, "name")) {
-				return a.provs["tvmaze"], "series", tvmazeCand(j), nil
+				return a.provs[core.SrcTVmaze], "series", tvmazeCand(j), nil
 			}
 		}
-	case "anilist":
-		if on("anilist") {
+	case core.SrcAniList:
+		if on(core.SrcAniList) {
 			id, _ := strconv.Atoi(e.ID)
 			body := jsonString(struct {
 				Query     string         `json:"query"`
@@ -215,11 +215,11 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 				if get(m, "format") == "MOVIE" {
 					typ = "movie"
 				}
-				return a.provs["anilist"], typ, anilistCand(m), nil
+				return a.provs[core.SrcAniList], typ, anilistCand(m), nil
 			}
 		}
-	case "kitsu":
-		if on("kitsu") {
+	case core.SrcKitsu:
+		if on(core.SrcKitsu) {
 			j, err := a.net.getJSON(cfg.KitsuBase+"/anime?filter[slug]="+encURI(e.ID), reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
 			if err != nil {
 				keep(err)
@@ -228,7 +228,7 @@ func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err
 				if get(d[0], "attributes", "subtype") == "movie" {
 					typ = "movie"
 				}
-				return a.provs["kitsu"], typ, kitsuCand(d[0]), nil
+				return a.provs[core.SrcKitsu], typ, kitsuCand(d[0]), nil
 			}
 		}
 	}
@@ -278,7 +278,7 @@ const maxSuggestCatalogs = 3
 
 // suggestOrder are the catalogs the dialog may search, in the order they are chosen (Wikipedia, Jikan and Bulbapedia
 // never: they are no place to pin an entry). Cinemeta lists IMDb's entries, so it stands in for IMDb when that is off.
-var suggestOrder = []string{"tmdb", "imdb", "cinemeta", "tvmaze", "anilist", "kitsu"}
+var suggestOrder = []string{core.SrcTMDB, core.SrcIMDb, core.SrcCinemeta, core.SrcTVmaze, core.SrcAniList, core.SrcKitsu}
 
 // SuggestCatalogs are the catalogs the dialog's searches ask (at most three, only those on under Privacy).
 func (a *Artwork) SuggestCatalogs() []*Provider {
@@ -292,7 +292,7 @@ func (a *Artwork) SuggestCatalogs() []*Provider {
 		if p == nil || !cfg.SourceOn(id) || (p.Enabled != nil && !p.Enabled(cfg)) {
 			continue
 		}
-		if id == "cinemeta" && len(out) > 0 && out[len(out)-1].Label == "IMDb" {
+		if id == core.SrcCinemeta && len(out) > 0 && out[len(out)-1].Label == core.NameIMDb {
 			continue
 		}
 		out = append(out, p)
@@ -484,7 +484,7 @@ func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
 // isPinned reports whether found is the entry fx pins (and not what a search found after the pinned page failed).
 func isPinned(fx *core.MatchFix, found *core.Art) bool {
 	e, ok := core.EntryPage(fx.Entry)
-	if !ok || found == nil || found.Source == "override" {
+	if !ok || found == nil || found.Source == core.NameOverride {
 		return false
 	}
 	if strings.Contains(found.URL, e.ID) {
@@ -495,4 +495,4 @@ func isPinned(fx *core.MatchFix, found *core.Art) bool {
 }
 
 // entryLabels name the catalogs of the pages a fix can pin, as the window shows them.
-var entryLabels = map[string]string{"imdb": "IMDb", "tmdb": "TMDB", "tvmaze": "TVmaze", "anilist": "AniList", "kitsu": "Kitsu"}
+var entryLabels = map[string]string{core.SrcIMDb: core.NameIMDb, core.SrcTMDB: core.NameTMDB, core.SrcTVmaze: core.NameTVmaze, core.SrcAniList: core.NameAniList, core.SrcKitsu: core.NameKitsu}

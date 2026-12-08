@@ -344,7 +344,7 @@ func chooseTitle(media *Media, cfg *Config, art *Art) string {
 
 // catalogSpelling shows a recognised title the way the catalog spells it, and a split season as "Show: Season name".
 func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
-	if !(cfg.CatalogTitle && art != nil && art.Name != "" && art.Source != "Wikipedia" && !strings.ContainsAny(art.Name, "()")) {
+	if !(cfg.CatalogTitle && art != nil && art.Name != "" && art.Source != NameWikipedia && !strings.ContainsAny(art.Name, "()")) {
 		return title
 	}
 	var ty *jsre.Match

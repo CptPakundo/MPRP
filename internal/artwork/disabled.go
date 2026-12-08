@@ -14,23 +14,14 @@ func blockedHostFilter(cfg *core.Config) func(host string) bool {
 		return nil
 	}
 	var hosts []string
-	add := func(id, base string) {
-		if cfg.SourceOn(id) {
-			return
+	for _, s := range core.Sources {
+		if cfg.SourceOn(s.ID) {
+			continue
 		}
-		if h := baseHost(base); h != "" {
+		if h := baseHost(s.Base(cfg)); h != "" {
 			hosts = append(hosts, strings.ToLower(h))
 		}
 	}
-	add("tmdb", "https://api.themoviedb.org")
-	add("imdb", cfg.ImdbSuggestBase)
-	add("cinemeta", cfg.CinemetaBase)
-	add("tvmaze", cfg.TvmazeBase)
-	add("anilist", cfg.AnilistURL)
-	add("kitsu", cfg.KitsuBase)
-	add("jikan", cfg.JikanBase)
-	add("bulbapedia", cfg.BulbapediaBase)
-	add("wikipedia", cfg.WikipediaBase)
 	if len(hosts) == 0 {
 		return nil
 	}

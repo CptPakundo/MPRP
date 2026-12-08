@@ -109,7 +109,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 	a := r.a
 
 	// Official API; needs a free key. Handles shows whose season is known.
-	P["tmdb"] = &epProvider{label: "TMDB", enable: func(c *core.Config) bool { return c.TmdbAPIKey != "" },
+	P[core.SrcTMDB] = &epProvider{label: core.NameTMDB, enable: func(c *core.Config) bool { return core.SourceUsable(core.SrcTMDB, c) },
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			season := ctx.seasonNo
 			if ctx.split {
@@ -152,7 +152,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 		}}
 
 	// Keyless, covers most TV (and plenty of anime). Specials have no number and are skipped.
-	P["tvmaze"] = &epProvider{label: "TVmaze",
+	P[core.SrcTVmaze] = &epProvider{label: core.NameTVmaze,
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			id := ids.Tvmaze
 			if id == "" && ids.Imdb != "" {
@@ -205,7 +205,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 		}}
 
 	// Production codes (AB065, CD012...) are Bulbapedia's own episode numbers.
-	P["bulbapedia"] = &epProvider{label: "Bulbapedia", byCode: true,
+	P[core.SrcBulbapedia] = &epProvider{label: core.NameBulbapedia, byCode: true,
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			prefix := media.CodePrefix
 			page := bulbapediaPages[prefix]
@@ -233,7 +233,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 		}}
 
 	// Anime entries found on Kitsu: that entry's own episode list (numbering as the entry counts it).
-	P["kitsu"] = &epProvider{label: "Kitsu",
+	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu,
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			if ids.Kitsu == "" || media.Episode == core.NA {
 				return nil, nil
@@ -267,7 +267,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 	// Anime: MyAnimeList's episode list for the show (through Jikan). It numbers an entry's episodes 1, 2, 3... the way
 	// anime files do, so a long-running show's episode 1100 is simply number 1100, without seasons to count through.
 	// Only asked for anime; a later season ("S02") is an entry of its own there, so it is left to the other sources.
-	P["jikan"] = &epProvider{label: "MyAnimeList",
+	P[core.SrcJikan] = &epProvider{label: core.NameJikan,
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			if !ctx.anime || media.Episode == core.NA || media.Episode < 1 {
 				return nil, nil
@@ -320,7 +320,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 		}}
 
 	// Stremio's IMDb-keyed catalog: full episode list per IMDb id.
-	P["cinemeta"] = &epProvider{label: "Cinemeta",
+	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta,
 		list: func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error) {
 			imdb := ids.Imdb
 			if imdb == "" {
@@ -374,8 +374,8 @@ func (r *Resolver) sources(anime bool) []string {
 	}
 	if anime {
 		for i, n := range out {
-			if n == "jikan" && i > 0 {
-				out = append([]string{"jikan"}, append(out[:i:i], out[i+1:]...)...)
+			if n == core.SrcJikan && i > 0 {
+				out = append([]string{core.SrcJikan}, append(out[:i:i], out[i+1:]...)...)
 				break
 			}
 		}
@@ -388,7 +388,7 @@ func isAnime(media *core.Media, hit *core.Art) bool {
 	if media.Anime || media.AnimeHint {
 		return true
 	}
-	return hit != nil && (hit.Alt != nil || hit.Source == "AniList" || hit.Source == "Kitsu" || hit.Source == "MyAnimeList")
+	return hit != nil && (hit.Alt != nil || hit.Source == core.NameAniList || hit.Source == core.NameKitsu || hit.Source == core.NameJikan)
 }
 
 // Find returns the episode the media names, or nil. hit is the artwork match for the show (may be nil).
@@ -410,13 +410,13 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 	anime := isAnime(media, hit)
 	srcs := r.sources(anime)
 	isPokemon := func() bool { return rePokemon.Test(reNonAZ.ReplaceStr(plain(media.Title), "")) }
-	if media.Code != "" && slices.Contains(srcs, "bulbapedia") {
-		list, err := r.provs["bulbapedia"].list(r, media, ids, epCtx{split: hit != nil && hit.Split, seasonNo: core.NA})
+	if media.Code != "" && slices.Contains(srcs, core.SrcBulbapedia) {
+		list, err := r.provs[core.SrcBulbapedia].list(r, media, ids, epCtx{split: hit != nil && hit.Split, seasonNo: core.NA})
 		if err != nil {
-			warn("Bulbapedia", "Bulbapedia episode lookup failed ("+err.Error()+"); no episode title for this one.")
+			warn(core.NameBulbapedia, "Bulbapedia episode lookup failed ("+err.Error()+"); no episode title for this one.")
 		} else if len(list) > 0 && usable(list[0].Name) {
 			e := list[0]
-			return &core.ArtEpisode{Season: int(e.Season), Number: int(e.Number), Title: e.Name, Source: "Bulbapedia", Absolute: false, Via: media.CodePrefix}
+			return &core.ArtEpisode{Season: int(e.Season), Number: int(e.Number), Title: e.Name, Source: core.NameBulbapedia, Absolute: false, Via: media.CodePrefix}
 		}
 		// TV catalogs number Pokémon in broadcast order, off from the production codes: a Pokémon series Bulbapedia
 		// covers gets no fallback.
@@ -439,7 +439,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 		fctx := epCtx{query: q, split: false, seasonNo: core.NA, codeBlock: true}
 		for _, name := range srcs {
 			p := r.provs[name]
-			if p == nil || name == "kitsu" || name == "jikan" || p.byCode {
+			if p == nil || name == core.SrcKitsu || name == core.SrcJikan || p.byCode {
 				continue
 			}
 			if p.enable != nil && !p.enable(cfg) {
@@ -496,7 +496,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 				continue
 			}
 			pk := pickEpisode(list, media, pickOpts{split: ctx.split, seasonNo: ctx.seasonNo, codeBlock: ctx.codeBlock})
-			if pk != nil && pk.absolute && ctx.anime && name == "cinemeta" {
+			if pk != nil && pk.absolute && ctx.anime && name == core.SrcCinemeta {
 				// Cinemeta (IMDb's data) files some specials of long-running anime among the episodes, so counting
 				// through its seasons can land on a neighbour's title: no title is better than a wrong one
 				continue

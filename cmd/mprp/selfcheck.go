@@ -154,26 +154,19 @@ type target struct{ label, url string }
 // catalogTargets lists the catalogs the program would use with these settings: switched on, in one of the lists,
 // with an address (TMDB only with a key, MyAnimeList only through a server of your own).
 func catalogTargets(cfg core.Config) []target {
-	bases := map[string]string{
-		"tmdb":       "https://api.themoviedb.org",
-		"imdb":       cfg.ImdbSuggestBase,
-		"cinemeta":   cfg.CinemetaBase,
-		"tvmaze":     cfg.TvmazeBase,
-		"anilist":    cfg.AnilistURL,
-		"kitsu":      cfg.KitsuBase,
-		"jikan":      cfg.JikanBase,
-		"wikipedia":  strings.ReplaceAll(cfg.WikipediaBase, "{lang}", "en"),
-		"bulbapedia": cfg.BulbapediaBase,
-	}
 	used := func(id string) bool {
 		return slices.Contains(cfg.ArtworkSources, id) || slices.Contains(cfg.EpisodeSources, id) || slices.Contains(cfg.AnimeSources, id)
 	}
 	var out []target
 	for _, s := range core.Sources {
-		if !cfg.SourceOn(s.ID) || !used(s.ID) || bases[s.ID] == "" || (s.ID == "tmdb" && cfg.TmdbAPIKey == "") {
+		base := s.Base(&cfg)
+		if s.ID == core.SrcWikipedia {
+			base = strings.ReplaceAll(base, "{lang}", "en") // the English edition stands for every language
+		}
+		if !cfg.SourceOn(s.ID) || !used(s.ID) || base == "" || !core.SourceUsable(s.ID, &cfg) {
 			continue
 		}
-		out = append(out, target{s.Label, bases[s.ID]})
+		out = append(out, target{s.Label, base})
 	}
 	return out
 }

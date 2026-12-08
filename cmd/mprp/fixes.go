@@ -118,11 +118,11 @@ func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
 	var on []string
 	if cfg.ShowArtwork {
 		for _, s := range core.Sources {
-			if !cfg.SourceOn(s.ID) || s.ID == "jikan" || s.ID == "bulbapedia" {
+			if !cfg.SourceOn(s.ID) || s.ID == core.SrcJikan || s.ID == core.SrcBulbapedia {
 				continue
 			}
 			l := s.Label
-			if s.ID == "tmdb" && cfg.TmdbAPIKey == "" {
+			if !core.SourceUsable(s.ID, &cfg) { // TMDB without a key
 				l += " (no key)"
 			}
 			on = append(on, l)

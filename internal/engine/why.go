@@ -62,7 +62,7 @@ func matchOf(media *core.Media, found *core.Art, art *artwork.Artwork) *MatchInf
 	}
 	if found != nil {
 		switch {
-		case found.Source == "override":
+		case found.Source == core.NameOverride:
 			m.Now = "your image"
 		default:
 			m.Now = found.Name

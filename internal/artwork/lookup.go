@@ -45,7 +45,7 @@ func (a *Artwork) newLookupJob(media *core.Media) *lookupJob {
 	var overrideArt *core.Art
 	if fx != nil && fx.Cover != "" && fx.Entry == "" && a.coverOK(fx, media) {
 		overrideArt = core.NewArt()
-		overrideArt.Poster, overrideArt.Name, overrideArt.Source = fx.Cover, media.Title, "override"
+		overrideArt.Poster, overrideArt.Name, overrideArt.Source = fx.Cover, media.Title, core.NameOverride
 	}
 
 	// Poster/season info is cached per show+season; the episode's own title per episode.
@@ -153,13 +153,13 @@ func (j *lookupJob) needInfo(b *core.Art) bool {
 	cfg := j.a.cfg
 	// richInfo can only fill it from Cinemeta, or from what AniList sent along: with neither there is nothing to wait
 	// for, and the lookup must not be started again at every update for it
-	possible := cfg.SourceOn("cinemeta") || (b != nil && b.Source == "AniList" && hasInfoData(b.AniInfo))
-	return b != nil && cfg.RichInfo && b.Info == nil && b.Source != "override" && possible && !j.a.missed(j.infoKey)
+	possible := cfg.SourceOn(core.SrcCinemeta) || (b != nil && b.Source == core.NameAniList && hasInfoData(b.AniInfo))
+	return b != nil && cfg.RichInfo && b.Info == nil && b.Source != core.NameOverride && possible && !j.a.missed(j.infoKey)
 }
 
 func (j *lookupJob) needAlt(b *core.Art) bool {
 	cfg := j.a.cfg
-	return b != nil && cfg.AnimeTitles != "file" && cfg.SourceOn("anilist") && b.Source != "AniList" && b.Source != "override" && b.Alt == nil && !b.AltChecked &&
+	return b != nil && cfg.AnimeTitles != "file" && cfg.SourceOn(core.SrcAniList) && b.Source != core.NameAniList && b.Source != core.NameOverride && b.Alt == nil && !b.AltChecked &&
 		b.Info != nil && slices.Contains(b.Info.Genres, "Animation") && !j.a.missed(j.aniKey)
 }
 
@@ -363,7 +363,7 @@ func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
 	var ep *core.ArtEpisode
 	if epMedia != nil {
 		q := j.query
-		if j.fix != nil && j.fix.Entry != "" && base != nil && base.Name != "" && base.Source != "override" {
+		if j.fix != nil && j.fix.Entry != "" && base != nil && base.Name != "" && base.Source != core.NameOverride {
 			q = base.Name // episodes are looked up as the pinned entry
 		}
 		ep = a.res.Find(epMedia, base, q, func(k, msg string) { failed = true; a.warnOnce(k, msg) })

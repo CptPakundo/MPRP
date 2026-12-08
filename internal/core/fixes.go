@@ -82,23 +82,23 @@ func EntryPage(u string) (e Entry, ok bool) {
 		return e, false
 	}
 	if m := reEntryImdb.FindStringSubmatch(u); m != nil {
-		return Entry{Catalog: "imdb", ID: m[1]}, true
+		return Entry{Catalog: SrcIMDb, ID: m[1]}, true
 	}
 	if m := reEntryTmdb.FindStringSubmatch(u); m != nil {
 		kind := "movie"
 		if m[1] == "tv" {
 			kind = "series"
 		}
-		return Entry{Catalog: "tmdb", Kind: kind, ID: m[2]}, true
+		return Entry{Catalog: SrcTMDB, Kind: kind, ID: m[2]}, true
 	}
 	if m := reEntryTvmaze.FindStringSubmatch(u); m != nil {
-		return Entry{Catalog: "tvmaze", Kind: "series", ID: m[1]}, true
+		return Entry{Catalog: SrcTVmaze, Kind: "series", ID: m[1]}, true
 	}
 	if m := reEntryAnilist.FindStringSubmatch(u); m != nil {
-		return Entry{Catalog: "anilist", ID: m[1]}, true
+		return Entry{Catalog: SrcAniList, ID: m[1]}, true
 	}
 	if m := reEntryKitsu.FindStringSubmatch(u); m != nil {
-		return Entry{Catalog: "kitsu", ID: m[1]}, true
+		return Entry{Catalog: SrcKitsu, ID: m[1]}, true
 	}
 	return e, false
 }

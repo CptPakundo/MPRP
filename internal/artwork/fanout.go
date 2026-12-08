@@ -23,7 +23,7 @@ func (a *Artwork) providerOrder(media *core.Media) []*Provider {
 	if media.Anime { // fansub-style filenames: anime databases first, in priority order
 		src := cfg.AnimeSources
 		if src == nil {
-			src = []string{"anilist"}
+			src = []string{core.SrcAniList}
 		}
 		var group []string
 		for _, n := range src {
@@ -86,13 +86,13 @@ func (a *Artwork) idsOf(p *Provider, c *Cand) *core.ArtIDs {
 	if im := imdbIDFrom(c.URL); im != "" {
 		ids.Imdb = im
 	}
-	if p.Label == "TVmaze" && c.Ref != "" {
+	if p.Label == core.NameTVmaze && c.Ref != "" {
 		ids.Tvmaze = c.Ref
 	}
-	if p.Label == "TMDB" && c.Kind == "tv" && c.Ref != "" {
+	if p.Label == core.NameTMDB && c.Kind == "tv" && c.Ref != "" {
 		ids.Tmdb = c.Ref
 	}
-	if p.Label == "Kitsu" && c.Ref != "" {
+	if p.Label == core.NameKitsu && c.Ref != "" {
 		ids.Kitsu = c.Ref
 	}
 	return ids
