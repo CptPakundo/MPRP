@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"net"
 	"net/http"
 	"os"
 	"strings"
@@ -37,11 +38,11 @@ func TestLivePlayer(t *testing.T) {
 	if want == "" {
 		t.Skip("set MPRP_LIVE_PLAYER to run against a real player")
 	}
-	port := deadPort(t)
+	port := realDeadPort(t)
 	if p := os.Getenv("MPRP_LIVE_PORT"); p != "" {
 		port = atoiOr(p, port)
 	}
-	e, d, l := pipeEngine(t, port, nil)
+	e, d, l := newTestEngine(t, withPort(port), withPipes(nil), shortPause, realNetwork)
 	e.EditOptions(func(o *engine.Options) { o.Pipes, o.MPRIS, o.PotPlayer, o.KodiEvents = nil, nil, nil, "" }) // the real ones: MPC-QT's, mpv's, IINA's (macOS), MPRIS (Linux), PotPlayer (Windows)
 	cfg := e.Config()
 	if p := os.Getenv("MPRP_LIVE_MPV_PIPE"); p != "" {
@@ -151,6 +152,29 @@ func livePauseEvent(t *testing.T, e *engine.Engine, d *disc, name, how string) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Logf("the pause showed after %v (from %s's event)", time.Since(start).Round(time.Millisecond), name)
+}
+
+// realNetwork has the engine reach the real player's web interface over the real network (not memNet).
+func realNetwork(_ *core.Config, o *engine.Options) { o.HTTPClient = nil }
+
+// realDeadPort is a local TCP port where no web interface answers, held until the test ends (see deadPort): a port
+// that was only looked up and freed could be handed to another program.
+func realDeadPort(t *testing.T) int {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	return ln.Addr().(*net.TCPAddr).Port
 }
 
 func atoiOr(s string, def int) int {

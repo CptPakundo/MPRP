@@ -31,7 +31,7 @@ func TestRestWhileDiscordIsClosed(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
 	l := &logs{}
-	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}, CacheFile: filepath.Join(t.TempDir(), "c.json"),
+	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}, CacheFile: filepath.Join(t.TempDir(), "c.json"),
 		MayRest: mayRest.Load, OnRest: func() { rested.Add(1) }})
 	t.Cleanup(e.Stop)
 	e.Start()
@@ -75,7 +75,7 @@ func TestNoRestWithoutMayRest(t *testing.T) {
 	m := newMPC(t)
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
-	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{fakePath(sockDir(t))}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
+	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{fakePath(sockDir(t))}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
 	t.Cleanup(e.Stop)
 	e.Start()
 	eventually(t, "the player asked", func() bool { return m.count() >= 2 })
@@ -95,7 +95,7 @@ type fakeStremioAPI struct {
 
 func newFakeStremio(t *testing.T) *fakeStremioAPI {
 	f := &fakeStremioAPI{}
-	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.asked++

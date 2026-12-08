@@ -3,7 +3,6 @@ package engine_test
 import (
 	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -14,7 +13,7 @@ import (
 
 // linkSetup plays a movie that a fake Cinemeta knows, so the activity has a cover and a catalog page.
 func linkSetup(t *testing.T, edit func(*core.Config)) (*engine.Engine, *disc, *logs) {
-	cat := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cat := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/catalog/movie/") {
 			http.NotFound(w, r)
 			return

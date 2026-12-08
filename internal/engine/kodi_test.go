@@ -16,7 +16,7 @@ import (
 
 // newFakeKodi is Kodi's JSON-RPC web server playing a library episode (user kodi, password secret).
 func newFakeKodi(t *testing.T) *httptest.Server {
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	s := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, ok := r.BasicAuth(); !ok || u != "kodi" || p != "secret" {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -71,7 +71,7 @@ func TestKodiProblemsAndOff(t *testing.T) {
 	e.Stop()
 
 	var asked atomic.Int32
-	quiet := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1) }))
+	quiet := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1) }))
 	defer quiet.Close()
 	off, _, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(quiet.URL, ""))
 	off.Start()

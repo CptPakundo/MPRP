@@ -489,6 +489,12 @@ run a copy or a real player without touching an installed setup: [Running the pr
   live test scripts run through `must-pass.sh`, so a live test that skips fails its CI job.
 - Engine tests use a fake Discord (Unix socket on Linux, named pipe on Windows) and fake players (`players_test.go`,
   `vlc_test.go`). Wait for state with the `eventually()` helper rather than reading it once.
+- The fake web servers (players, Plex, Stremio, Jellyfin, Kodi, catalogs) run on an in-memory network
+  (`memnet_test.go`): start one with `newMemServer`, not `httptest.NewServer`, and the engine reaches it through the
+  `Options.HTTPClient` that `newTestEngine` sets. Over loopback TCP every closed connection holds a port for about two
+  minutes, and a long run (`MPRP_CONVERGE_SEEDS=500`) would use up Windows' ports. An address no fake listens on is
+  refused, never dialled for real. Only Kodi's notification port and `TestLivePlayer` use loopback TCP; the program
+  itself runs with `Options.HTTPClient` unset, which these tests do not cover.
 - Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
   that file, never a test's checks. Unit tests of single functions (`disc`, `fixes`, `folder`, `stream`, `safego`) and

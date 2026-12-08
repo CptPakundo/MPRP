@@ -98,7 +98,7 @@ type fakeKodiEvents struct {
 func newFakeKodiEvents(t *testing.T) *fakeKodiEvents {
 	k := &fakeKodiEvents{}
 	k.speed.Store(1)
-	k.web = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	k.web = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Method string `json:"method"`
 		}

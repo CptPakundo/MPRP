@@ -35,7 +35,7 @@ type mpc struct {
 
 func newMPC(t *testing.T) *mpc {
 	m := &mpc{state: 2, pos: 60000, dur: 1500000, file: "Show.Name.S01E01.720p.mkv", filepath: `C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv`}
-	m.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	m.srv = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.asked++
@@ -257,7 +257,7 @@ func newTestEngine(t *testing.T, mods ...testMod) (*engine.Engine, *disc, *logs)
 	cfg.PollInterval = int(testPoll / time.Millisecond)
 	cfg.ShowArtwork = false
 	l := &logs{}
-	opts := engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
+	opts := engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
 	for _, mod := range mods {
 		mod(&cfg, &opts)
 	}
@@ -403,7 +403,7 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
 	l := &logs{}
-	e := engine.New(cfg, engine.Options{Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}})
+	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, Log: l.add, DiscordPaths: []string{path}})
 	defer e.Stop()
 	e.Start()
 	eventually(t, "waiting warning", func() bool { return l.has("Could not reach Discord") })
@@ -689,7 +689,7 @@ type lookupCounter struct {
 
 func (l *lookupCounter) RoundTrip(req *http.Request) (*http.Response, error) {
 	if strings.HasPrefix(req.URL.Host, "127.0.0.1") || strings.HasPrefix(req.URL.Host, "localhost") {
-		return http.DefaultTransport.RoundTrip(req)
+		return memTransport.RoundTrip(req)
 	}
 	l.mu.Lock()
 	l.remote = append(l.remote, req.URL.Host)
