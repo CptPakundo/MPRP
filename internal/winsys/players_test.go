@@ -1,6 +1,7 @@
 package winsys
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"testing"
@@ -71,5 +72,116 @@ func TestParseRegDword(t *testing.T) {
 	}
 	if n := parseRegDword("ERROR: The system was unable to find the specified registry key or value."); n != -1 {
 		t.Errorf("missing: got %d", n)
+	}
+}
+
+// Every sentence of the setup's answer, whole: describeSetup words what was done and whether all of it worked.
+func TestDescribeSetup(t *testing.T) {
+	hc := mpcSetup{ok: true, done: []string{"MPC-HC"}}
+	mpvOK := mpvResult{Message: "mpv set up (mpv.conf); it takes effect the next time mpv starts.", Using: "sample", Edited: "mpv.conf", OK: true}
+	vlcOK := vlcResult{Message: "VLC web interface switched on (port 8080, for this PC only).", Port: 8080, OK: true}
+	for _, c := range []struct {
+		name     string
+		mpc      mpcSetup
+		reopened bool
+		mpv      mpvResult
+		vlc      vlcResult
+		qt       bool
+		want     string
+		wantOK   bool
+	}{
+		{"nothing found", mpcSetup{ok: true}, false, mpvResult{}, vlcResult{}, false,
+			"MPC-HC web interface switched on (port 13579).", true},
+		{"nothing found, the registry write failed", mpcSetup{}, false, mpvResult{}, vlcResult{}, false,
+			"MPC-HC web interface switched on (port 13579).", false},
+		{"both MPC players, this PC only, reopened", mpcSetup{ok: true, done: []string{"MPC-HC", "MPC-BE"}, locked: true}, true, mpvResult{}, vlcResult{}, false,
+			"MPC-HC and MPC-BE web interface switched on (port 13579, for this PC only). The player was reopened.", true},
+		{"MPC-HC left as the user had it", hc, false, mpvResult{}, vlcResult{}, false,
+			"MPC-HC web interface switched on (port 13579).", true},
+		{"an MPC player that could not be set", mpcSetup{done: []string{"MPC-BE"}}, false, mpvResult{}, vlcResult{}, false,
+			"MPC-BE web interface switched on (port 13579).", false},
+		{"an mpv failure", hc, false, mpvResult{Message: "mpv: could not write mpv.conf."}, vlcResult{}, false,
+			"MPC-HC web interface switched on (port 13579). mpv: could not write mpv.conf.", false},
+		{"MPC-QT only", mpcSetup{ok: true}, false, mpvResult{}, vlcResult{}, true,
+			"MPC-QT needs no setup.", true},
+		{"mpv only", mpcSetup{ok: true}, false, mpvOK, vlcResult{}, false,
+			"mpv set up (mpv.conf); it takes effect the next time mpv starts.", true},
+		{"a VLC failure", hc, false, mpvResult{}, vlcResult{Message: "VLC: could not write vlcrc."}, false,
+			"MPC-HC web interface switched on (port 13579). VLC: could not write vlcrc.", false},
+		{"everything", mpcSetup{ok: true, done: []string{"MPC-HC"}, locked: true}, true, mpvOK, vlcOK, true,
+			"MPC-HC web interface switched on (port 13579, for this PC only). The player was reopened. MPC-QT needs no setup. " +
+				"mpv set up (mpv.conf); it takes effect the next time mpv starts. VLC web interface switched on (port 8080, for this PC only).", true},
+	} {
+		got, ok := describeSetup(13579, c.mpc, c.reopened, c.mpv, c.vlc, c.qt)
+		if got != c.want || ok != c.wantOK {
+			t.Errorf("%s:\n got  %q, ok %v\n want %q, ok %v", c.name, got, ok, c.want, c.wantOK)
+		}
+	}
+}
+
+// What the caller is told when the players have to be closed first.
+func TestOpenPlayersMessage(t *testing.T) {
+	for _, c := range []struct {
+		mpc, vlc bool
+		want     string
+	}{
+		{true, false, "MPC-HC or MPC-BE is open and has to be closed for a moment (it will reopen)."},
+		{false, true, "VLC is open and has to be closed for a moment (it will reopen)."},
+		{true, true, "MPC-HC or MPC-BE and VLC is open and has to be closed for a moment (it will reopen)."},
+	} {
+		if got := openPlayersMessage(c.mpc, c.vlc); got != c.want {
+			t.Errorf("openPlayersMessage(%v, %v) = %q, want %q", c.mpc, c.vlc, got, c.want)
+		}
+	}
+}
+
+// A VLC that is not running: its vlcrc is edited, nothing is started, and the answer says when it takes effect. The
+// vlcrc is in a temp folder and no program is named, so nothing outside it is touched.
+func TestSetUpVlcLeftAlone(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "vlc", "vlcrc")
+	r := setUpVlc(vlcSpot{file: file}, 8081, "sample-pass")
+	want := "VLC web interface switched on (port 8081, for this PC only). It takes effect the next time VLC starts."
+	if r.Message != want || r.Edited != file || !r.OK || r.Port != 8081 || r.Password != "sample-pass" {
+		t.Fatalf("a vlcrc without the web interface: %+v", r)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _ := vlcrcValue(string(b), "extraintf"); v != "http" {
+		t.Errorf("extraintf = %q in %q", v, b)
+	}
+	if v, _ := vlcrcValue(string(b), "http-host"); v != "127.0.0.1" {
+		t.Errorf("http-host = %q in %q", v, b)
+	}
+
+	// already on: no sentence about a restart, the file is not Edited
+	spot := vlcSpot{file: file}
+	spot.read()
+	r = setUpVlc(spot, 8081, "other")
+	if r.Message != "VLC's web interface was already on (port 8081)." || r.Edited != "" || !r.OK || r.Password != "sample-pass" {
+		t.Errorf("a vlcrc with the web interface on: %+v", r)
+	}
+}
+
+// What the window receives: the exact bytes, without the password, and the empty answer without the optional parts.
+func TestSetupResultJSON(t *testing.T) {
+	full := SetupResult{OK: true, NeedsClose: true, Message: "Sample.", Edited: []string{"a.conf", "b.conf"}, MpvPipe: "samplepipe",
+		VlcPort: 8081, VlcPassword: "never-sent", IinaPipe: "iinapipe", SettingsChanged: true}
+	for _, c := range []struct {
+		name string
+		r    SetupResult
+		want string
+	}{
+		{"full", full, `{"ok":true,"needsClose":true,"message":"Sample.","edited":["a.conf","b.conf"],"mpvPipe":"samplepipe","vlcPort":8081,"iinaPipe":"iinapipe","settingsChanged":true}`},
+		{"empty", SetupResult{}, `{"ok":false,"message":""}`},
+	} {
+		b, err := json.Marshal(c.r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if string(b) != c.want {
+			t.Errorf("%s:\n got  %s\n want %s", c.name, b, c.want)
+		}
 	}
 }
