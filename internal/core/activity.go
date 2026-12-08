@@ -13,6 +13,58 @@ import (
 
 // ---- Discord wire format -------------------------------------------------------------
 
+// Discord's limits for what a status holds. Lengths of text count UTF-16 units; the others count bytes.
+const (
+	maxTextLen   = 128 // a text line (a longer one is cut)
+	clippedKeep  = 125 // a cut line keeps this many units and gets "..." (together maxTextLen)
+	minTextLen   = 2   // a text line needs at least this many characters
+	maxLabelLen  = 32  // a button's label
+	maxButtonURL = 512 // a button's address
+	maxLinkURL   = 256 // an address in a link field
+	maxPosterURL = 300 // the cover's address: over it Discord refuses the whole status
+	maxBarWidth  = 40  // the text progress bar's width: more would overflow maxTextLen
+)
+
+// The activity types Discord numbers (type 0, Playing, is its default and left out).
+const (
+	activityListening = 2
+	activityWatching  = 3
+)
+
+// The values of status_display_type: which text the member list shows under the name.
+const (
+	statusDisplayName    = 0 // the activity's name
+	statusDisplayDetails = 2 // the details line
+)
+
+// How alike two names must be to count as the same (see chooseTitle and bigramSim).
+const (
+	bigramContainedMin   = 6    // a name that holds the other, at least this long, scores bigramContainedScore
+	bigramContainedScore = 0.99 // the score of such a name
+	nearMinLen           = 12   // names this long and at most nearMaxLenDiff apart in length and nearMaxEdits in spelling are the same
+	nearMaxLenDiff       = 1
+	nearMaxEdits         = 1
+	longerMinLen         = 4 // a movie title this long that starts the catalog name is the same
+	wrappedMinLen        = 8 // a catalog name this long inside the title (a movie title with more around it) is the same
+)
+
+// One franchise's episodes that carry the code prefix "XY" are named by their part: the last episode of the first
+// part (xyFirstPartEnd), of the second (xySecondPartEnd) and of the whole run (xyLastEpisode).
+const (
+	xyCodePrefix    = "XY"
+	xyFirstPartEnd  = 49
+	xySecondPartEnd = 93
+	xyLastEpisode   = 140
+)
+
+// The checks of whether the position moved on its own (see NeedsUpdate): a speed within rateSlack of 1x is shown as normal;
+// the position of a playing file may be off by playSkewMs (times the speed), a paused one by pauseSkewMs.
+const (
+	rateSlack   = 0.001
+	playSkewMs  = 3000
+	pauseSkewMs = 1000
+)
+
 type Timestamps struct {
 	Start int64 `json:"start,omitempty"`
 	End   int64 `json:"end,omitempty"`
@@ -63,7 +115,7 @@ func fmtTime(ms int) string {
 }
 
 func ProgressBar(position, duration, width int) string {
-	width = max(0, min(width, 40)) // a hand-edited width must not panic or overflow Discord's 128 characters
+	width = max(0, min(width, maxBarWidth)) // a hand-edited width must not panic or overflow Discord's 128 characters
 	if !(duration > 0) {
 		return ""
 	}
@@ -80,11 +132,11 @@ func clipText(s string) string {
 }
 
 func clip(s string) string {
-	if u16len(s) > 128 {
-		s = u16slice(s, 0, 125) + "..."
+	if u16len(s) > maxTextLen {
+		s = u16slice(s, 0, clippedKeep) + "..."
 	}
-	if n := u16len(s); n < 2 {
-		s += strings.Repeat(string(rune(0x200B)), 2-n) // zero-width spaces: Discord wants at least two characters
+	if n := u16len(s); n < minTextLen {
+		s += strings.Repeat(string(rune(0x200B)), minTextLen-n) // zero-width spaces: Discord wants at least two characters
 	}
 	return s
 }
@@ -141,8 +193,8 @@ func bigramSim(a, b string) float64 {
 	if a == "" || b == "" {
 		return 0
 	}
-	if u16len(a) > u16len(b) && strings.Contains(a, b) && u16len(b) >= 6 {
-		return 0.99
+	if u16len(a) > u16len(b) && strings.Contains(a, b) && u16len(b) >= bigramContainedMin {
+		return bigramContainedScore
 	}
 	x, y := bigrams(a), bigrams(b)
 	hit := 0
@@ -179,7 +231,7 @@ func joinNonEmpty(sep string, parts ...string) string {
 // (it is then parsed from the file name); art may be nil. It only orchestrates: the title, the info line, the two
 // text lines, the state and the images are each built by a function of their own below.
 func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *Activity {
-	if info == nil || info.File == "" || (info.State != 1 && info.State != 2) {
+	if info == nil || info.File == "" || (info.State != StatePaused && info.State != StatePlaying) {
 		return nil
 	}
 	if media == nil {
@@ -213,8 +265,8 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	a := &Activity{Instance: false}
 
 	if watching {
-		a.Type = 3
-		zero, two := 0, 2
+		a.Type = activityWatching
+		zero, two := statusDisplayName, statusDisplayDetails
 		if titleInName {
 			a.Name = clip(title)
 			a.StatusDisplayType = &zero
@@ -301,8 +353,8 @@ func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
 	}
 	kn, kt := normKey(art.Name), normKey(title)
 	same := kn == kt || (ty != nil && kn == normKey(ty.Str(1)))
-	near := !same && !art.Split && u16len(kn) >= 12 && u16len(kt) >= 12 && abs(u16len(kn)-u16len(kt)) <= 1 && editDistance(kn, kt) <= 1
-	longer := !media.IsEpisode && art.Type == "movie" && u16len(kt) >= 4 && strings.HasPrefix(kn, kt)
+	near := !same && !art.Split && u16len(kn) >= nearMinLen && u16len(kt) >= nearMinLen && abs(u16len(kn)-u16len(kt)) <= nearMaxLenDiff && editDistance(kn, kt) <= nearMaxEdits
+	longer := !media.IsEpisode && art.Type == "movie" && u16len(kt) >= longerMinLen && strings.HasPrefix(kn, kt)
 	season := ""
 	if media.IsEpisode && art.Split && !same && strings.HasPrefix(kn, kt) {
 		if reSeasonPunc.Test(art.Name) || art.SeasonName == "" || kn != normKey(title+art.SeasonName) {
@@ -312,7 +364,7 @@ func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
 		}
 	}
 	numbered := media.IndexTitle != "" && kn == normKey(media.IndexTitle)
-	wrapped := !media.IsEpisode && art.Type == "movie" && u16len(kn) >= 8 && u16len(kt) > u16len(kn) && strings.HasSuffix(kt, kn)
+	wrapped := !media.IsEpisode && art.Type == "movie" && u16len(kn) >= wrappedMinLen && u16len(kt) > u16len(kn) && strings.HasSuffix(kt, kn)
 	if same || near || longer || wrapped || numbered {
 		return art.Name
 	}
@@ -454,11 +506,11 @@ func episodeParts(media *Media, art *Art, title string, effSeason int) epParts {
 			eraName = title + ": " + era
 		}
 	}
-	if em == nil && media.CodePrefix == "XY" && media.Episode >= 1 && media.Episode <= 140 && rePokemon.Test(media.Title) {
+	if em == nil && media.CodePrefix == xyCodePrefix && media.Episode >= 1 && media.Episode <= xyLastEpisode && rePokemon.Test(media.Title) {
 		xy := "XYZ"
-		if media.Episode <= 49 {
+		if media.Episode <= xyFirstPartEnd {
 			xy = "XY"
-		} else if media.Episode <= 93 {
+		} else if media.Episode <= xySecondPartEnd {
 			xy = "XY Kalos Quest"
 		}
 		eraName = media.Title + ": " + xy
@@ -533,11 +585,11 @@ func badgeEpisode(media *Media, art *Art) int {
 // the running clock, so the engine sends the status again whenever the bar fills another cell. "" while paused (the
 // pause line has the bar), without a length, or with textProgressBar off.
 func StreamProgress(info *Info, cfg *Config) string {
-	if info == nil || info.State != 2 || !(info.Duration > 0) || !cfg.TextProgressBar {
+	if info == nil || info.State != StatePlaying || !(info.Duration > 0) || !cfg.TextProgressBar {
 		return ""
 	}
 	s := joinNonEmpty(" of ", ProgressBar(info.Position, info.Duration, cfg.ProgressWidth), fmtTime(info.Duration))
-	if r := info.Rate; r > 0 && math.Abs(r-1) > 0.001 {
+	if r := info.Rate; r > 0 && math.Abs(r-1) > rateSlack {
 		s += " · " + strconv.FormatFloat(r, 'f', -1, 64) + "×"
 	}
 	return s
@@ -546,7 +598,7 @@ func StreamProgress(info *Info, cfg *Config) string {
 // stateAndTimes is the second text line and the timestamps: while playing the season and info lines (or "Playing")
 // with the progress bar's start and end, while paused the position (and no timestamps).
 func stateAndTimes(info *Info, cfg *Config, now int64, watching, titleInName bool, seasonLine, infoLine string) (state string, ts *Timestamps) {
-	if info.State == 2 {
+	if info.State == StatePlaying {
 		rate := info.Rate
 		if !(rate > 0) {
 			rate = 1
@@ -586,7 +638,7 @@ func stateAndTimes(info *Info, cfg *Config, now int64, watching, titleInName boo
 // address over 300 characters is left out: Discord refuses the whole status for it.
 func buildAssets(media *Media, cfg *Config, art *Art, title string, watching bool, effSeason int, specialLabel string) *Assets {
 	poster := ""
-	if cfg.ShowArtwork && art != nil && art.Poster != "" && len(art.Poster) <= 300 {
+	if cfg.ShowArtwork && art != nil && art.Poster != "" && len(art.Poster) <= maxPosterURL {
 		poster = art.Poster
 	}
 	assets := &Assets{}
@@ -718,20 +770,20 @@ func samePage(a, b string) bool { return strings.TrimSuffix(a, "/") == strings.T
 // viewOn is a button's label, clipped to Discord's 32 characters.
 func viewOn(site string) string {
 	lbl := "View on " + site
-	if u16len(lbl) > 32 {
-		lbl = u16slice(lbl, 0, 32)
+	if u16len(lbl) > maxLabelLen {
+		lbl = u16slice(lbl, 0, maxLabelLen)
 	}
 	return lbl
 }
 
 // buttonURL is an http(s) address Discord accepts for a button (at most 512 characters).
 func buttonURL(u string) bool {
-	return len(u) <= 512 && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://"))
+	return len(u) <= maxButtonURL && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://"))
 }
 
 // linkable is an http(s) address short enough for Discord's link fields.
 func linkable(u string) bool {
-	return len(u) <= 256 && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://"))
+	return len(u) <= maxLinkURL && (strings.HasPrefix(u, "https://") || strings.HasPrefix(u, "http://"))
 }
 
 // HasLinks reports whether a text line, the cover or the logo is a link.
@@ -772,8 +824,8 @@ func firstNonEmpty(a, b string) string {
 // LegacyActivity is the plain activity (no type/name/buttons) used if Discord rejects the extended one.
 func LegacyActivity(a *Activity, cfg *Config) *Activity {
 	details := joinNonEmpty(" · ", a.Name, a.Details)
-	if u16len(details) > 128 {
-		details = u16slice(details, 0, 125) + "..."
+	if u16len(details) > maxTextLen {
+		details = u16slice(details, 0, clippedKeep) + "..."
 	}
 	out := &Activity{Instance: false, Details: details, State: a.State}
 	if a.Timestamps != nil {
@@ -812,14 +864,14 @@ func NeedsUpdate(prev *Prev, info *Info, now int64) (bool, *Prev) {
 	if prev == nil || prev.File != info.File || prev.Dir != dir || prev.State != info.State || prev.Rate != rate || (prev.Duration > 0) != (info.Duration > 0) {
 		return true, next
 	}
-	if info.State == 2 {
+	if info.State == StatePlaying {
 		expected := float64(prev.Position) + float64(now-prev.At)*rate
-		if math.Abs(float64(info.Position)-expected) > 3000*rate {
+		if math.Abs(float64(info.Position)-expected) > playSkewMs*rate {
 			return true, next
 		}
 		return false, prev
 	}
-	if abs(info.Position-prev.Position) >= 1000 {
+	if abs(info.Position-prev.Position) >= pauseSkewMs {
 		return true, next
 	}
 	return false, prev

@@ -9,9 +9,12 @@ import (
 	"time"
 )
 
+// dialTimeout is how long connecting to the socket may take.
+const dialTimeout = 2 * time.Second
+
 // Dial connects to a Unix socket.
 func Dial(path string) (io.ReadWriteCloser, error) {
-	return net.DialTimeout("unix", path, 2*time.Second)
+	return net.DialTimeout("unix", path, dialTimeout)
 }
 
 // Exists reports whether a socket is there, without connecting to it.

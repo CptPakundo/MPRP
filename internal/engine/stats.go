@@ -6,6 +6,12 @@ import (
 	"time"
 )
 
+// statGapSlack is added to twice the poll interval: a longer gap between two ticks (a sleep) is not counted as watched.
+const statGapSlack = time.Second
+
+// statSaveEvery is how often the counts are written to disk.
+const statSaveEvery = time.Minute
+
 // Stats counts what was shown on Discord. They are numbers only (never titles) and stay on this computer, in
 // stats.json in the data folder; nothing is sent anywhere.
 type Stats struct {
@@ -89,13 +95,13 @@ func (e *Engine) writeStats(w *statWrite) {
 // (see statSnapshot).
 func (e *Engine) statTime(now time.Time, interval time.Duration) *statWrite {
 	if e.shown && !e.paused && !e.pauseCleared && !e.statTick.IsZero() {
-		if d := now.Sub(e.statTick); d > 0 && d <= 2*interval+time.Second {
+		if d := now.Sub(e.statTick); d > 0 && d <= 2*interval+statGapSlack {
 			e.stats.WatchedMs += d.Milliseconds()
 			e.statDirty = true
 		}
 	}
 	e.statTick = now
-	if now.Sub(e.statSaved) >= time.Minute {
+	if now.Sub(e.statSaved) >= statSaveEvery {
 		return e.statSnapshot(now)
 	}
 	return nil

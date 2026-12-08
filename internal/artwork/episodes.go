@@ -11,6 +11,18 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
+// Limits of the episode lookups.
+const (
+	// bulbaTimeout is how long a Bulbapedia page request is waited for; bulbaPageTTL is how long the Resolver keeps
+	// a page it read.
+	bulbaTimeout = 10 * time.Second
+	bulbaPageTTL = 6 * time.Hour
+	// kitsuEpisodeLimit is how many entries a Kitsu episode request asks for (the episode, and a possible twin).
+	kitsuEpisodeLimit = 2
+	// jikanEpisodesPerPage is how many episodes one Jikan page holds.
+	jikanEpisodesPerPage = 100
+)
+
 // Looks up the real title of the episode being watched when the filename doesn't carry one
 // ("Show Name Ep03" -> "S01E03 · Episode title").
 
@@ -283,12 +295,12 @@ func (r *Resolver) bulbaList(page string) (*bulbaPage, error) {
 	cfg := r.cfg
 	headers := map[string]string{"User-Agent": userAgent, "Accept": "application/json, text/plain"}
 	api := cfg.BulbapediaBase + "/w/api.php?action=query&prop=revisions&rvprop=content&rvslots=main&format=json&formatversion=2&titles=" + encURI(page)
-	status, text, err := r.a.net.fetchText(api, headers, 10*time.Second)
+	status, text, err := r.a.net.fetchText(api, headers, bulbaTimeout)
 	if err != nil {
 		return nil, err
 	}
 	if status < 200 || status > 299 {
-		status, text, err = r.a.net.fetchText(cfg.BulbapediaBase+"/w/index.php?title="+encURI(page)+"&action=raw", headers, 10*time.Second)
+		status, text, err = r.a.net.fetchText(cfg.BulbapediaBase+"/w/index.php?title="+encURI(page)+"&action=raw", headers, bulbaTimeout)
 		if err != nil {
 			return nil, err
 		}
@@ -304,7 +316,7 @@ func (r *Resolver) bulbaList(page string) (*bulbaPage, error) {
 		// an error page (a rate limit, a moved page) must not stand for the list for six hours
 		return nil, &FetchError{Name: "Error", Msg: "no episode list on the page"}
 	}
-	pg = &bulbaPage{until: time.Now().Add(6 * time.Hour), titles: titles}
+	pg = &bulbaPage{until: time.Now().Add(bulbaPageTTL), titles: titles}
 	r.mu.Lock()
 	r.bulba[page] = pg
 	r.mu.Unlock()
@@ -409,7 +421,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 				}
 			}
 			if id == "" {
-				arr, err := a.net.getJSON(cfg.TvmazeBase+"/search/shows?q="+r.enc(ctx.query), reqInit{LateMs: 90000})
+				arr, err := a.net.getJSON(cfg.TvmazeBase+"/search/shows?q="+r.enc(ctx.query), reqInit{LateMs: tvmazeLateMs})
 				if err != nil {
 					return nil, err
 				}
@@ -485,7 +497,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 			if ctx.laterSeason(media) {
 				return nil, nil
 			}
-			j, err := a.net.getJSON(cfg.KitsuBase+"/anime/"+ids.Kitsu+"/episodes?filter[number]="+strconv.Itoa(media.Episode)+"&page[limit]=2",
+			j, err := a.net.getJSON(cfg.KitsuBase+"/anime/"+ids.Kitsu+"/episodes?filter[number]="+strconv.Itoa(media.Episode)+"&page[limit]="+strconv.Itoa(kitsuEpisodeLimit),
 				reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
 			if err != nil {
 				return nil, err
@@ -525,7 +537,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 			id, known := r.mal[key]
 			r.mu.Unlock()
 			if !known {
-				j, err := a.net.getJSON(cfg.JikanBase+"/anime?q="+r.enc(ctx.query)+"&limit=15", reqInit{NoRetryOnTimeout: true})
+				j, err := a.net.getJSON(cfg.JikanBase+"/anime?q="+r.enc(ctx.query)+"&limit="+strconv.Itoa(animeSearchLimit), reqInit{NoRetryOnTimeout: true})
 				if err != nil {
 					return nil, err
 				}
@@ -550,7 +562,7 @@ func (r *Resolver) buildProviders() map[string]*epProvider {
 			if id == "" {
 				return nil, nil
 			}
-			page := (media.Episode-1)/100 + 1 // a hundred episodes a page
+			page := (media.Episode-1)/jikanEpisodesPerPage + 1
 			j, err := a.net.getJSON(cfg.JikanBase+"/anime/"+id+"/episodes?page="+strconv.Itoa(page), reqInit{NoRetryOnTimeout: true})
 			if err != nil {
 				return nil, err

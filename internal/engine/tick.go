@@ -131,7 +131,7 @@ func (e *Engine) tick(r *run) {
 	}
 	// worked out before the lock is taken: a panic in here is logged by the loop and must not leave e.mu held
 	ended := endedAt(info)
-	active := info != nil && info.File != "" && (info.State == 1 || info.State == 2) && !ended
+	active := info != nil && info.File != "" && (info.State == core.StatePaused || info.State == core.StatePlaying) && !ended
 	hidden := active && (core.MatchesHideList(info.File, info.FullDir, cfg.HideFiles) || hiddenWhere(info.Where, cfg.HideFiles))
 	// "auto": the stream form of the status while Discord shares the screen, the usual one otherwise
 	live := false
@@ -328,16 +328,16 @@ func (e *Engine) notePlayback(info *core.Info, cfg *core.Config, now time.Time) 
 	e.prev = next
 	update = changed || e.resend
 	e.resend = false
-	if !update && info.State == 2 && !e.recheckAt.IsZero() && now.After(e.recheckAt) && e.recheckKey == info.Player+"/"+info.File {
+	if !update && info.State == core.StatePlaying && !e.recheckAt.IsZero() && now.After(e.recheckAt) && e.recheckKey == info.Player+"/"+info.File {
 		update = true // look the episode title up again (see after sending)
 		e.recheckAt = time.Time{}
 	}
 	if e.pauseCleared {
 		// the setting was switched off, or playback resumed: show the status again. Otherwise it stays cleared.
-		update = changed || cfg.PauseClearMinutes <= 0 || info.State != 1
+		update = changed || cfg.PauseClearMinutes <= 0 || info.State != core.StatePaused
 	}
-	e.paused = info.State == 1
-	if info.State != 1 {
+	e.paused = info.State == core.StatePaused
+	if info.State != core.StatePaused {
 		e.pausedSince = time.Time{}
 	} else if changed || e.pausedSince.IsZero() {
 		e.pausedSince = now // pausing, seeking or switching file restarts the wait
@@ -350,7 +350,7 @@ func (e *Engine) notePlayback(info *core.Info, cfg *core.Config, now time.Time) 
 
 // pausedLongEnough reports whether the video has been paused for PauseClearMinutes. Called with e.mu held.
 func (e *Engine) pausedLongEnough(info *core.Info, cfg *core.Config, now time.Time) bool {
-	return info.State == 1 && cfg.PauseClearMinutes > 0 && now.Sub(e.pausedSince) >= time.Duration(cfg.PauseClearMinutes)*e.pauseUnit
+	return info.State == core.StatePaused && cfg.PauseClearMinutes > 0 && now.Sub(e.pausedSince) >= time.Duration(cfg.PauseClearMinutes)*e.pauseUnit
 }
 
 // clearWhenPausedLong takes the status down after a long pause, until something changes. Called with e.mu held;
@@ -410,9 +410,9 @@ func (e *Engine) sendUpdate(r *run, rpc *discord.Client, st stamp, info *core.In
 		if e.rpc == rpc {
 			e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
 		}
-		wait := e.retryAfter << min(e.sendFails, 4)
+		wait := e.retryAfter << min(e.sendFails, sendBackoffMaxDoublings)
 		e.sendFails++
-		e.retryAt = time.Now().Add(min(wait, 12*e.retryAfter))
+		e.retryAt = time.Now().Add(min(wait, sendBackoffCap*e.retryAfter))
 		e.mu.Unlock()
 		if !again {
 			e.log("ERROR", "Failed to update the status: "+msg)
@@ -453,7 +453,7 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 	e.nowPlaying = &d
 	e.why = b.why
 	e.match = b.match
-	e.paused = info.State == 1
+	e.paused = info.State == core.StatePaused
 	e.preview = core.PreviewOf(sent, cfg) // what Discord actually got (the basic fallback carries less)
 	e.barShown = streamBar(info, cfg)
 	return true
@@ -471,7 +471,7 @@ func streamBar(info *core.Info, cfg *core.Config) string {
 // logShown logs what was sent. Called with e.mu released.
 func (e *Engine) logShown(info *core.Info, cfg *core.Config, b built) {
 	word := "Paused"
-	if info.State == 2 {
+	if info.State == core.StatePlaying {
 		word = "Playing"
 	}
 	if cfg.HideTitle {
@@ -534,6 +534,13 @@ const reclearEvery = time.Minute
 // missWait is how soon the players are asked again after a check in which none answered while a status is up.
 const missWait = time.Second
 
+// Backoff after a status Discord did not take: the wait doubles at most this many times, and never passes
+// sendBackoffCap times the first wait.
+const (
+	sendBackoffMaxDoublings = 4
+	sendBackoffCap          = 12
+)
+
 // retryAfter is the first wait after a status Discord did not take (tests shorten it: Options.RetryAfter).
 const retryAfter = 5 * time.Second
 
@@ -542,7 +549,7 @@ const endSlack = 3000 // ms
 
 // endedAt reports whether the player is paused at the end of its file: that is a finished video, not a pause.
 func endedAt(info *core.Info) bool {
-	return info != nil && info.State == 1 && info.Duration > 0 && info.Position >= info.Duration-endSlack
+	return info != nil && info.State == core.StatePaused && info.Duration > 0 && info.Position >= info.Duration-endSlack
 }
 
 // recheckAfter is when an episode shown without its title is looked up again, in minutes after it was shown (or after

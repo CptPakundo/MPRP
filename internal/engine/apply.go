@@ -8,6 +8,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/discord"
 )
 
+// discordCloseWait is how long closing the connection to Discord (the clear, then the close) may take before it is left behind.
+const discordCloseWait = 1500 * time.Millisecond
+
 // reach is what the running engine redoes for a changed setting: the `reach` tag of each core.Config field.
 type reach uint8
 
@@ -116,14 +119,14 @@ func closeDiscord(log func(level, msg string), c *discord.Client, clear bool) {
 		go func() { _ = c.ClearActivity(); close(done) }()
 		select {
 		case <-done:
-		case <-time.After(1500 * time.Millisecond):
+		case <-time.After(discordCloseWait):
 		}
 	}
 	closed := make(chan struct{})
 	go func() { c.Close(); close(closed) }()
 	select {
 	case <-closed:
-	case <-time.After(1500 * time.Millisecond):
+	case <-time.After(discordCloseWait):
 		log("WARN", "Discord did not let go of the connection; leaving it behind.")
 	}
 }

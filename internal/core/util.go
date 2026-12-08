@@ -126,6 +126,9 @@ func normText(s string) string { return nonAlnum.ReplaceStr(Lower(s), "") }
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
+// digitsCap is where parseIntJS stops adding digits, so that a long run of digits cannot overflow.
+const digitsCap = 1 << 40
+
 // parseIntJS mimics parseInt(s, 10): leading whitespace, optional sign, digits; ok=false when NaN.
 func parseIntJS(s string) (int, bool) {
 	s = strings.TrimLeft(s, " \t\r\n")
@@ -140,7 +143,7 @@ func parseIntJS(s string) (int, bool) {
 			break
 		}
 		any = true
-		if n < 1<<40 {
+		if n < digitsCap {
 			n = n*10 + int(c-'0')
 		}
 	}

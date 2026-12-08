@@ -13,6 +13,10 @@ import (
 	"time"
 )
 
+// RetryMax is the longest wait between two tries of a watcher that cannot reach its service: the wait doubles after
+// each failure up to this.
+const RetryMax = 2 * time.Minute
+
 // LogFunc is where a watcher writes its log lines. A nil LogFunc discards them.
 type LogFunc func(level, msg string)
 
@@ -99,8 +103,11 @@ func NewClient(timeout time.Duration) *http.Client {
 	return &http.Client{Timeout: timeout, CheckRedirect: sameServer}
 }
 
+// maxRedirects is how many redirects a request follows.
+const maxRedirects = 10
+
 func sameServer(req *http.Request, via []*http.Request) error {
-	if len(via) >= 10 {
+	if len(via) >= maxRedirects {
 		return errors.New("too many redirects")
 	}
 	if !SameOrigin(req, via) {

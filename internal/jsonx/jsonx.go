@@ -40,8 +40,15 @@ func (o *Obj) Values() []any {
 	return out
 }
 
+// JavaScript's array index rule: a key counts as an index when it is a number below 2^32-1, written without a leading
+// zero (and so has at most 10 digits).
+const (
+	arrayIndexLimit  = 4294967295
+	arrayIndexDigits = 10
+)
+
 func isArrayIndex(k string) bool {
-	if k == "" || len(k) > 10 || (len(k) > 1 && k[0] == '0') {
+	if k == "" || len(k) > arrayIndexDigits || (len(k) > 1 && k[0] == '0') {
 		return false
 	}
 	for _, c := range k {
@@ -50,7 +57,7 @@ func isArrayIndex(k string) bool {
 		}
 	}
 	n, _ := strconv.ParseUint(k, 10, 64)
-	return n < 4294967295
+	return n < arrayIndexLimit
 }
 
 type jparser struct {
@@ -86,8 +93,11 @@ func (p *jparser) ws() {
 	}
 }
 
+// maxDepth is how deeply nested a value may be before the parser gives up.
+const maxDepth = 200
+
 func (p *jparser) value(depth int) (any, error) {
-	if depth > 200 || p.pos >= len(p.s) {
+	if depth > maxDepth || p.pos >= len(p.s) {
 		return nil, ErrSyntax
 	}
 	switch c := p.s[p.pos]; {

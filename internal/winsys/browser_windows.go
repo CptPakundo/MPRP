@@ -21,6 +21,7 @@ const (
 	processCommandLineInformation  = 60 // available since Windows 8.1
 	statusInfoLengthMismatch       = 0xC0000004
 	statusBufferTooSmall           = 0xC0000023
+	maxCommandLineBytes            = 1 << 20 // a command line longer than this is not read
 )
 
 // browserExes are the programs OpenWindow may start the settings window with.
@@ -70,7 +71,7 @@ func forProfileProcesses(profileDir string, access uint32, fn func(pid uint32, h
 func commandLine(h syscall.Handle) string {
 	var need uint32
 	r, _, _ := pNtQueryInformationProcess.Call(uintptr(h), processCommandLineInformation, 0, 0, uintptr(unsafe.Pointer(&need)))
-	if st := uint32(r); (st != statusInfoLengthMismatch && st != statusBufferTooSmall) || need == 0 || need > 1<<20 {
+	if st := uint32(r); (st != statusInfoLengthMismatch && st != statusBufferTooSmall) || need == 0 || need > maxCommandLineBytes {
 		return ""
 	}
 	buf := make([]byte, need)

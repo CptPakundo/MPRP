@@ -21,6 +21,7 @@ const (
 	threadQueryLimited = 0x0800 // THREAD_QUERY_LIMITED_INFORMATION: the name and the times, nothing else
 	maxThreadName      = 128    // UTF-16 units read of a name; Discord's are far shorter
 	maxThreads         = 8192   // of one process; the walk ends long before
+	threadNameCap      = 32     // UTF-16 units a name is first given room for
 )
 
 // threadsSupported reports whether this Windows gives threads names and lets a process's threads be walked.
@@ -89,7 +90,7 @@ func readThread(h uintptr) (thread, bool) {
 		return thread{}, false
 	}
 	defer pLocalFree.Call(uintptr(unsafe.Pointer(desc)))
-	name := make([]uint16, 0, 32)
+	name := make([]uint16, 0, threadNameCap)
 	for i := 0; i < maxThreadName; i++ {
 		c := *(*uint16)(unsafe.Add(unsafe.Pointer(desc), i*2))
 		if c == 0 {

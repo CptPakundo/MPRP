@@ -22,6 +22,17 @@ import (
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
+// Waiting for the copy that holds the single-instance mutex (see run).
+const (
+	// singleInstanceWait is how long a start waits for the running copy to answer before it carries on regardless.
+	singleInstanceWait = 10 * time.Second
+	// singleInstancePoll is how often that wait asks again.
+	singleInstancePoll = 250 * time.Millisecond
+	// leftoverGrace is the time after proofWait that the clean-up after an update waits, so the copy that started
+	// this one is gone before its leftovers are removed.
+	leftoverGrace = 30 * time.Second
+)
+
 // app is the running program: the settings, the engine, the local server the window talks to, and the tray.
 type app struct {
 	st             *store.Store
@@ -75,7 +86,7 @@ func run() error {
 	// The named mutex closes the race of two copies starting at the same moment. Its holder may not answer yet: it is
 	// still starting (ipc.json is written once its server listens; a start at login can take seconds), or, after an
 	// update, the old copy is still on its way out. So wait for it.
-	deadline := time.Now().Add(10 * time.Second)
+	deadline := time.Now().Add(singleInstanceWait)
 	for !winsys.AcquireSingleInstance(st.Dir) {
 		if other := pingExisting(ipcFile); other != nil {
 			handOver(other)
@@ -84,7 +95,7 @@ func run() error {
 		if time.Now().After(deadline) {
 			break // the holder is not answering: carry on rather than lock the user out
 		}
-		time.Sleep(250 * time.Millisecond)
+		time.Sleep(singleInstancePoll)
 	}
 	if other := pingExisting(ipcFile); other != nil {
 		handOver(other)
@@ -136,7 +147,7 @@ func run() error {
 		// back otherwise. So the leftovers go a little later, once that copy is gone, and only then may the program
 		// file get the program's name.
 		engine.Go(a.log, "The clean-up after the update", func() {
-			time.Sleep(proofWait + 30*time.Second)
+			time.Sleep(proofWait + leftoverGrace)
 			a.afterHandOver()
 		})
 	case renameAtStart:
@@ -314,11 +325,14 @@ func (a *app) removeIPCFiles() {
 	}
 }
 
+// ipcRemoveRetry is how long removeIPC waits between two tries.
+const ipcRemoveRetry = 50 * time.Millisecond
+
 // ipcRemoveWait is how long removeIPC keeps trying.
 var ipcRemoveWait = time.Second
 
 // removeIPC deletes ipc.json. On Windows a file another process has open for reading cannot be deleted, so it is
-// tried again every 50 ms for up to ipcRemoveWait; a file that is already gone counts as removed.
+// tried again every ipcRemoveRetry for up to ipcRemoveWait; a file that is already gone counts as removed.
 func removeIPC(path string) error {
 	deadline := time.Now().Add(ipcRemoveWait)
 	for {
@@ -329,7 +343,7 @@ func removeIPC(path string) error {
 		if time.Now().After(deadline) {
 			return err
 		}
-		time.Sleep(50 * time.Millisecond)
+		time.Sleep(ipcRemoveRetry)
 	}
 }
 

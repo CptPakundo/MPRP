@@ -16,6 +16,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/pipe"
 )
 
+// eventConnectTimeout is how long a connection for a player's events may take to open (or to subscribe).
+const eventConnectTimeout = 2 * time.Second
+
 var (
 	watchRetry = 5 * time.Second        // how often a player that is not there is looked for again
 	nudgeDelay = 250 * time.Millisecond // after an event: lets the player settle, and makes one check of a burst (a seek)
@@ -79,16 +82,16 @@ func (e *Engine) eventSources(cfg core.Config) []eventSource {
 	}
 	if bus := e.mprisBus(cfg); bus != "" {
 		out = append(out, eventSource{"mpris", func() (io.Closer, func() error) {
-			c, err := dbus.Dial(bus, 2*time.Second)
+			c, err := dbus.Dial(bus, eventConnectTimeout)
 			if err != nil {
 				return nil, nil
 			}
-			return c, func() error { return mpris.Watch(c, 2*time.Second, e.nudge) }
+			return c, func() error { return mpris.Watch(c, eventConnectTimeout, e.nudge) }
 		}})
 	}
 	if addr := e.kodiEvents(cfg); addr != "" {
 		out = append(out, eventSource{"kodi:" + addr, func() (io.Closer, func() error) {
-			c, err := net.DialTimeout("tcp", addr, 2*time.Second)
+			c, err := net.DialTimeout("tcp", addr, eventConnectTimeout)
 			if err != nil {
 				return nil, nil
 			}

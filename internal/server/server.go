@@ -25,9 +25,15 @@ import (
 	"github.com/CptPakundo/MPRP/internal/jsonx"
 )
 
+// tokenBytes is how many random bytes a token has (it is written as twice as many hex characters).
+const tokenBytes = 18
+
+// maxBody is the largest request body the API takes, in bytes.
+const maxBody = 65536
+
 // NewToken makes a random token.
 func NewToken() string {
-	b := make([]byte, 18)
+	b := make([]byte, tokenBytes)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
@@ -140,25 +146,25 @@ func (s *Server) hostOK(r *http.Request) bool {
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !s.hostOK(r) {
-		send(w, 403, map[string]string{"error": "Forbidden"}, jsonType)
+		send(w, http.StatusForbidden, map[string]string{"error": "Forbidden"}, jsonType)
 		return
 	}
 	p := r.URL.Path
 	switch {
 	case r.Method == "GET" && p == "/api/ping":
-		send(w, 200, map[string]any{"app": core.Name, "version": s.o.Version, "pid": os.Getpid()}, jsonType)
+		send(w, http.StatusOK, map[string]any{"app": core.Name, "version": s.o.Version, "pid": os.Getpid()}, jsonType)
 		return
 	case r.Method == "GET" && p == "/icon.ico":
-		send(w, 200, s.o.Icon, "image/x-icon")
+		send(w, http.StatusOK, s.o.Icon, "image/x-icon")
 		return
 	case r.Method == "GET" && p == "/icon.png" && len(s.o.IconPNG) > 0:
-		send(w, 200, s.o.IconPNG, "image/png")
+		send(w, http.StatusOK, s.o.IconPNG, "image/png")
 		return
 	case r.Method == "GET" && p == "/ui.css":
-		send(w, 200, s.o.CSS, "text/css; charset=utf-8")
+		send(w, http.StatusOK, s.o.CSS, "text/css; charset=utf-8")
 		return
 	case r.Method == "GET" && p == "/ui.js":
-		send(w, 200, s.o.JS, "text/javascript; charset=utf-8")
+		send(w, http.StatusOK, s.o.JS, "text/javascript; charset=utf-8")
 		return
 	case r.Method == "GET" && p == "/":
 		q := r.URL.Query()
@@ -169,22 +175,22 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// Without a code the page still comes, with no token in it: a window that reloads has kept its token (the
 		// script takes the code out of its address), and anyone else is told how to open the window.
 		page := strings.ReplaceAll(strings.Replace(s.o.Page, "__TOKEN__", token, 1), "__VERSION__", url.QueryEscape(s.o.Version))
-		send(w, 200, page, "text/html; charset=utf-8")
+		send(w, http.StatusOK, page, "text/html; charset=utf-8")
 		return
 	}
 	if !strings.HasPrefix(p, "/api/") {
-		send(w, 404, map[string]string{"error": "Not found"}, jsonType)
+		send(w, http.StatusNotFound, map[string]string{"error": "Not found"}, jsonType)
 		return
 	}
 	if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Token")), []byte(s.o.Token)) != 1 {
-		send(w, 401, map[string]string{"error": "Unauthorized"}, jsonType)
+		send(w, http.StatusUnauthorized, map[string]string{"error": "Unauthorized"}, jsonType)
 		return
 	}
 	if r.Method == "GET" && p == "/api/alive" {
 		// Held open for as long as the program runs; the page closes itself when this connection ends.
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(200)
+		w.WriteHeader(http.StatusOK)
 		if fl, ok := w.(http.Flusher); ok {
 			fl.Flush()
 		}
@@ -196,25 +202,25 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method != "GET" && r.Method != "POST" {
-		send(w, 405, map[string]string{"error": "Method not allowed"}, jsonType)
+		send(w, http.StatusMethodNotAllowed, map[string]string{"error": "Method not allowed"}, jsonType)
 		return
 	}
 	h, ok := s.o.Handlers[p[5:]]
 	if !ok || (r.Method == "GET") != h.Get {
-		send(w, 404, map[string]string{"error": "Unknown action"}, jsonType)
+		send(w, http.StatusNotFound, map[string]string{"error": "Unknown action"}, jsonType)
 		return
 	}
 	body := jsonx.NewObj()
 	if r.Method == "POST" {
-		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 65536))
+		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
 		if err != nil {
-			send(w, 413, map[string]string{"error": "Request too large"}, jsonType)
+			send(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Request too large"}, jsonType)
 			return
 		}
 		if len(raw) > 0 {
 			v, err := jsonx.Parse(string(raw))
 			if err != nil {
-				send(w, 400, map[string]string{"error": "Bad JSON"}, jsonType)
+				send(w, http.StatusBadRequest, map[string]string{"error": "Bad JSON"}, jsonType)
 				return
 			}
 			if o, ok := v.(*jsonx.Obj); ok {
@@ -231,10 +237,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return h.Fn(body)
 	}()
 	if err != nil {
-		code := 500
+		code := http.StatusInternalServerError
 		var v Validation
 		if errors.As(err, &v) && v.IsValidation() {
-			code = 400
+			code = http.StatusBadRequest
 		}
 		send(w, code, map[string]string{"error": err.Error()}, jsonType)
 		return
@@ -242,7 +248,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if res == nil {
 		res = map[string]bool{"ok": true}
 	}
-	send(w, 200, res, jsonType)
+	send(w, http.StatusOK, res, jsonType)
 }
 
 func toString(v any) string {

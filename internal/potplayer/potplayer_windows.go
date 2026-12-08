@@ -43,7 +43,16 @@ const (
 	smtoAbortIfHung = 0x0002
 	pmRemove        = 0x0001
 	hwndMessage     = ^uintptr(2) // HWND_MESSAGE, (HWND)-3: a window that only receives messages
-	answerWait      = 500         // ms PotPlayer may take for one answer; a hung player is skipped
+	answerWaitMs    = 500         // how long PotPlayer may take for one answer; a hung player is skipped
+)
+
+// Sizes and waits of the questions asked.
+const (
+	classNameLen  = 64                     // UTF-16 units read of a window class name
+	windowTextLen = 512                    // UTF-16 units read of a window title
+	maxPathBytes  = 1 << 16                // the most of a file path accepted from the answer
+	pathWait      = 200 * time.Millisecond // how long the file path is waited for after it was asked
+	pathPoll      = 10 * time.Millisecond  // the pause between two looks for it
 )
 
 // classes are the window classes of PotPlayer's main window (64-bit and 32-bit builds).
@@ -101,7 +110,7 @@ func setup() {
 	wc.cbSize = uint32(unsafe.Sizeof(wc))
 	pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
 	enumCB = syscall.NewCallback(func(hwnd, _ uintptr) uintptr {
-		var buf [64]uint16
+		var buf [classNameLen]uint16
 		n, _, _ := pGetClassName.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 		if classes[syscall.UTF16ToString(buf[:n])] {
 			found = append(found, hwnd)
@@ -116,7 +125,7 @@ func replyProc(hwnd, m, wParam, lParam uintptr) uintptr {
 		cds := *(**copyData)(unsafe.Pointer(&lParam))
 		if cds.dwData == getFileName {
 			path, gotPath = "", true
-			if cds.lpData != nil && cds.cbData > 0 && cds.cbData < 1<<16 {
+			if cds.lpData != nil && cds.cbData > 0 && cds.cbData < maxPathBytes {
 				path = string(unsafe.Slice(cds.lpData, cds.cbData))
 			}
 		}
@@ -129,12 +138,12 @@ func replyProc(hwnd, m, wParam, lParam uintptr) uintptr {
 // ask sends one question to a PotPlayer window; ok is false when it did not answer in time.
 func ask(hwnd, what, lParam uintptr) (int, bool) {
 	var res uintptr
-	r, _, _ := pSendMessageTimeout.Call(hwnd, wmUser, what, lParam, smtoAbortIfHung, answerWait, uintptr(unsafe.Pointer(&res)))
+	r, _, _ := pSendMessageTimeout.Call(hwnd, wmUser, what, lParam, smtoAbortIfHung, answerWaitMs, uintptr(unsafe.Pointer(&res)))
 	return int(int32(res)), r != 0
 }
 
 func windowText(hwnd uintptr) string {
-	var buf [512]uint16
+	var buf [windowTextLen]uint16
 	n, _, _ := pGetWindowText.Call(hwnd, uintptr(unsafe.Pointer(&buf[0])), uintptr(len(buf)))
 	return syscall.UTF16ToString(buf[:n])
 }
@@ -178,12 +187,12 @@ func Query() []*core.Info {
 		speed, _ := ask(hwnd, getSpeed, 0)
 		path, gotPath = "", false
 		text := windowText(hwnd)
-		if missedAt, missed := noPath[hwnd]; reply != 0 && status != 0 && !(missed && missedAt == text) {
+		if missedAt, missed := noPath[hwnd]; reply != 0 && status != statusStopped && !(missed && missedAt == text) {
 			ask(hwnd, getFileName, reply)
-			for end := time.Now().Add(200 * time.Millisecond); !gotPath && time.Now().Before(end); {
+			for end := time.Now().Add(pathWait); !gotPath && time.Now().Before(end); {
 				var m msg // a copy sent after the answer is handled here
 				if r, _, _ := pPeekMessage.Call(uintptr(unsafe.Pointer(&m)), reply, 0, 0, pmRemove); r == 0 {
-					time.Sleep(10 * time.Millisecond)
+					time.Sleep(pathPoll)
 				}
 			}
 			if gotPath {

@@ -14,7 +14,8 @@ const (
 	maxFixes     = 500
 	maxOffset    = 500
 	maxCoverLen  = 256 // the cover finder takes image addresses up to this length
-	maxLineChars = 300
+	maxLineChars = 300 // the same limit as maxLineLen in schema.go (two names for one limit)
+	maxPageLen   = 512 // the pinned entry and poster addresses take up to this length
 )
 
 // cleanFixes validates Fix a match's list from the window (see core.MatchFix): each fix needs the title (or file name)
@@ -82,7 +83,7 @@ func cleanFixes(f Field, v any) (any, error) {
 			return nil, bad("every fix needs the title or file name it is for")
 		}
 		fx.File, _ = o.M["file"].(bool)
-		if fx.Entry, err = address("entry", 512); err != nil {
+		if fx.Entry, err = address("entry", maxPageLen); err != nil {
 			return nil, err
 		}
 		if _, ok := core.EntryPage(fx.Entry); fx.Entry != "" && !ok {
@@ -106,7 +107,7 @@ func cleanFixes(f Field, v any) (any, error) {
 		if fx.Label, err = text("label", maxLineLen); err != nil {
 			return nil, err
 		}
-		if fx.Poster, err = address("poster", 512); err != nil {
+		if fx.Poster, err = address("poster", maxPageLen); err != nil {
 			return nil, err
 		}
 		key := fmt.Sprint(fx.File, "|", strings.ToLower(fx.Match))

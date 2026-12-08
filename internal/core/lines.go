@@ -81,8 +81,8 @@ func Expand(tpl string, vals map[string]string) string {
 		}
 	}
 	s = trim(strings.Join(keep, LineSep))
-	if u16len(s) > 128 {
-		s = u16slice(s, 0, 125) + "..."
+	if u16len(s) > maxTextLen {
+		s = u16slice(s, 0, clippedKeep) + "..."
 	}
 	return s
 }

@@ -11,6 +11,10 @@ import (
 	"github.com/CptPakundo/MPRP/internal/jsre"
 )
 
+// minSequelEps is the fewest episodes of a catalog entry that may be taken for a later season of the first one
+// (a short special does not count).
+const minSequelEps = 10
+
 // ---- seasons that are really separate titles -----------------------------------------
 // Anime (and plenty of live-action) catalogs list each season as its own title:
 //   "Show: Fourth Stage", "Show Season 2", "Show II".
@@ -272,7 +276,7 @@ func chainEntry(cands []*Cand, title, prefix string, first *Cand, n int) *Season
 	}
 	var nexts []member
 	for _, m := range franchiseMembers(cands, title) {
-		if m.c != first && m.c.Eps >= 10 && m.c.Year >= first.Year {
+		if m.c != first && m.c.Eps >= minSequelEps && m.c.Year >= first.Year {
 			in := initialsOf(m.rem)
 			if strings.HasPrefix(in.joined, prefix) && u16len(in.joined) <= u16len(prefix)+2 {
 				nexts = append(nexts, m)
@@ -329,8 +333,8 @@ func aniInfoOf(m any) *core.ArtInfo {
 			info.Genres = append(info.Genres, s)
 		}
 	}
-	if len(info.Genres) > 3 {
-		info.Genres = info.Genres[:3]
+	if len(info.Genres) > maxGenres {
+		info.Genres = info.Genres[:maxGenres]
 	}
 	if score > 0 {
 		info.Rating = jsRound(score) / 10

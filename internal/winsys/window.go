@@ -10,6 +10,10 @@ import (
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
+// settingsWindowSize is the size of the whole settings window (width,height): about 35 px of the height is the title
+// bar and the border, so the page gets about 660 x 765.
+const settingsWindowSize = "660,800"
+
 // findBrowser returns Edge/Chrome/Brave/Vivaldi if installed.
 func findBrowser() string {
 	if !IsWindows {
@@ -64,8 +68,7 @@ func OpenWindow(url, profileDir string) string {
 		return "app" // the macOS app shows the page in a window of its own
 	}
 	if b != "" {
-		// the size of the whole window: about 35 px of it is the title bar and the border, so the page gets about 660 x 765
-		args := []string{"--app=" + url, "--window-size=660,800"}
+		args := []string{"--app=" + url, "--window-size=" + settingsWindowSize}
 		if profileDir != "" {
 			prepareProfile(profileDir)
 			args = append(args, "--user-data-dir="+profileDir, "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-features=msStartupBoost")

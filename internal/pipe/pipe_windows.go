@@ -34,6 +34,16 @@ type pipeConn struct {
 // instance only after it has accepted one, so a second client that comes at the same moment finds none free.
 const errorPipeBusy = syscall.Errno(231)
 
+// The waits of Read between two looks at the pipe: they start short and grow to peekLimitBusy, and to peekLimitIdle
+// once peekIdleAfter has passed without data. busyWaitSlice is the longest single WaitNamedPipe of Dial.
+const (
+	busyWaitSlice  = 100 * time.Millisecond
+	peekFirstDelay = time.Millisecond
+	peekLimitBusy  = 20 * time.Millisecond
+	peekLimitIdle  = 200 * time.Millisecond
+	peekIdleAfter  = time.Second
+)
+
 // busyWait is how long Dial waits for the server to make a free instance (a variable only so that the tests of this
 // package, which do not run in parallel, can change it).
 var busyWait = time.Second
@@ -62,7 +72,7 @@ func Dial(path string) (io.ReadWriteCloser, error) {
 			return nil, err
 		}
 		// returns as soon as an instance is free (or the pipe is gone); a short slice keeps the deadline exact
-		slice := min(left, 100*time.Millisecond)
+		slice := min(left, busyWaitSlice)
 		start := time.Now()
 		if ok, _, _ := procWaitNamedPipe.Call(uintptr(unsafe.Pointer(wait)), uintptr(slice.Milliseconds()+1)); ok == 0 && time.Since(start) < time.Millisecond {
 			time.Sleep(time.Millisecond) // the wait failed at once (no such pipe any more): do not spin
@@ -103,7 +113,7 @@ func (p *pipeConn) Read(b []byte) (int, error) {
 	}
 	// The wait between peeks grows to 20 ms, and to 200 ms after a second without data: an idle connection (Discord
 	// sends almost nothing) must not wake the program 50 times a second.
-	delay, limit, waited := time.Millisecond, 20*time.Millisecond, time.Duration(0)
+	delay, limit, waited := peekFirstDelay, peekLimitBusy, time.Duration(0)
 	for {
 		if !p.acquire() {
 			return 0, io.EOF
@@ -128,8 +138,8 @@ func (p *pipeConn) Read(b []byte) (int, error) {
 		}
 		p.release()
 		time.Sleep(delay)
-		if waited += delay; waited > time.Second {
-			limit = 200 * time.Millisecond
+		if waited += delay; waited > peekIdleAfter {
+			limit = peekLimitIdle
 		}
 		if delay < limit {
 			delay = min(delay*2, limit)

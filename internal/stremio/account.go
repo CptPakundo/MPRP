@@ -48,9 +48,17 @@ func (c *Client) link() string {
 	return "https://link.stremio.com"
 }
 
+// Limits of a request to Stremio.
+const (
+	// requestTimeout is how long one request may take.
+	requestTimeout = 20 * time.Second
+	// maxResponse is the most bytes of an answer that are read.
+	maxResponse = 16 << 20
+)
+
 // defaultHTTP is the shared client (internal/remote): the account key travels in POST bodies, which Go sends again on
 // a 307 or 308, so a redirect to another host is refused.
-var defaultHTTP = remote.NewClient(20 * time.Second)
+var defaultHTTP = remote.NewClient(requestTimeout)
 
 func (c *Client) http() *http.Client {
 	if c.HTTP != nil {
@@ -85,7 +93,7 @@ func (c *Client) call(ctx context.Context, method, u string, body any, v any) er
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	res, raw, err := remote.Fetch(ctx, c.http(), req, 16<<20)
+	res, raw, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if err != nil {
 		return err
 	}

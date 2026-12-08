@@ -20,6 +20,16 @@ import (
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
+// Local API values.
+const (
+	// quitDelay is how long the quit request waits before the program ends, so its answer reaches the window.
+	quitDelay = 100 * time.Millisecond
+	// logLinesForLogView is how many log lines the log request returns.
+	logLinesForLogView = 200
+	// logLinesForState is how many log lines the state request includes.
+	logLinesForState = 100
+)
+
 // fn adapts a handler that needs no request body and cannot fail.
 func fn(f func() any) func(*jsonx.Obj) (any, error) {
 	return func(*jsonx.Obj) (any, error) { return f(), nil }
@@ -31,17 +41,17 @@ func (a *app) handlers() map[string]server.Handler {
 	h := map[string]server.Handler{
 		"state":  {Get: true, Fn: fn(func() any { return a.fullState() })},
 		"status": {Get: true, Fn: fn(func() any { return a.statusNow() })},
-		"log":    {Get: true, Fn: fn(func() any { return map[string]any{"lines": a.lg.last(200)} })},
+		"log":    {Get: true, Fn: fn(func() any { return map[string]any{"lines": a.lg.last(logLinesForLogView)} })},
 		"diagnostics": {Get: true, Fn: fn(func() any {
 			return map[string]any{"text": diag.Report(diag.Input{
 				Version: version, System: winsys.SystemInfo(), Players: winsys.RunningPlayerNames(),
-				Config: eng.Config(), App: a.st.App(), Status: eng.Status(), Log: a.lg.last(100),
+				Config: eng.Config(), App: a.st.App(), Status: eng.Status(), Log: a.lg.last(logLinesForState),
 			})}
 		})},
 		"start":        {Fn: fn(func() any { eng.Start(); return eng.Status() })},
 		"stop":         {Fn: fn(func() any { eng.Stop(); return eng.Status() })},
 		"open":         {Fn: fn(func() any { a.openWindow(); return nil })},
-		"quit":         {Fn: fn(func() any { time.AfterFunc(100*time.Millisecond, a.quit); return nil })},
+		"quit":         {Fn: fn(func() any { time.AfterFunc(quitDelay, a.quit); return nil })},
 		"open-folder":  {Fn: fn(func() any { winsys.OpenFolder(a.st.Dir); return nil })},
 		"clear-cache":  {Fn: fn(func() any { eng.ClearArtworkCache(); log("INFO", "Cover cache cleared."); return nil })},
 		"stats":        {Get: true, Fn: fn(func() any { return eng.Stats() })},

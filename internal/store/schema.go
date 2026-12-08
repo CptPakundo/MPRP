@@ -235,7 +235,7 @@ func jsString(v any) string {
 // limits for list settings (one entry per line)
 const (
 	maxLines   = 100
-	maxLineLen = 300
+	maxLineLen = 300 // the same limit as maxLineChars in fixes.go (two names for one limit)
 )
 
 var (

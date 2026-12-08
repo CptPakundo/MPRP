@@ -194,13 +194,16 @@ func (u *updates) checked(now time.Time, ok bool) {
 	u.mu.Unlock()
 }
 
+// clockSlack is how much further away than checkEvery a booked check may be before the clock counts as set back.
+const clockSlack = 2 * time.Hour
+
 // due says whether a check by itself is due at now: none went out yet, its time has come, or the clock was set far
 // back (the time booked is then further away than a wait can be; the two hours leave the end of summer time alone).
 func (u *updates) due(now time.Time) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	now = now.Round(0)
-	return !now.Before(u.next) || u.next.Sub(now) > checkEvery+2*time.Hour
+	return !now.Before(u.next) || u.next.Sub(now) > checkEvery+clockSlack
 }
 
 // scheduleUpdateChecks looks for a new version as the program starts (an open window offers it as soon as it is
@@ -320,6 +323,12 @@ var (
 	proofWait = 30 * time.Second
 )
 
+// childGoneWait is how long a killed new copy gets to end before its program file is put back.
+const childGoneWait = 5 * time.Second
+
+// copyCameUpPoll is how often copyCameUp looks for ipc.json.
+const copyCameUpPoll = 100 * time.Millisecond
+
 // failedMarker is the file in the data folder that names a version that was installed and did not start. That
 // version is not installed by itself again (a newer one is); an update that starts removes the file.
 const failedMarker = "update-failed"
@@ -362,7 +371,7 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 	_ = child.Kill() // it may hang instead of having ended; its file can only be moved once it is gone
 	select {
 	case <-gone:
-	case <-time.After(5 * time.Second):
+	case <-time.After(childGoneWait):
 	}
 	if err := updater.Restore(a.exePath()); err != nil {
 		a.log("ERROR", "The old version could not be put back: "+err.Error())
@@ -387,7 +396,7 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 // without doing so (false).
 func copyCameUp(ipcFile string, pid int, gone <-chan struct{}, limit time.Duration) bool {
 	deadline := time.After(limit)
-	tick := time.NewTicker(100 * time.Millisecond)
+	tick := time.NewTicker(copyCameUpPoll)
 	defer tick.Stop()
 	up := func() bool {
 		raw, err := os.ReadFile(ipcFile)

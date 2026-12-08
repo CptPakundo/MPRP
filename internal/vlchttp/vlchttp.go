@@ -17,6 +17,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
+// maxReply is the most that is read of one page from the web interface.
+const maxReply = 4 << 20
+
 var (
 	// ErrPassword means VLC answered but refused the password (401).
 	ErrPassword = errors.New("VLC refused the password")
@@ -71,7 +74,7 @@ func (r *Reader) get(ctx context.Context, port int, password, page string) ([]by
 	case res.StatusCode < 200 || res.StatusCode > 299:
 		return nil, ErrNotVLC
 	}
-	return io.ReadAll(io.LimitReader(res.Body, 4<<20))
+	return io.ReadAll(io.LimitReader(res.Body, maxReply))
 }
 
 // Query asks VLC on port what it is playing. A reachable VLC with nothing playing gives an Info with State 0.
@@ -84,12 +87,12 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 	if json.Unmarshal(body, &s) != nil || s.APIVersion == nil || s.State == "" {
 		return nil, ErrNotVLC
 	}
-	state := 0
+	state := core.StateStopped
 	switch s.State {
 	case "playing":
-		state = 2
+		state = core.StatePlaying
 	case "paused":
-		state = 1
+		state = core.StatePaused
 	}
 	meta := map[string]any{}
 	if s.Information != nil {
@@ -97,7 +100,7 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 	}
 	metaStr := func(k string) string { v, _ := meta[k].(string); return strings.TrimSpace(v) }
 	name := metaStr("filename")
-	if state == 0 || (name == "" && metaStr("title") == "" && metaStr("now_playing") == "") {
+	if state == core.StateStopped || (name == "" && metaStr("title") == "" && metaStr("now_playing") == "") {
 		return core.NewInfo("", "", "", state, 0, 0, 1), nil
 	}
 

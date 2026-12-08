@@ -26,6 +26,32 @@ const (
 	lookupTimeout  = 15 * time.Second // plex.tv has this long to list the account's servers
 )
 
+// Other limits of the watcher.
+const (
+	// retryFirst is the first wait before reconnecting; each failure doubles it up to remote.RetryMax.
+	retryFirst = 5 * time.Second
+	// healthyRun is how long a connection must have run for the wait before reconnecting to start over at retryFirst.
+	healthyRun = 2 * time.Minute
+	// identityWait is how long one address gets to answer /identity when the server is looked for.
+	identityWait = 4 * time.Second
+	// serverQueryWait is how long one metadata or session question to the server may take.
+	serverQueryWait = 5 * time.Second
+	// eventLineStart and eventLineMax are the event stream scanner's first and largest line buffer in bytes.
+	eventLineStart = 64 << 10
+	eventLineMax   = 1 << 20
+	// maxCachedItems is how many items' metadata are kept before the cache is emptied.
+	maxCachedItems = 200
+	// ownerUserID is the id the owner has on their own server (anyone else shows under their plex.tv account id).
+	ownerUserID = "1"
+)
+
+// Whose a playback is, on a server the user owns (playback.mine).
+const (
+	mineUnknown  = 0  // the session list does not have it yet
+	mineYes      = 1  // the user's own
+	mineNotYours = -1 // someone else's, or not a video
+)
+
 // Watcher follows one server's play notifications (Server-Sent Events from /:/eventsource/notifications) and knows
 // what the user is playing there. Run it in a goroutine; Now is safe to call at any time.
 type Watcher struct {
@@ -57,7 +83,7 @@ type playback struct {
 	state     string // playing, paused, buffering
 	offset    int    // ms, at "at"
 	at        time.Time
-	mine      int // 0 unknown, 1 the user's, -1 someone else's
+	mine      int // mineUnknown, mineYes or mineNotYours
 	item      *Item
 }
 
@@ -85,7 +111,7 @@ func (w *Watcher) Now() *core.Info {
 			delete(w.players, id) // the player went quiet without saying it stopped
 			continue
 		}
-		if p.item == nil || p.mine < 0 || (w.owned && p.mine == 0) {
+		if p.item == nil || p.mine == mineNotYours || (w.owned && p.mine == mineUnknown) {
 			continue
 		}
 		if best == nil {
@@ -99,11 +125,11 @@ func (w *Watcher) Now() *core.Info {
 		}
 	}
 	if best == nil {
-		return core.NewInfo("", "", "", -1, 0, 0, 1)
+		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
-	pos, state := best.offset, 1
+	pos, state := best.offset, core.StatePaused
 	if best.state != "paused" {
-		state = 2
+		state = core.StatePlaying
 		if best.state == "playing" {
 			pos += int(now.Sub(best.at) / time.Millisecond) // reports come every few seconds; the time runs on between them
 		}
@@ -119,7 +145,7 @@ func (w *Watcher) Now() *core.Info {
 
 // Run follows the server until ctx ends, reconnecting after a pause when the connection drops.
 func (w *Watcher) Run(ctx context.Context) {
-	first := 5 * time.Second
+	first := retryFirst
 	if w.retry > 0 {
 		first = w.retry
 	}
@@ -138,7 +164,7 @@ func (w *Watcher) Run(ctx context.Context) {
 		} else if err != nil {
 			w.SetProblem(err.Error(), w.Log)
 		}
-		if time.Since(started) > 2*time.Minute {
+		if time.Since(started) > healthyRun {
 			wait = first // it had been working: try again soon
 		}
 		select {
@@ -146,7 +172,7 @@ func (w *Watcher) Run(ctx context.Context) {
 			return
 		case <-time.After(wait):
 		}
-		if wait < 2*time.Minute {
+		if wait < remote.RetryMax {
 			wait *= 2
 		}
 	}
@@ -193,7 +219,7 @@ func (w *Watcher) reach(ctx context.Context, s Server, token string) (string, er
 				MachineIdentifier string `json:"machineIdentifier"`
 			} `json:"MediaContainer"`
 		}
-		c, cancel := context.WithTimeout(ctx, 4*time.Second)
+		c, cancel := context.WithTimeout(ctx, identityWait)
 		_, err := w.Client.getJSON(c, "GET", a+"/identity", "", &id)
 		if errors.Is(err, ErrToken) && (w.Address != "" || strings.HasPrefix(a, "https://")) {
 			_, err = w.Client.getJSON(c, "GET", a+"/identity", token, &id)
@@ -329,7 +355,7 @@ func (w *Watcher) follow(ctx context.Context) error {
 	}()
 
 	sc := bufio.NewScanner(res.Body)
-	sc.Buffer(make([]byte, 64<<10), 1<<20)
+	sc.Buffer(make([]byte, eventLineStart), eventLineMax)
 	event, data := "", ""
 	for sc.Scan() {
 		select {
@@ -407,7 +433,7 @@ func (w *Watcher) take(ctx context.Context, n notification) {
 	p.state, p.offset, p.at = n.State, n.ViewOffset, w.now.Now()
 	item := w.items[rk]
 	needItem := item == nil
-	needOwner := w.owned && p.mine == 0
+	needOwner := w.owned && p.mine == mineUnknown
 	w.mu.Unlock()
 
 	if needItem {
@@ -416,15 +442,15 @@ func (w *Watcher) take(ctx context.Context, n notification) {
 			return
 		}
 	}
-	mine := 1
+	mine := mineYes
 	if needOwner {
 		mine = w.whose(ctx, n.ClientIdentifier, rk)
 	}
 	w.mu.Lock()
 	if q := w.players[id]; q == p {
 		if !item.IsVideo() {
-			p.mine = -1 // music and photos are not "Watching"
-		} else if needOwner || p.mine == 0 {
+			p.mine = mineNotYours // music and photos are not "Watching"
+		} else if needOwner || p.mine == mineUnknown {
 			p.mine = mine
 		}
 		p.item = item
@@ -443,7 +469,7 @@ func (w *Watcher) item(ctx context.Context, rk string) *Item {
 			Metadata            []Item `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	c, cancel := context.WithTimeout(ctx, serverQueryWait)
 	defer cancel()
 	if _, err := w.Client.getJSON(c, "GET", base+"/library/metadata/"+url.PathEscape(rk), token, &r); err != nil || len(r.MediaContainer.Metadata) == 0 {
 		return nil
@@ -453,7 +479,7 @@ func (w *Watcher) item(ctx context.Context, rk string) *Item {
 		it.LibrarySectionTitle = r.MediaContainer.LibrarySectionTitle
 	}
 	w.mu.Lock()
-	if len(w.items) > 200 {
+	if len(w.items) > maxCachedItems {
 		w.items = map[string]*Item{}
 	}
 	w.items[rk] = &it
@@ -481,10 +507,10 @@ func (w *Watcher) whose(ctx context.Context, client, rk string) int {
 			} `json:"Metadata"`
 		} `json:"MediaContainer"`
 	}
-	c, cancel := context.WithTimeout(ctx, 5*time.Second)
+	c, cancel := context.WithTimeout(ctx, serverQueryWait)
 	defer cancel()
 	if _, err := w.Client.getJSON(c, "GET", base+"/status/sessions", token, &r); err != nil {
-		return 0
+		return mineUnknown
 	}
 	for _, m := range r.MediaContainer.Metadata {
 		if m.Player.MachineIdentifier != client || m.RatingKey != rk {
@@ -495,12 +521,12 @@ func (w *Watcher) whose(ctx context.Context, client, rk string) int {
 			uid = m.Player.UserID.String() // the server may leave the user out and only say it with the player
 		}
 		// the owner appears as user 1 on their own server; anyone else under their plex.tv account id
-		if uid == "1" || uid == fmt.Sprint(w.Account) {
-			return 1
+		if uid == ownerUserID || uid == fmt.Sprint(w.Account) {
+			return mineYes
 		}
-		return -1
+		return mineNotYours
 	}
-	return 0
+	return mineUnknown
 }
 
 // stream is the HTTP client for the long-lived event stream: the same transport, but no overall time limit.

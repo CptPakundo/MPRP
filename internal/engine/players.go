@@ -50,8 +50,20 @@ func QueryMPRIS(timeout time.Duration) []*core.Info {
 // answers on that port must not hand the page parser megabytes.
 const mpcPageMax = 256 << 10
 
+// Timeouts for asking a player. A web interface (HTTP) gets a little longer than a local pipe or D-Bus.
+const (
+	webQueryTimeout   = 2500 * time.Millisecond
+	localQueryTimeout = 1500 * time.Millisecond
+)
+
+// The playback speeds that are believed: whatever lies outside is a meaningless report.
+const (
+	minRate = 0.05
+	maxRate = 100
+)
+
 func (e *Engine) fetchMPC(ctx context.Context, port int) *core.Info {
-	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, "GET", "http://127.0.0.1:"+strconv.Itoa(port)+"/variables.html", nil)
 	if err != nil {
@@ -79,7 +91,7 @@ func (e *Engine) fetchMPC(ctx context.Context, port int) *core.Info {
 // fetchVLC asks VLC's web interface. Problems that need the user (a wrong password, a port taken by another program)
 // are logged once and kept for the window.
 func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
-	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
 	defer cancel()
 	in, err := e.vlc.Query(ctx, cfg.VlcPort, cfg.VlcPassword)
 	problem := ""
@@ -111,7 +123,7 @@ func askPipe(p PlayerPipe) *core.Info {
 	if err != nil {
 		return nil
 	}
-	in, err := mpvipc.Query(conn, 1500*time.Millisecond)
+	in, err := mpvipc.Query(conn, localQueryTimeout)
 	if err != nil {
 		return nil
 	}
@@ -132,10 +144,10 @@ func (p *picker) offer(in *core.Info) (wins bool) {
 	if p.first == nil {
 		p.first = in
 	}
-	if in.File != "" && in.State == 1 && p.paused == nil {
+	if in.File != "" && in.State == core.StatePaused && p.paused == nil {
 		p.paused = in
 	}
-	if in.File == "" || (in.State != 2 && in.State != 3) {
+	if in.File == "" || (in.State != core.StatePlaying && in.State != core.StateSeeking) {
 		return false
 	}
 	if core.IsAudioFile(in.File) {
@@ -198,10 +210,10 @@ func (e *Engine) fetchPlayer(ctx context.Context, cfg core.Config) *core.Info {
 	if info == nil {
 		return nil
 	}
-	if info.State == 3 {
-		info.State = 2 // MPC-QT reports a seek in progress as its own state; it is still playing
+	if info.State == core.StateSeeking {
+		info.State = core.StatePlaying // MPC-QT reports a seek in progress as its own state; it is still playing
 	}
-	if !(info.Rate >= 0.05 && info.Rate <= 100) {
+	if !(info.Rate >= minRate && info.Rate <= maxRate) {
 		info.Rate = 1 // MPC-QT's web interface can report a meaningless speed
 	}
 	return info
@@ -256,7 +268,7 @@ func (e *Engine) sourcesFor(ctx context.Context, cfg core.Config, pipes func(cor
 			if e.opts.MPRIS != nil {
 				query = e.opts.MPRIS
 			}
-			for _, in := range query(1500 * time.Millisecond) {
+			for _, in := range query(localQueryTimeout) {
 				if offer(in) {
 					return
 				}
@@ -327,7 +339,7 @@ func orJellyfin(product string) string {
 // fetchKodi asks Kodi's web server; a problem (a refused password, another program at the address) is logged once
 // and shown in the window.
 func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
-	ctx, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
 	defer cancel()
 	in, err := e.kodi.Query(ctx, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
 	problem := ""

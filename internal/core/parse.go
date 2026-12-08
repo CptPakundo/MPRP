@@ -8,12 +8,25 @@ import (
 
 // ---- MPC-HC variables.html ---------------------------------------------------------
 
+// toEnd is the end position for u16slice when everything from the start position on is wanted.
+const toEnd = 1 << 30
+
+// The playback states an Info reports (Info.State). The numbers are MPC-HC's own (variables.html), which the other
+// readers map onto.
+const (
+	StateNone    = -1 // no file open
+	StateStopped = 0
+	StatePaused  = 1
+	StatePlaying = 2
+	StateSeeking = 3 // MPC-QT's page while it seeks; the engine reads it as playing
+)
+
 // Info is what the player reports about the current file (MPC-HC's web interface, or mpv's IPC).
 type Info struct {
 	File     string
 	Dir      []string // folder names, nearest first
 	FullDir  string
-	State    int // -1 none, 0 stopped, 1 paused, 2 playing
+	State    int // StateNone, StateStopped, StatePaused or StatePlaying
 	Position int // ms
 	Duration int // ms
 	Rate     float64
@@ -890,7 +903,7 @@ func withFolder(base string, dirs []string) (string, bool) {
 		}
 	}
 	if !m.Has(1) && !m.Has(3) && !m.Has(7) && has(season) && epSet {
-		rest = "S" + pad2n(season) + "E" + pad2n(atoi(epv)) + u16slice(base, markerLen(base, u16len(m.Str(0))), 1<<30) // season comes from "Season 2/"
+		rest = "S" + pad2n(season) + "E" + pad2n(atoi(epv)) + u16slice(base, markerLen(base, u16len(m.Str(0))), toEnd) // season comes from "Season 2/"
 	}
 	dash := ""
 	if m.Has(9) && rest == base {
@@ -954,9 +967,9 @@ func ParseMedia(file string, cfg *Config, dirs []string) *Media {
 	if lead == nil {
 		lead = pmLead3.Exec(base)
 	}
-	if lead != nil && pmTwoLetter.Test(u16slice(base, u16len(lead.Str(0)), 1<<30)) {
+	if lead != nil && pmTwoLetter.Test(u16slice(base, u16len(lead.Str(0)), toEnd)) {
 		index = atoi(lead.Str(1))
-		base = u16slice(base, u16len(lead.Str(0)), 1<<30)
+		base = u16slice(base, u16len(lead.Str(0)), toEnd)
 	}
 
 	var media *Media

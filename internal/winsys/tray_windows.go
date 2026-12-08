@@ -81,6 +81,14 @@ const (
 	cmdStream           = 5
 	timerID             = 1
 	className           = "MPRP.Tray"
+	wmNull              = 0x0000 // posted after a popup menu closes, as the documentation of TrackPopupMenu asks
+
+	// The tray window's timer fires every trayTimerMs; the icon is modified again after trayProbeTicks timer ticks
+	// without a change (about once a minute), which finds out that Explorer restarted and the icon is gone.
+	trayTimerMs    = 3000
+	trayProbeTicks = 20
+	// Close waits this long for the tray thread to finish before it gives up.
+	trayCloseWait = 1500 * time.Millisecond
 )
 
 type wndClassEx struct {
@@ -198,7 +206,7 @@ func (t *Tray) loop() {
 	} else {
 		t.o.Log("INFO", "Tray icon ready.")
 	}
-	pSetTimer.Call(hwnd, timerID, 3000, 0)
+	pSetTimer.Call(hwnd, timerID, trayTimerMs, 0)
 	signal()
 
 	var mm msg
@@ -326,7 +334,7 @@ func (t *Tray) showMenu() {
 	pGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	pSetForegroundWindow.Call(t.hwnd) // otherwise the menu does not close when the user clicks elsewhere
 	pTrackPopupMenu.Call(menu, tpmRightBtn, uintptr(pt.x), uintptr(pt.y), 0, t.hwnd, 0)
-	pPostMessage.Call(t.hwnd, 0, 0, 0) // WM_NULL, as the documentation of TrackPopupMenu asks
+	pPostMessage.Call(t.hwnd, wmNull, 0, 0)
 }
 
 func (t *Tray) command(id uintptr) {
@@ -380,7 +388,7 @@ func wndProc(hwnd, m, wParam, lParam uintptr) uintptr {
 				// The timer fires every 3 s. If Explorer restarted and we missed its TaskbarCreated broadcast, the icon
 				// is gone while added is still true; a modify of an icon that is not there fails, so a probe about once
 				// a minute (and every change) finds that out and the next tick adds the icon again.
-				if tip != t.tip || badge != t.badge || t.ticks >= 20 {
+				if tip != t.tip || badge != t.badge || t.ticks >= trayProbeTicks {
 					t.tip, t.badge = tip, badge
 					t.ticks = 0
 					if !t.notify(nimModify) {
@@ -416,7 +424,7 @@ func (t *Tray) Close() {
 		pPostMessage.Call(t.hwnd, wmClose, 0, 0)
 		select {
 		case <-t.done:
-		case <-time.After(1500 * time.Millisecond): // the process is about to exit anyway
+		case <-time.After(trayCloseWait): // the process is about to exit anyway
 		}
 	})
 }

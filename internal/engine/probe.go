@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"runtime"
 	"sync"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/kodi"
@@ -36,9 +35,9 @@ func (e *Engine) DiscordRunning() bool { return e.discordRunning() }
 // stateOf names what a player's answer says, without the file.
 func stateOf(in *core.Info) string {
 	switch in.State {
-	case 2, 3:
+	case core.StatePlaying, core.StateSeeking:
 		return ProbePlaying
-	case 1:
+	case core.StatePaused:
 		return ProbePaused
 	}
 	return ProbeIdle
@@ -73,7 +72,7 @@ func (e *Engine) Probe(ctx context.Context) []PlayerProbe {
 	}
 	if cfg.VlcPassword != "" {
 		steps = append(steps, func() []PlayerProbe {
-			c, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+			c, cancel := context.WithTimeout(ctx, webQueryTimeout)
 			defer cancel()
 			in, err := (&vlchttp.Reader{Client: e.opts.HTTPClient}).Query(c, cfg.VlcPort, cfg.VlcPassword)
 			problem := ""
@@ -100,7 +99,7 @@ func (e *Engine) Probe(ctx context.Context) []PlayerProbe {
 				query = e.opts.MPRIS
 			}
 			var out []PlayerProbe
-			for _, in := range query(1500 * time.Millisecond) {
+			for _, in := range query(localQueryTimeout) {
 				out = append(out, one("a player on D-Bus", in, "")...)
 			}
 			if len(out) == 0 {
@@ -128,7 +127,7 @@ func (e *Engine) Probe(ctx context.Context) []PlayerProbe {
 	}
 	if cfg.KodiPassword != "" {
 		steps = append(steps, func() []PlayerProbe {
-			c, cancel := context.WithTimeout(ctx, 2500*time.Millisecond)
+			c, cancel := context.WithTimeout(ctx, webQueryTimeout)
 			defer cancel()
 			in, err := (&kodi.Reader{Client: e.opts.HTTPClient}).Query(c, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
 			problem := ""

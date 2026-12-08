@@ -65,7 +65,7 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), serviceRequestWait)
 	defer cancel()
 	srv, err := c.Find(ctx)
 	if err != nil {
@@ -90,7 +90,7 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 		}
 		return j.state(), nil
 	}
-	wctx, wcancel := j.begin(10*time.Minute, p.Code) // Jellyfin forgets a code after 10 minutes
+	wctx, wcancel := j.begin(jellyfinSignInLimit, p.Code)
 	incomplete := 0
 	engine.Go(j.log, "The Quick Connect sign-in", func() {
 		j.poll(wctx, wcancel, j.every, j.log, "The Quick Connect code was not approved in time. Press Sign in to try again.",
@@ -100,6 +100,9 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 	return j.state(), nil
 }
 
+// incompleteLimit is how many "incomplete" answers in a row end a Quick Connect sign-in as failed.
+const incompleteLimit = 3
+
 // check asks the server whether the Quick Connect code was approved; once it is, the sign-in is saved.
 func (j *jellyfinAccount) check(ctx context.Context, c *jellyfin.Client, p *jellyfin.Pending, incomplete *int) (done bool, problem string) {
 	a, err := c.CheckQuickConnect(ctx, p)
@@ -107,7 +110,7 @@ func (j *jellyfinAccount) check(ctx context.Context, c *jellyfin.Client, p *jell
 		return true, "The Quick Connect code expired. Press Sign in to try again."
 	}
 	if errors.Is(err, jellyfin.ErrIncomplete) {
-		if *incomplete++; *incomplete >= 3 {
+		if *incomplete++; *incomplete >= incompleteLimit {
 			return true, "Sign-in failed: " + err.Error() + ". Press Sign in to try again."
 		}
 		return false, ""
@@ -143,7 +146,7 @@ func (j *jellyfinAccount) signInPassword(address, user, password string) (map[st
 	// Only a Quick Connect that is waiting ends here: stopWaiting would also forget the server found and the password
 	// form, and after a wrong password the box would fall back to the address form. This sign-in takes its place, so
 	// a sign-out, Cancel or a newer sign-in ends it too, and nothing of it is saved after that.
-	ctx, cancel := j.during(15 * time.Second)
+	ctx, cancel := j.during(serviceRequestWait)
 	defer cancel()
 	srv, err := c.Find(ctx)
 	if err != nil {
@@ -197,7 +200,7 @@ func (j *jellyfinAccount) revoke() {
 	if cfg.JellyfinToken == "" || cfg.JellyfinAddress == "" {
 		return
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	c := &jellyfin.Client{Base: cfg.JellyfinAddress, DeviceID: cfg.JellyfinDevice, Version: version}
 	if err := c.SignOut(ctx, cfg.JellyfinToken); err != nil && !errors.Is(err, jellyfin.ErrToken) {

@@ -7,6 +7,9 @@ import (
 	"unsafe"
 )
 
+// errorAlreadyExists is Windows' ERROR_ALREADY_EXISTS: CreateMutex found a mutex of that name held already.
+const errorAlreadyExists syscall.Errno = 183
+
 // instanceMutexes are the mutexes this copy holds (none: nil).
 var instanceMutexes []syscall.Handle
 
@@ -33,7 +36,7 @@ func AcquireSingleInstance(dir string) bool {
 		if h == 0 {
 			continue // cannot tell: do not lock ourselves out
 		}
-		if errno, ok := err.(syscall.Errno); ok && errno == 183 { // ERROR_ALREADY_EXISTS
+		if errno, ok := err.(syscall.Errno); ok && errno == errorAlreadyExists {
 			syscall.CloseHandle(syscall.Handle(h))
 			for _, o := range held {
 				syscall.CloseHandle(o)

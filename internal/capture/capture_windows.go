@@ -59,8 +59,8 @@ func read() []entry {
 	}
 	defer syscall.RegCloseKey(h)
 	var out []entry
-	name := make([]uint16, 1024)
-	for i := uint32(0); i < 4096; i++ { // far more programs than a computer has; the loop ends at the last key
+	name := make([]uint16, keyNameLen)
+	for i := uint32(0); i < maxKeys; i++ {
 		n := uint32(len(name))
 		if syscall.RegEnumKeyEx(h, i, &name[0], &n, nil, nil, nil, nil) != nil {
 			break
@@ -102,6 +102,14 @@ var (
 	kernel32          = syscall.NewLazyDLL("kernel32.dll")
 	pCreateEvent      = kernel32.NewProc("CreateEventW")
 	notifyNameAndData = uintptr(0x1 | 0x4) // REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET
+)
+
+// Limits of the walk through the record of captures and of its watch.
+const (
+	keyNameLen   = 1024                   // UTF-16 units read of a registry key name
+	maxKeys      = 4096                   // far more programs than a computer has; the walk ends at the last key
+	recordWaitMs = 1000                   // how long the watch waits for a change before it looks at whether ctx ended
+	recordSettle = 500 * time.Millisecond // after minLive, one more check once a change to the record came
 )
 
 // threadLook is how often Watch looks at Discord's threads. No look is taken while no Discord runs.
@@ -160,7 +168,7 @@ func watchRecord(ctx context.Context, onChange func()) {
 			return
 		}
 		for {
-			s, err := syscall.WaitForSingleObject(event, 1000) // wakes every second to see whether ctx ended
+			s, err := syscall.WaitForSingleObject(event, recordWaitMs)
 			if err != nil || ctx.Err() != nil {
 				return
 			}
@@ -169,7 +177,7 @@ func watchRecord(ctx context.Context, onChange func()) {
 			}
 		}
 		onChange()
-		time.AfterFunc(minLive+500*time.Millisecond, func() {
+		time.AfterFunc(minLive+recordSettle, func() {
 			if ctx.Err() == nil {
 				onChange()
 			}

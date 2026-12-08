@@ -11,6 +11,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
+// helperTimeout is how long a helper command may run before it is given up.
+const helperTimeout = 15 * time.Second
+
 type result struct {
 	ok     bool
 	stdout string
@@ -18,7 +21,7 @@ type result struct {
 
 // run executes a helper command without a console window, giving up after 15 seconds.
 func run(file string, args ...string) result {
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), helperTimeout)
 	defer cancel()
 	c := proc.Hide(exec.CommandContext(ctx, file, args...))
 	var out bytes.Buffer

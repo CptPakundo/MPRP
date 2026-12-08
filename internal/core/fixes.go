@@ -73,9 +73,12 @@ var (
 // "series" or ""), and the catalog's own id (a Kitsu slug for Kitsu).
 type Entry struct{ Catalog, Kind, ID string }
 
+// maxEntryURL is the longest catalog page address EntryPage reads.
+const maxEntryURL = 512
+
 // EntryPage reads a catalog page address (IMDb, TMDB, TVmaze, AniList or Kitsu); ok is false for anything else.
 func EntryPage(u string) (e Entry, ok bool) {
-	if len(u) > 512 {
+	if len(u) > maxEntryURL {
 		return e, false
 	}
 	if m := reEntryImdb.FindStringSubmatch(u); m != nil {

@@ -14,6 +14,22 @@ import (
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
+// Time limits of the sign-ins (Plex, Stremio, Jellyfin).
+const (
+	// serviceRequestWait is how long one request to the service (a sign-in code or link, a server list, a token renewal) may take.
+	serviceRequestWait = 15 * time.Second
+	// signOutWait is how long telling a service about a sign-out may take; the sign-in is forgotten here anyway.
+	signOutWait = 5 * time.Second
+	// plexSignInLimit is how long a Plex sign-in waits for approval: plex.tv's codes last 30 minutes.
+	plexSignInLimit = 30 * time.Minute
+	// stremioSignInLimit is how long a Stremio sign-in waits for approval.
+	stremioSignInLimit = 15 * time.Minute
+	// jellyfinSignInLimit is how long a Quick Connect sign-in waits for approval: Jellyfin forgets a code after 10 minutes.
+	jellyfinSignInLimit = 10 * time.Minute
+	// approvalCheckEvery is how often a waiting sign-in asks whether it was approved, unless the account sets its own.
+	approvalCheckEvery = 2 * time.Second
+)
+
 // approval is the part the Plex, Stremio and Jellyfin sign-ins share: a sign-in that waits until the user approves it
 // somewhere else (a page in their browser, or a code in a Jellyfin app), checked every few seconds in the background.
 type approval struct {
@@ -100,7 +116,7 @@ func (a *approval) poll(ctx context.Context, cancel context.CancelFunc, every ti
 	expired string, check func() (done bool, problem string)) {
 	defer cancel() // ends this sign-in's time limit
 	if every <= 0 {
-		every = 2 * time.Second
+		every = approvalCheckEvery
 	}
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -152,13 +168,16 @@ func openPage(open func(string) bool, u string) {
 	open(u)
 }
 
+// installIDBytes is how many random bytes an install's id has (it is shown as twice as many hex characters).
+const installIDBytes = 16
+
 // installID is this install's identifier towards a service (the setting key; current is its saved value), made once.
 // It outlives a sign-out, so signing in again is the same device to the service.
 func installID(st *store.Store, key, current string) (string, error) {
 	if current != "" {
 		return current, nil
 	}
-	b := make([]byte, 16)
+	b := make([]byte, installIDBytes)
 	if _, err := rand.Read(b); err != nil {
 		return "", err
 	}
