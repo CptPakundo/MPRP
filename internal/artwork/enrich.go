@@ -62,6 +62,23 @@ func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
 	if !a.cfg.SourceOn(core.SrcCinemeta) {
 		return
 	}
+	group := runtimeGroup(list, query)
+	if len(group) < minRuntimeGroup {
+		return
+	}
+	var wg sync.WaitGroup
+	for _, c := range group {
+		wg.Add(1)
+		go func(c *Cand) {
+			defer wg.Done()
+			a.readRuntime(c, typ)
+		}(c)
+	}
+	wg.Wait()
+}
+
+// runtimeGroup is the candidates that carry the query's name, at most maxRuntimeGroup.
+func runtimeGroup(list []*Cand, query string) []*Cand {
 	want := normTitle(query)
 	var group []*Cand
 	for _, c := range list {
@@ -75,52 +92,47 @@ func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
 	if len(group) > maxRuntimeGroup {
 		group = group[:maxRuntimeGroup]
 	}
-	if len(group) < minRuntimeGroup {
+	return group
+}
+
+// readRuntime sets c's runtime from Cinemeta, asking once for each IMDb id; it runs in a goroutine of its own, so a
+// panic is caught here.
+func (a *Artwork) readRuntime(c *Cand, typ string) {
+	defer func() {
+		if r := recover(); r != nil {
+			a.warnOnce("panic:runtime", "A cover lookup failed unexpectedly.")
+		}
+	}()
+	id := imdbIDFrom(c.URL)
+	if id == "" {
 		return
 	}
-	var wg sync.WaitGroup
-	for _, c := range group {
-		wg.Add(1)
-		go func(c *Cand) {
-			defer wg.Done()
-			defer func() {
-				if r := recover(); r != nil {
-					a.warnOnce("panic:runtime", "A cover lookup failed unexpectedly.")
-				}
-			}()
-			id := imdbIDFrom(c.URL)
-			if id == "" {
-				return
-			}
-			a.mu.Lock()
-			_, have := a.runtimes[id]
-			if !have {
-				a.runtimes[id] = 0
-			}
-			a.mu.Unlock()
-			if !have {
-				kind := "series"
-				if typ == "movie" {
-					kind = "movie"
-				}
-				j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
-				a.mu.Lock()
-				if err != nil {
-					delete(a.runtimes, id)
-				} else {
-					a.runtimes[id] = minutesOf(get(j, "meta", "runtime"))
-				}
-				a.mu.Unlock()
-			}
-			a.mu.Lock()
-			rt := a.runtimes[id]
-			a.mu.Unlock()
-			if rt > 0 {
-				c.Runtime = rt
-			}
-		}(c)
+	a.mu.Lock()
+	_, have := a.runtimes[id]
+	if !have {
+		a.runtimes[id] = 0
 	}
-	wg.Wait()
+	a.mu.Unlock()
+	if !have {
+		kind := "series"
+		if typ == "movie" {
+			kind = "movie"
+		}
+		j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
+		a.mu.Lock()
+		if err != nil {
+			delete(a.runtimes, id)
+		} else {
+			a.runtimes[id] = minutesOf(get(j, "meta", "runtime"))
+		}
+		a.mu.Unlock()
+	}
+	a.mu.Lock()
+	rt := a.runtimes[id]
+	a.mu.Unlock()
+	if rt > 0 {
+		c.Runtime = rt
+	}
 }
 
 func cleanList(v any) []string {
@@ -171,25 +183,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 	if b.Type == "movie" {
 		first = "movie"
 	}
-	var names []string
-	seen := map[string]bool{}
-	add := func(s string) {
-		if s != "" && !seen[s] {
-			seen[s] = true
-			names = append(names, s)
-		}
-	}
-	add(b.Name)
-	if b.Alt != nil {
-		add(b.Alt.English)
-		add(b.Alt.Romaji)
-	}
-	if media != nil {
-		add(media.Title)
-		for _, v := range titleVariants(media, media.Title) {
-			add(v.query)
-		}
-	}
+	names := imdbNames(b, media)
 	by := 0
 	if b.Year != core.NA {
 		by = b.Year
@@ -213,32 +207,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 			}
 			c := pickMatch(list, q, by, typ == "movie", PickOpts{ExactOnly: true})
 			if c == nil && media != nil && media.Title != "" {
-				var want []string
-				for _, w := range words(media.Title) {
-					if !reArticleOf.Test(w) {
-						want = append(want, w)
-					}
-				}
-				if len(want) >= minAlternateWords {
-					for _, x := range list {
-						have := map[string]bool{}
-						for _, n := range x.Titles {
-							for _, w := range words(n) {
-								have[w] = true
-							}
-						}
-						all := true
-						for _, w := range want {
-							if !have[w] {
-								all = false
-							}
-						}
-						if all {
-							c = x
-							break
-						}
-					}
-				}
+				c = holdsEveryWord(list, media.Title)
 			}
 			// IMDb found it through an alternate title: trust that when the year agrees.
 			if c == nil && by != 0 && len(list) > 0 && list[0].ViaAlias && list[0].Year != 0 && abs(list[0].Year-by) <= 1 {
@@ -250,6 +219,61 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 		}
 	}
 	return nil, nil
+}
+
+// imdbNames is the names findImdbId tries, each once: the catalog's, its other names, the file's and its variants.
+func imdbNames(b *core.Art, media *core.Media) []string {
+	var names []string
+	seen := map[string]bool{}
+	add := func(s string) {
+		if s != "" && !seen[s] {
+			seen[s] = true
+			names = append(names, s)
+		}
+	}
+	add(b.Name)
+	if b.Alt != nil {
+		add(b.Alt.English)
+		add(b.Alt.Romaji)
+	}
+	if media != nil {
+		add(media.Title)
+		for _, v := range titleVariants(media, media.Title) {
+			add(v.query)
+		}
+	}
+	return names
+}
+
+// holdsEveryWord is the first candidate whose names hold every word of title (leaving out articles), when title has
+// enough words to go by; else nil.
+func holdsEveryWord(list []*Cand, title string) *Cand {
+	var want []string
+	for _, w := range words(title) {
+		if !reArticleOf.Test(w) {
+			want = append(want, w)
+		}
+	}
+	if len(want) >= minAlternateWords {
+		for _, x := range list {
+			have := map[string]bool{}
+			for _, n := range x.Titles {
+				for _, w := range words(n) {
+					have[w] = true
+				}
+			}
+			all := true
+			for _, w := range want {
+				if !have[w] {
+					all = false
+				}
+			}
+			if all {
+				return x
+			}
+		}
+	}
+	return nil
 }
 
 func infoSummary(inf *core.ArtInfo) string {
@@ -285,6 +309,14 @@ func (j *lookupJob) richInfo(base *core.Art) {
 	if !a.cfg.SourceOn(core.SrcCinemeta) {
 		return
 	}
+	inf, why := j.infoFromImdb(base)
+	j.saveInfo(base, inf, why)
+}
+
+// infoFromImdb asks Cinemeta for the info of base, through its IMDb id (looked up when it has none): the info, or nil
+// and why there is none.
+func (j *lookupJob) infoFromImdb(base *core.Art) (*core.ArtInfo, string) {
+	a, media := j.a, j.media
 	why := "no data"
 	var found *imdbFound
 	if j.infoIDOf(base) == "" {
@@ -323,6 +355,12 @@ func (j *lookupJob) richInfo(base *core.Art) {
 			inf = nil
 		}
 	}
+	return inf, why
+}
+
+// saveInfo puts what Cinemeta answered on base, else AniList's own data, else remembers that nothing came (why).
+func (j *lookupJob) saveInfo(base *core.Art, inf *core.ArtInfo, why string) {
+	a, media := j.a, j.media
 	if inf != nil {
 		base.Info = inf
 		s := infoSummary(inf)

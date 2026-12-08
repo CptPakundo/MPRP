@@ -264,6 +264,14 @@ func (a *Artwork) keep(key string, e suggestEntry) {
 	a.mu.Unlock()
 }
 
+// suggestJob is one catalog's search of one kind of title, for Suggest.
+type suggestJob struct {
+	p    *Catalog
+	typ  string
+	list []*Cand
+	err  error
+}
+
 // Suggest searches the dialog's catalogs for query and gives the entries found, closest names first, each once. An
 // empty list with no error: nothing found, or every catalog is off.
 func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
@@ -275,17 +283,11 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 	if e, ok := a.cached(key); ok {
 		return e.list, nil
 	}
-	type job struct {
-		p    *Catalog
-		typ  string
-		list []*Cand
-		err  error
-	}
-	var jobs []*job
+	var jobs []*suggestJob
 	for _, p := range a.SuggestCatalogs() {
 		for _, typ := range []string{"series", "movie"} {
 			if p.handles(typ) {
-				jobs = append(jobs, &job{p: p, typ: typ})
+				jobs = append(jobs, &suggestJob{p: p, typ: typ})
 			}
 		}
 	}
@@ -304,7 +306,21 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 		}()
 	}
 	wg.Wait()
-	// round robin over the catalogs' lists, so each one's best answers come first; then exact names first
+	out, failed := suggestionsOf(jobs)
+	rankSuggestions(out, query)
+	if len(out) > maxSuggestions {
+		out = out[:maxSuggestions]
+	}
+	if len(out) == 0 && failed != nil {
+		return nil, failed
+	}
+	a.keep(key, suggestEntry{list: out})
+	return out, nil
+}
+
+// suggestionsOf is the entries of the catalogs' lists, round robin over the lists so that each one's best answers come
+// first, each page once; and the first error of a catalog that failed.
+func suggestionsOf(jobs []*suggestJob) ([]Suggestion, error) {
 	var out []Suggestion
 	seen := map[string]bool{}
 	var failed error
@@ -338,6 +354,11 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 			break
 		}
 	}
+	return out, failed
+}
+
+// rankSuggestions puts the exact names of query first, then those that start with it (the order of the rest kept).
+func rankSuggestions(out []Suggestion, query string) {
 	nq := normTitle(query)
 	rank := func(s Suggestion) int {
 		n := normTitle(s.Name)
@@ -350,14 +371,6 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 		return 2
 	}
 	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
-	if len(out) > maxSuggestions {
-		out = out[:maxSuggestions]
-	}
-	if len(out) == 0 && failed != nil {
-		return nil, failed
-	}
-	a.keep(key, suggestEntry{list: out})
-	return out, nil
 }
 
 // Covers finds the covers of one title in the other catalogs that are on (not except, the catalog of the pinned
