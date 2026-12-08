@@ -8,12 +8,22 @@ import (
 
 // ---- MPC-HC variables.html ---------------------------------------------------------
 
+// The playback states an Info reports (Info.State). The numbers are MPC-HC's own (variables.html), which the other
+// readers map onto.
+const (
+	StateNone    = -1 // no file open
+	StateStopped = 0
+	StatePaused  = 1
+	StatePlaying = 2
+	StateSeeking = 3 // MPC-QT's page while it seeks; the engine reads it as playing
+)
+
 // Info is what the player reports about the current file (MPC-HC's web interface, or mpv's IPC).
 type Info struct {
 	File     string
 	Dir      []string // folder names, nearest first
 	FullDir  string
-	State    int // -1 none, 0 stopped, 1 paused, 2 playing
+	State    int // StateNone, StateStopped, StatePaused or StatePlaying
 	Position int // ms
 	Duration int // ms
 	Rate     float64
