@@ -16,6 +16,12 @@ const (
 	wikiThumbSize   = 500
 )
 
+// catWikipedia: the last resort, the article's lead image. Exact page titles only; Hebrew titles use he.wikipedia.
+var catWikipedia = &Catalog{
+	ID: core.SrcWikipedia, Label: core.NameWikipedia, Types: []string{"movie", "series"}, ExactOnly: true,
+	Search: wikiSearch,
+}
+
 var (
 	reHebrew    = re(`[\u0590-\u05FF]`, "")
 	reWikiTitle = re(`^(.*?)\s*\(([^)]*)\)\s*$`, "")

@@ -9,6 +9,12 @@ import (
 	"github.com/CptPakundo/MPRP/internal/jsre"
 )
 
+// catIMDb: IMDb's own search-box backend (unofficial, keyless). It finds titles Cinemeta's search misses.
+var catIMDb = &Catalog{
+	ID: core.SrcIMDb, Label: core.NameIMDb, Types: []string{"movie", "series"}, TrustAlias: true, Ranked: true,
+	Search: imdbSearch, page: imdbPage,
+}
+
 var (
 	reTT     = re(`^tt\d+$`, "")
 	reShard  = re(`^[a-z0-9]`, "")

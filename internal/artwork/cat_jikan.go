@@ -13,6 +13,15 @@ const (
 	jikanEpisodesPerPage = 100
 )
 
+// catJikan: anime, a third opinion: MyAnimeList's unofficial API, rate-limited, so it goes last for covers. Its
+// episode list numbers an entry's episodes 1, 2, 3... the way anime files do, so a long-running show's episode 1100 is
+// simply number 1100, without seasons to count through: asked first for anime. Only asked for anime; a later season
+// ("S02") is an entry of its own there, so it is left to the other sources.
+var catJikan = &Catalog{
+	ID: core.SrcJikan, Label: core.NameJikan, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	Search: jikanSearch, Episodes: jikanEpisodes, animeFirst: true,
+}
+
 var (
 	reHr  = re(`(\d+)\s*hr`, "")
 	reMin = re(`(\d+)\s*min`, "")

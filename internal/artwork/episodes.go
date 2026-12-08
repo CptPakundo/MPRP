@@ -44,26 +44,10 @@ func (c epCtx) laterSeason(media *core.Media) bool {
 	return !c.split && media.Season != core.NA && media.Season > 1
 }
 
-type epProvider struct {
-	label  string
-	byCode bool
-	enable func(cfg *core.Config) bool
-	list   func(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) ([]EpItem, error)
-
-	// animeFirst: asked first for anime, whatever its place in episodeSources.
-	animeFirst bool
-	// entryNumbered: its list numbers one catalog entry's episodes (EpItem.Entry), not a show's seasons, so it is not
-	// asked for a franchise season by the TV catalogs' season numbers.
-	entryNumbered bool
-	// noAbsoluteForAnime: its count through a show's seasons is not trusted for anime.
-	noAbsoluteForAnime bool
-}
-
 // Resolver finds episode titles.
 type Resolver struct {
-	a     *Artwork
-	cfg   *core.Config
-	provs map[string]*epProvider
+	a   *Artwork
+	cfg *core.Config
 
 	mu    sync.Mutex
 	bulba map[string]*bulbaPage
@@ -71,9 +55,7 @@ type Resolver struct {
 }
 
 func newResolver(a *Artwork) *Resolver {
-	r := &Resolver{a: a, cfg: a.cfg, bulba: map[string]*bulbaPage{}, mal: map[string]string{}}
-	r.provs = r.buildProviders()
-	return r
+	return &Resolver{a: a, cfg: a.cfg, bulba: map[string]*bulbaPage{}, mal: map[string]string{}}
 }
 
 // clearCaches forgets the Bulbapedia pages and the MyAnimeList ids kept in memory.
@@ -93,34 +75,6 @@ func epNumF(v any) float64 {
 	return math.NaN()
 }
 
-// buildProviders is the episode-title catalogs by id; each catalog's code is in its cat_<name>.go.
-func (r *Resolver) buildProviders() map[string]*epProvider {
-	P := map[string]*epProvider{}
-
-	// Official API; needs a free key. Handles shows whose season is known.
-	P[core.SrcTMDB] = &epProvider{label: core.NameTMDB, enable: tmdbUsable, list: tmdbEpisodes}
-
-	// Keyless, covers most TV (and plenty of anime). Specials have no number and are skipped.
-	P[core.SrcTVmaze] = &epProvider{label: core.NameTVmaze, list: tvmazeEpisodes}
-
-	// Production codes (AB065, CD012...) are Bulbapedia's own episode numbers.
-	P[core.SrcBulbapedia] = &epProvider{label: core.NameBulbapedia, byCode: true, list: bulbapediaEpisodes}
-
-	// Anime entries found on Kitsu: that entry's own episode list (numbering as the entry counts it).
-	P[core.SrcKitsu] = &epProvider{label: core.NameKitsu, list: kitsuEpisodes, entryNumbered: true}
-
-	// Anime: MyAnimeList's episode list for the show (through Jikan). It numbers an entry's episodes 1, 2, 3... the way
-	// anime files do, so a long-running show's episode 1100 is simply number 1100, without seasons to count through:
-	// asked first for anime. Only asked for anime; a later season ("S02") is an entry of its own there, so it is left
-	// to the other sources.
-	P[core.SrcJikan] = &epProvider{label: core.NameJikan, list: jikanEpisodes, animeFirst: true, entryNumbered: true}
-
-	// Stremio's IMDb-keyed catalog: full episode list per IMDb id. Cinemeta (IMDb's data) files some specials of
-	// long-running anime among the episodes, so counting through its seasons can land on a neighbour's title.
-	P[core.SrcCinemeta] = &epProvider{label: core.NameCinemeta, list: cinemetaEpisodes, noAbsoluteForAnime: true}
-	return P
-}
-
 // sources is the episode-title services in the order to try them, without those switched off in the settings. For
 // anime, the one asked first for anime (MyAnimeList) comes first: it numbers episodes the way anime files do (the
 // others keep their order).
@@ -133,7 +87,7 @@ func (r *Resolver) sources(anime bool) []string {
 	}
 	if anime {
 		for i, n := range out {
-			if p := r.provs[n]; p != nil && p.animeFirst && i > 0 {
+			if c := catalogOf(n); c != nil && c.Episodes != nil && c.animeFirst && i > 0 {
 				out = append([]string{n}, append(out[:i:i], out[i+1:]...)...)
 				break
 			}
@@ -153,8 +107,8 @@ func (r *Resolver) isAnime(media *core.Media, hit *core.Art) bool {
 	if hit.Alt != nil {
 		return true
 	}
-	p := r.a.providerNamed(hit.Source)
-	return p != nil && p.anime
+	c := catalogNamed(hit.Source)
+	return c != nil && c.anime
 }
 
 // Find returns the episode the media names, or nil. hit is the artwork match for the show (may be nil).
@@ -177,7 +131,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 	srcs := r.sources(anime)
 	isPokemon := func() bool { return rePokemon.Test(reNonAZ.ReplaceStr(plain(media.Title), "")) }
 	if media.Code != "" && slices.Contains(srcs, core.SrcBulbapedia) {
-		list, err := r.provs[core.SrcBulbapedia].list(r, media, ids, epCtx{split: hit != nil && hit.Split, seasonNo: core.NA})
+		list, err := catalogOf(core.SrcBulbapedia).Episodes(r, media, ids, epCtx{split: hit != nil && hit.Split, seasonNo: core.NA})
 		if err != nil {
 			warn(core.NameBulbapedia, "Bulbapedia episode lookup failed ("+err.Error()+"); no episode title for this one.")
 		} else if len(list) > 0 && usable(list[0].Name) {
@@ -203,19 +157,21 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 			q = media.Title
 		}
 		fctx := epCtx{query: q, split: false, seasonNo: core.NA, codeBlock: true}
+		// Asked by the TV catalogs' season numbers. The catalogs that number one entry's episodes list nothing here:
+		// Kitsu is asked without its id (cleared below), MyAnimeList only for anime (fctx leaves anime unset).
 		for _, name := range srcs {
-			p := r.provs[name]
-			if p == nil || p.entryNumbered || p.byCode {
+			p := catalogOf(name)
+			if p == nil || p.Episodes == nil || p.ByCode {
 				continue
 			}
-			if p.enable != nil && !p.enable(cfg) {
+			if !p.usable(cfg) {
 				continue
 			}
 			i2 := ids
 			i2.Kitsu = ""
-			list, err := p.list(r, cm, i2, fctx)
+			list, err := p.Episodes(r, cm, i2, fctx)
 			if err != nil {
-				warn(p.label, p.label+" episode lookup failed ("+err.Error()+"); trying the next source.")
+				warn(p.Label, p.Label+" episode lookup failed ("+err.Error()+"); trying the next source.")
 				continue
 			}
 			other := false
@@ -226,7 +182,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 			}
 			if other {
 				if pk := pickEpisode(list, cm, pickOpts{split: fctx.split, seasonNo: fctx.seasonNo, codeBlock: true}); pk != nil && usable(pk.e.Name) {
-					return &core.ArtEpisode{Season: int(pk.e.Season), Number: int(pk.e.Number), Title: core.Trim(pk.e.Name), Source: p.label, Absolute: false, Via: fctx.query}
+					return &core.ArtEpisode{Season: int(pk.e.Season), Number: int(pk.e.Number), Title: core.Trim(pk.e.Name), Source: p.Label, Absolute: false, Via: fctx.query}
 				}
 			}
 		}
@@ -249,16 +205,16 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 	}
 	try := func(ctx epCtx) *core.ArtEpisode {
 		for _, name := range srcs {
-			p := r.provs[name]
-			if p == nil || p.byCode {
+			p := catalogOf(name)
+			if p == nil || p.Episodes == nil || p.ByCode {
 				continue
 			}
-			if p.enable != nil && !p.enable(cfg) {
+			if !p.usable(cfg) {
 				continue
 			}
-			list, err := p.list(r, media, ids, ctx)
+			list, err := p.Episodes(r, media, ids, ctx)
 			if err != nil {
-				warn(p.label, p.label+" episode lookup failed ("+err.Error()+"); trying the next source.")
+				warn(p.Label, p.Label+" episode lookup failed ("+err.Error()+"); trying the next source.")
 				continue
 			}
 			pk := pickEpisode(list, media, pickOpts{split: ctx.split, seasonNo: ctx.seasonNo, codeBlock: ctx.codeBlock})
@@ -266,7 +222,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 				continue // no title is better than a neighbour's
 			}
 			if pk != nil && usable(pk.e.Name) {
-				return &core.ArtEpisode{Season: intOrNA(pk.e.Season), Number: intOrNA(pk.e.Number), Title: core.Trim(pk.e.Name), Source: p.label, Absolute: pk.absolute, Via: ctx.query}
+				return &core.ArtEpisode{Season: intOrNA(pk.e.Season), Number: intOrNA(pk.e.Number), Title: core.Trim(pk.e.Name), Source: p.Label, Absolute: pk.absolute, Via: ctx.query}
 			}
 		}
 		return nil

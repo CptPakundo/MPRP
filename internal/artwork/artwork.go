@@ -33,11 +33,10 @@ type lookupFlight struct {
 // Artwork finds a poster (and catalog data / episode titles) for the title being watched.
 // It never fails: any problem gives nil.
 type Artwork struct {
-	cfg   *core.Config
-	opts  Options
-	net   *Net
-	provs map[string]*Provider
-	res   *Resolver
+	cfg  *core.Config
+	opts Options
+	net  *Net
+	res  *Resolver
 
 	closed  atomic.Bool  // Close was called: this finder was replaced (see Close)
 	unavail atomic.Int64 // provider searches that failed because a service was down, slow or paused (see search)
@@ -67,7 +66,7 @@ func New(cfg *core.Config, opts Options) *Artwork {
 	if opts.OnResolved == nil {
 		opts.OnResolved = func(*core.Art) {}
 	}
-	a := &Artwork{cfg: cfg, opts: opts, net: newNet(opts.Client, cfg.RequestGapMs), provs: buildProviders(), today: unixDay,
+	a := &Artwork{cfg: cfg, opts: opts, net: newNet(opts.Client, cfg.RequestGapMs), today: unixDay,
 		disk: map[string]*diskEntry{}, misses: map[string]time.Time{}, soft: map[string]bool{}, closest: map[string][]string{}, inflight: map[string]*lookupFlight{}, late: map[string]bool{},
 		warned: map[string]bool{}, runtimes: map[string]int{}, fixes: newFixIndex(cfg.Fixes()), suggested: map[string]suggestEntry{}}
 	a.net.blocked = blockedHostFilter(cfg)

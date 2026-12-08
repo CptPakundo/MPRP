@@ -15,8 +15,12 @@ const (
 
 const tmdbBase = "https://api.themoviedb.org/3"
 
-// tmdbUsable: TMDB is asked only with a key.
-func tmdbUsable(cfg *core.Config) bool { return core.SourceUsable(core.SrcTMDB, cfg) }
+// catTMDB: the official API, the best data. It needs a free key (tmdbApiKey) and is skipped without one (the key rule
+// is core.Sources' Usable). Episode titles of shows whose season is known.
+var catTMDB = &Catalog{
+	ID: core.SrcTMDB, Label: core.NameTMDB, Types: []string{"movie", "series"},
+	Search: tmdbSearch, Season: tmdbSeason, Episodes: tmdbEpisodes, page: tmdbPage, ids: tmdbIDs,
+}
 
 // tmdbGet asks TMDB for path with the query q and the API key (a v3 key goes into the query, a v4 token into a header).
 func (a *Artwork) tmdbGet(path string, q params) (any, error) {

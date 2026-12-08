@@ -18,7 +18,7 @@ func (a *Artwork) findAniList(b *core.Art) (*core.ArtAlt, error) {
 		types = []string{"movie", "series"}
 	}
 	for _, typ := range types {
-		list, err := a.provs[core.SrcAniList].Search(a, typ, b.Name, nil)
+		list, err := catalogOf(core.SrcAniList).Search(a, typ, b.Name, nil)
 		if err != nil {
 			return nil, err
 		}
@@ -163,7 +163,8 @@ type imdbFound struct{ id, typ string }
 // name and the file's name, and accepts an exact name, or a candidate holding every word of the file's name when
 // the years agree.
 func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error) {
-	if !a.cfg.SourceOn(core.SrcIMDb) || a.provs[core.SrcIMDb] == nil {
+	imdb := catalogOf(core.SrcIMDb)
+	if !a.cfg.SourceOn(core.SrcIMDb) || imdb == nil || imdb.Search == nil {
 		return nil, nil
 	}
 	first := "series"
@@ -200,7 +201,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 	}
 	for _, typ := range []string{first, second} {
 		for _, q := range names {
-			all, err := a.provs[core.SrcIMDb].Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
+			all, err := imdb.Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
 			if err != nil {
 				return nil, err
 			}

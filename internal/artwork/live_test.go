@@ -62,7 +62,7 @@ func TestLiveCatalogs(t *testing.T) {
 	// search asks one catalog the way a lookup does and returns the candidate the program would pick.
 	search := func(t *testing.T, id, typ string, lt liveTitle) *Cand {
 		t.Helper()
-		p := buildProviders()[id]
+		p := catalogOf(id)
 		var cands []*Cand
 		ask(t, func(a *Artwork) (err error) {
 			if cands, err = p.Search(a, typ, lt.title, core.ParseMedia(lt.file, &cfg, nil)); err != nil {
@@ -101,10 +101,10 @@ func TestLiveCatalogs(t *testing.T) {
 		var list []EpItem
 		label := ""
 		ask(t, func(a *Artwork) (err error) {
-			p := a.res.provs[id]
-			label = p.label
-			if list, err = p.list(a.res, media, ids, ctx); err != nil {
-				err = fmt.Errorf("%s episodes: %w", p.label, err)
+			p := catalogOf(id)
+			label = p.Label
+			if list, err = p.Episodes(a.res, media, ids, ctx); err != nil {
+				err = fmt.Errorf("%s episodes: %w", p.Label, err)
 			}
 			return err
 		})
@@ -141,7 +141,7 @@ func TestLiveCatalogs(t *testing.T) {
 		media := core.ParseMedia(special.file, &cfg, nil)
 		var list []EpItem
 		ask(t, func(a *Artwork) (err error) {
-			if list, err = a.res.provs["cinemeta"].list(a.res, media, core.ArtIDs{Imdb: imdbIDFrom(sc.URL)}, epCtx{query: special.title, seasonNo: media.Season}); err != nil {
+			if list, err = catalogOf("cinemeta").Episodes(a.res, media, core.ArtIDs{Imdb: imdbIDFrom(sc.URL)}, epCtx{query: special.title, seasonNo: media.Season}); err != nil {
 				err = fmt.Errorf("Cinemeta specials: %w", err)
 			}
 			return err

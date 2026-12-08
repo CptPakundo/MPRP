@@ -16,6 +16,12 @@ const (
 	bulbaPageTTL = 6 * time.Hour
 )
 
+// catBulbapedia: episode titles only, by production code (AB065, CD012...: Bulbapedia's own episode numbers).
+var catBulbapedia = &Catalog{
+	ID: core.SrcBulbapedia, Label: core.NameBulbapedia,
+	Episodes: bulbapediaEpisodes, ByCode: true,
+}
+
 type bulbaPage struct {
 	until  time.Time
 	titles map[string]string

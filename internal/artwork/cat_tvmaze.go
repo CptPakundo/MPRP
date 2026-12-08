@@ -10,6 +10,13 @@ const (
 	tvmazeLateMs = 90000
 )
 
+// catTVmaze: worldwide TV (including non-English shows), keyless. Its episode lists cover most TV (and plenty of
+// anime); specials have no number and are skipped.
+var catTVmaze = &Catalog{
+	ID: core.SrcTVmaze, Label: core.NameTVmaze, Types: []string{"series"},
+	Search: tvmazeSearch, Season: tvmazeSeason, Episodes: tvmazeEpisodes, page: tvmazePage, ids: tvmazeIDs,
+}
+
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // tvmazeSearch finds shows by name (the cover side).

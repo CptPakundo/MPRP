@@ -148,20 +148,20 @@ func keepErr(kept, err error) error {
 	return kept
 }
 
-// entryCand reads a pinned catalog page: the provider that answered, the kind ("movie" or "series") and the
+// entryCand reads a pinned catalog page: the catalog that answered, the kind ("movie" or "series") and the
 // candidate, or a nil candidate when no catalog that is on has it (asked in the order of pageReaders).
-func (a *Artwork) entryCand(e core.Entry) (p *Provider, typ string, c *Cand, err error) {
+func (a *Artwork) entryCand(e core.Entry) (p *Catalog, typ string, c *Cand, err error) {
 	cfg := a.cfg
 	on := func(id string) bool {
-		pr := a.provs[id]
-		return cfg.ShowArtwork && pr != nil && cfg.SourceOn(id) && (pr.Enabled == nil || pr.Enabled(cfg))
+		pr := catalogOf(id)
+		return cfg.ShowArtwork && pr != nil && pr.Search != nil && cfg.SourceOn(id) && pr.usable(cfg)
 	}
 	var firstErr error
 	for _, id := range pageReaders[e.Catalog] {
 		if !on(id) {
 			continue
 		}
-		p := a.provs[id]
+		p := catalogOf(id)
 		if p.page == nil {
 			continue
 		}
@@ -222,18 +222,18 @@ const maxSuggestCatalogs = 3
 var suggestOrder = []string{core.SrcTMDB, core.SrcIMDb, core.SrcCinemeta, core.SrcTVmaze, core.SrcAniList, core.SrcKitsu}
 
 // SuggestCatalogs are the catalogs the dialog's searches ask (at most three, only those on under Privacy).
-func (a *Artwork) SuggestCatalogs() []*Provider {
+func (a *Artwork) SuggestCatalogs() []*Catalog {
 	cfg := a.cfg
 	if !cfg.ShowArtwork {
 		return nil
 	}
-	var out []*Provider
+	var out []*Catalog
 	for _, id := range suggestOrder {
-		p := a.provs[id]
-		if p == nil || !cfg.SourceOn(id) || (p.Enabled != nil && !p.Enabled(cfg)) {
+		p := catalogOf(id)
+		if p == nil || p.Search == nil || !cfg.SourceOn(id) || !p.usable(cfg) {
 			continue
 		}
-		if p.standsInFor != "" && len(out) > 0 && out[len(out)-1] == a.provs[p.standsInFor] {
+		if p.standsInFor != "" && len(out) > 0 && out[len(out)-1] == catalogOf(p.standsInFor) {
 			continue
 		}
 		out = append(out, p)
@@ -276,7 +276,7 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 		return e.list, nil
 	}
 	type job struct {
-		p    *Provider
+		p    *Catalog
 		typ  string
 		list []*Cand
 		err  error
@@ -373,13 +373,13 @@ func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
 	}
 	cfg := a.cfg
 	type job struct {
-		p    *Provider
+		p    *Catalog
 		list []*Cand
 	}
 	var jobs []*job
 	for _, id := range suggestOrder {
-		p := a.provs[id]
-		if p == nil || p.Label == except || !p.handles(kind) || !cfg.SourceOn(id) || (p.Enabled != nil && !p.Enabled(cfg)) {
+		p := catalogOf(id)
+		if p == nil || p.Search == nil || p.Label == except || !p.handles(kind) || !cfg.SourceOn(id) || !p.usable(cfg) {
 			continue
 		}
 		jobs = append(jobs, &job{p: p})
