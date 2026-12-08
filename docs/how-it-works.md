@@ -140,9 +140,10 @@ folder** numbers by position in the folder instead.
 ### Info lines
 **Look > Genres, rating and director** (on by default). With a catalog match, a movie shows its year and genres
 (`1999 · Action, Adventure`) and its rating and director (`★ 7.1 · Dir. <name>`); an episode shows its title line and
-the genres and rating (`Action, Adventure · ★ 8.3`). The data comes from Cinemeta (by the IMDb id, cached) and is
-skipped when there is no IMDb id (for example an anime found only on AniList). While paused, the second line becomes
-the pause bar.
+the genres and rating (`Action, Adventure · ★ 8.3`). The data comes from Cinemeta (by the IMDb id, cached). An anime
+matched on AniList uses AniList's own genres and score, and an anime match that carries them (AniList, MyAnimeList)
+uses them when Cinemeta has none. Without either, the line is left out. While paused, the second line becomes the
+pause bar.
 
 ### Anime titles
 **Titles & art > Anime titles**, for anime found on AniList:
