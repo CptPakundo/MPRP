@@ -116,7 +116,7 @@ func TestSettingsReachWhatReadsThem(t *testing.T) {
 	artwork, _ := filepath.Glob(filepath.Join("..", "artwork", "*.go"))
 	want := map[string][]string{
 		"lookups": artwork,
-		"players": {"remote.go", "events.go", "players.go"},
+		"players": {"remote.go", "events.go", "players.go", "readers.go"},
 		"discord": {"discord.go"},
 	}
 	read := regexp.MustCompile(`\bcfg\.([A-Z]\w*)`)
