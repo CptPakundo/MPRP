@@ -345,17 +345,20 @@ setting whose reach does not make them again).
 - Tests: `internal/engine/stale_test.go` (the fake Discord's `slow` and `failClears`).
 
 **The engine's state** is many fields under `e.mu`, changed by the check, the connect goroutine, the connection watch,
-the cover finder and the API. The rules that keep them in step:
+the cover finder and the API. Some are grouped: `mode` (`linkMode`) and `backoff` (`sendBackoff`) are always reset
+whole (their zero value); `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset
+whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). The
+timing (`pace`) is fixed in `New` and read without the lock. The rules that keep them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
    late cover, a send Discord did not take).
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.
 3. Every place that takes `e.mu` again after asking Discord checks that its run is still the current one
    (`e.cur == r`) before it books anything; a Discord answer also checks that its connection was not let go for new
-   settings meanwhile (`discGen`). A check that read settings older than the current ones sends nothing (`cfgGen`):
-   a title hidden a moment ago must not go out.
+   settings meanwhile (`discGen`: outside `disc` and never reset, so an older attempt never matches). A check that
+   read settings older than the current ones sends nothing (`cfgGen`): a title hidden a moment ago must not go out.
 4. The clear after a long pause is booked when Discord took it, not before.
-5. A send Discord did not take waits `retryAfter` (5 s, doubling to a minute) before the next try.
-6. `basicMode` and `noLinks` hold for the file they were found out for (`modeKey`).
+5. A send Discord did not take waits `retryAfter` (5 s, doubling to a minute) before the next try (`backoff`).
+6. The link mode (`mode`: `basic` and `noLinks`) holds for the file it was found out for (`mode.key`).
 7. A check in which no player answers while a status is up changes nothing once, and asks again after `missWait` (a
    second).
 8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen and builds the stream form

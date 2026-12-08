@@ -59,7 +59,7 @@ func (e *Engine) WakeSignal() <-chan struct{} { return e.wake }
 func (e *Engine) LinkModes() (basic, noLinks bool) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	return e.basicMode, e.noLinks
+	return e.mode.basic, e.mode.noLinks
 }
 
 // PausedSince is when the shown playback was paused (zero: not paused).

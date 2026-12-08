@@ -3,7 +3,6 @@ package engine
 import (
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
@@ -11,11 +10,11 @@ import (
 
 func (e *Engine) connectDiscord(r *run) {
 	e.mu.Lock()
-	if e.ready || e.connecting || e.cur != r {
+	if e.disc.ready || e.disc.connecting || e.cur != r {
 		e.mu.Unlock()
 		return
 	}
-	e.connecting = true
+	e.disc.connecting = true
 	cfg, gen := e.cfg, e.discGen
 	e.mu.Unlock()
 
@@ -25,7 +24,7 @@ func (e *Engine) connectDiscord(r *run) {
 			if !tried { // a panic while connecting (Go logs it) must not leave the flag set: nothing would connect again
 				e.mu.Lock()
 				if e.cur == r && e.discGen == gen {
-					e.connecting = false
+					e.disc.connecting = false
 				}
 				e.mu.Unlock()
 			}
@@ -45,12 +44,12 @@ func (e *Engine) connectDiscord(r *run) {
 		current := e.cur == r && e.discGen == gen
 		if err != nil {
 			if current {
-				e.connecting = false
-				e.discRefused = errors.Is(err, discord.ErrRefused)
+				e.disc.connecting = false
+				e.disc.refused = errors.Is(err, discord.ErrRefused)
 			}
-			warn := !e.warnedDisc && current
+			warn := !e.disc.warned && current
 			if warn {
-				e.warnedDisc = true
+				e.disc.warned = true
 			}
 			e.mu.Unlock()
 			client.Close()
@@ -64,14 +63,14 @@ func (e *Engine) connectDiscord(r *run) {
 			client.Close()
 			return
 		}
-		e.rpc = client
-		e.ready = true
-		e.connecting = false
-		e.warnedDisc = false
-		e.discRefused = false
+		e.disc.rpc = client
+		e.disc.ready = true
+		e.disc.connecting = false
+		e.disc.warned = false
+		e.disc.refused = false
 		e.resend = true // what plays goes up on the new connection (a status cleared after a long pause stays cleared)
 		e.lastError = nil
-		e.sendFails, e.retryAt = 0, time.Time{} // a new connection starts without the last one's waits
+		e.backoff = sendBackoff{} // a new connection starts without the last one's waits
 		e.mu.Unlock()
 		e.log("INFO", "Connected to Discord.")
 		e.Wake() // the status goes up now, not at the next check
@@ -83,11 +82,11 @@ func (e *Engine) connectDiscord(r *run) {
 				return
 			}
 			e.mu.Lock()
-			if e.rpc != client {
+			if e.disc.rpc != client {
 				e.mu.Unlock()
 				return
 			}
-			e.ready, e.rpc, e.shown, e.preview = false, nil, false, nil
+			e.disc.ready, e.disc.rpc, e.shown, e.preview = false, nil, false, nil
 			e.mu.Unlock()
 			e.log("WARN", "Lost connection to Discord. Will reconnect when needed.")
 		})
@@ -102,10 +101,10 @@ func (e *Engine) connectDiscord(r *run) {
 // Discord that takes none of it costs one refused request per file.
 func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Activity, key string) (*core.Activity, error) {
 	e.mu.Lock()
-	if e.modeKey != key {
-		e.modeKey, e.basicMode, e.noLinks = key, false, false
+	if e.mode.key != key {
+		e.mode.key, e.mode.basic, e.mode.noLinks = key, false, false
 	}
-	basic, noLinks := e.basicMode, e.noLinks
+	basic, noLinks := e.mode.basic, e.mode.noLinks
 	e.mu.Unlock()
 	if !basic {
 		if noLinks && core.HasLinks(a) {
@@ -125,7 +124,7 @@ func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Act
 			err = rpc.SetActivity(plain)
 			if err == nil {
 				e.mu.Lock()
-				e.noLinks = true
+				e.mode.noLinks = true
 				e.mu.Unlock()
 				return plain, nil
 			}
@@ -153,7 +152,7 @@ func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Act
 	err := rpc.SetActivity(l)
 	if err == nil && !basic {
 		e.mu.Lock()
-		e.basicMode = true // only once the basic one was taken: a Discord that refuses that too is not in "basic mode"
+		e.mode.basic = true // only once the basic one was taken: a Discord that refuses that too is not in "basic mode"
 		e.mu.Unlock()
 	}
 	return l, err

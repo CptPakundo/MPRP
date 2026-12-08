@@ -108,27 +108,56 @@ type run struct {
 	cancel context.CancelFunc
 }
 
+// discordConn is the connection to Discord and its attempt (e.mu). Its zero value is "not connected".
+type discordConn struct {
+	rpc        *discord.Client
+	ready      bool
+	connecting bool
+	warned     bool // the failure was logged (once until a connection works)
+	refused    bool // the last attempt to reach Discord was refused (Discord running as administrator)
+}
+
+// linkMode is what Discord refused for the file that plays (key): the next file is tried in full again (e.mu).
+type linkMode struct {
+	key     string // the file basic and noLinks were found out for
+	basic   bool   // Discord refused the Watching activity: the basic one is sent
+	noLinks bool   // Discord refused the clickable title and cover: they are sent without links
+}
+
+// sendBackoff paces the sends after Discord did not take one (sendUpdate; e.mu).
+type sendBackoff struct {
+	fails int       // sends in a row that Discord did not take
+	at    time.Time // no send before this
+}
+
+// pace is the engine's timing (Options or the defaults); fixed after New, so it is read without e.mu.
+type pace struct {
+	pauseUnit    time.Duration // one "minute" of PauseClearMinutes (shortened in tests)
+	minPoll      time.Duration // see Options.MinPoll, ReclearEvery, RecheckAfter and RetryAfter
+	reclearEvery time.Duration
+	recheckAfter []float64
+	retryAfter   time.Duration
+}
+
 type Engine struct {
 	opts Options
 	log  func(level, msg string)
+	pace pace
 
 	mu         sync.Mutex
 	cfg        core.Config
 	cur        *run
-	rpc        *discord.Client
-	ready      bool
-	connecting bool
-	warnedDisc bool
+	disc       discordConn
+	discGen    uint64   // counts the Discord connections dropped for new settings: an attempt of an older one is let go (never reset)
+	mode       linkMode // the link mode of the file that plays
+	backoff    sendBackoff
 	shown      bool      // a status may be up on Discord (also after a send whose answer did not come)
 	clearedAt  time.Time // when the status was last cleared: while nothing plays it is cleared again now and then
 	clearStuck bool      // the last clear failed (logged once until one works)
 	prev       *core.Prev
-	missed     bool // the last check got no answer from any player while a status was up (see tick)
-	live       bool // the status is in its stream form: Discord shares the screen (StreamTitle "auto")
-	resend     bool // the status must go out again although the player reports no change (a new connection, a cover that arrived, a send that failed)
-	basicMode  bool
-	modeKey    string // the file basicMode and noLinks were found out for: the next file is tried in full again
-	noLinks    bool   // Discord refused the clickable title and cover: they are sent without links
+	missed     bool   // the last check got no answer from any player while a status was up (see tick)
+	live       bool   // the status is in its stream form: Discord shares the screen (StreamTitle "auto")
+	resend     bool   // the status must go out again although the player reports no change (a new connection, a cover that arrived, a send that failed)
 	barShown   string // the stream form's progress text last sent (streamBar)
 	art        *artwork.Artwork
 	player     string // the player that answered last
@@ -138,7 +167,6 @@ type Engine struct {
 	stopRemote context.CancelFunc // ends the remotes (they stop while resting)
 	stopWatch  context.CancelFunc // ends the player watch (watchPlayers); a settings change for the players starts another
 	stopShare  context.CancelFunc // ends the screen-share watch (nil: none runs; it runs while streamTitle is "auto")
-	discGen    uint64             // counts the Discord connections dropped for new settings: an attempt of an older one is let go
 	cfgGen     uint64             // counts the settings changes that reach the engine: a check that read older ones sends nothing
 	resting    bool               // Discord is not running: nothing is asked until it is (see Options.MayRest)
 	wake       chan struct{}      // makes the loop check at once (the window opened)
@@ -150,21 +178,13 @@ type Engine struct {
 	paused     bool
 	lastError  *string
 
-	discRefused bool // the last attempt to reach Discord was refused (Discord running as administrator)
 	kodi        *kodi.Reader
 	kodiProblem string // why Kodi did not answer (logged once; the window shows it)
 
 	// pause handling: when the current pause began, and whether the status was cleared because of it
 	pausedSince  time.Time
 	pauseCleared bool
-	hidden       bool          // the playing file is on the user's "don't show" list
-	pauseUnit    time.Duration // one "minute" of PauseClearMinutes (shortened in tests)
-	minPoll      time.Duration // the pace (see Options.MinPoll, ReclearEvery and RecheckAfter)
-	reclearEvery time.Duration
-	recheckAfter []float64
-	retryAfter   time.Duration
-	sendFails    int // sends in a row that Discord did not take, and when the next one may go (sendUpdate)
-	retryAt      time.Time
+	hidden       bool // the playing file is on the user's "don't show" list
 
 	// the counts kept for the window (stats.go): what was shown and for how long; the key only tells videos apart
 	stats     Stats
@@ -202,19 +222,19 @@ func New(cfg core.Config, opts Options) *Engine {
 	if unit <= 0 {
 		unit = time.Minute
 	}
-	e := &Engine{opts: opts, log: lg, cfg: cfg, pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery, recheckAfter: opts.RecheckAfter,
+	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery, recheckAfter: opts.RecheckAfter},
 		vlc: &vlchttp.Reader{Client: opts.HTTPClient}, kodi: &kodi.Reader{Client: opts.HTTPClient}, wake: make(chan struct{}, 1)}
-	if e.minPoll <= 0 {
-		e.minPoll = minPoll
+	if e.pace.minPoll <= 0 {
+		e.pace.minPoll = minPoll
 	}
-	if e.reclearEvery <= 0 {
-		e.reclearEvery = reclearEvery
+	if e.pace.reclearEvery <= 0 {
+		e.pace.reclearEvery = reclearEvery
 	}
-	if e.recheckAfter == nil {
-		e.recheckAfter = recheckAfter
+	if e.pace.recheckAfter == nil {
+		e.pace.recheckAfter = recheckAfter
 	}
-	if e.retryAfter = opts.RetryAfter; e.retryAfter <= 0 {
-		e.retryAfter = retryAfter
+	if e.pace.retryAfter = opts.RetryAfter; e.pace.retryAfter <= 0 {
+		e.pace.retryAfter = retryAfter
 	}
 	now := time.Now()
 	e.stats, e.statSaved = loadStats(opts.StatsFile, now), now
@@ -275,11 +295,12 @@ func (e *Engine) start() {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{ctx: ctx, cancel: cancel}
 	e.cur = r
-	e.basicMode, e.noLinks, e.prev, e.shown, e.warnedDisc, e.player = false, false, nil, false, false, ""
+	e.mode, e.backoff = linkMode{}, sendBackoff{}
+	e.prev, e.shown, e.disc.warned, e.player = nil, false, false, ""
 	e.pausedSince, e.pauseCleared, e.preview, e.hidden = time.Time{}, false, nil, false
-	e.vlcProblem, e.kodiProblem, e.discRefused = "", "", false
+	e.vlcProblem, e.kodiProblem, e.disc.refused = "", "", false
 	e.lastError, e.nowPlaying, e.why = nil, nil, nil
-	e.resend, e.modeKey, e.sendFails, e.retryAt, e.live, e.missed = false, "", 0, time.Time{}, false, false
+	e.resend, e.live, e.missed = false, false, false
 	e.clearStuck, e.clearedAt = false, time.Time{}
 	e.recheckKey, e.recheckAt, e.rechecks = "", time.Time{}, 0
 	cfg := e.cfg
@@ -342,7 +363,7 @@ func (e *Engine) stop() {
 		return
 	}
 	e.cur = nil
-	c, ready := e.rpc, e.ready
+	c, ready := e.disc.rpc, e.disc.ready
 	e.mu.Unlock()
 	r.cancel()
 
@@ -350,7 +371,8 @@ func (e *Engine) stop() {
 		closeDiscord(e.log, c, ready)
 	}
 	e.mu.Lock()
-	e.rpc, e.ready, e.connecting, e.shown, e.prev, e.resend = nil, false, false, false, nil, false
+	e.disc.rpc, e.disc.ready, e.disc.connecting = nil, false, false // warned and refused stay until the next start
+	e.shown, e.prev, e.resend = false, nil, false
 	e.nowPlaying, e.preview = nil, nil
 	e.pausedSince, e.pauseCleared, e.hidden, e.paused = time.Time{}, false, false, false
 	e.remotes, e.stopRemote, e.resting = nil, nil, false // their runs ended with the run's context
@@ -392,14 +414,14 @@ func (e *Engine) Status() Status {
 	if running {
 		// Discord is only contacted once something plays; until then it is on standby, not missing
 		switch {
-		case e.ready:
+		case e.disc.ready:
 			s.Discord = "connected"
-		case e.connecting || e.warnedDisc:
+		case e.disc.connecting || e.disc.warned:
 			s.Discord = "waiting"
 		default:
 			s.Discord = "standby"
 		}
-		if e.discRefused && !e.ready {
+		if e.disc.refused && !e.disc.ready {
 			s.DiscordProblem = "Discord refused the connection. It is probably running as administrator: start it normally."
 		}
 		s.Paused = e.paused

@@ -68,12 +68,12 @@ func (e *Engine) sendUpdate(r *run, rpc *discord.Client, st stamp, info *core.In
 		again := e.lastError != nil && *e.lastError == msg
 		e.lastError = &msg
 		e.resend = true
-		if e.rpc == rpc {
+		if e.disc.rpc == rpc {
 			e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
 		}
-		wait := e.retryAfter << min(e.sendFails, sendBackoffMaxDoublings)
-		e.sendFails++
-		e.retryAt = time.Now().Add(min(wait, sendBackoffCap*e.retryAfter))
+		wait := e.pace.retryAfter << min(e.backoff.fails, sendBackoffMaxDoublings)
+		e.backoff.fails++
+		e.backoff.at = time.Now().Add(min(wait, sendBackoffCap*e.pace.retryAfter))
 		e.mu.Unlock()
 		if !again {
 			e.log("ERROR", "Failed to update the status: "+msg)
@@ -95,7 +95,7 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 	}
 	e.shown = true
 	e.lastError = nil
-	e.sendFails, e.retryAt = 0, time.Time{}
+	e.backoff = sendBackoff{}
 	d := b.display
 	if !b.music {
 		e.statShown(info.Player+"/"+info.File, info.Player, b.found != nil) // player names have no slash; songs are not videos
@@ -104,8 +104,8 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 		if e.recheckKey != key {
 			e.recheckKey, e.rechecks, e.recheckAt = key, 0, time.Time{}
 		}
-		if e.recheckAt.IsZero() && e.rechecks < len(e.recheckAfter) {
-			e.recheckAt = time.Now().Add(time.Duration(float64(e.pauseUnit) * e.recheckAfter[e.rechecks]))
+		if e.recheckAt.IsZero() && e.rechecks < len(e.pace.recheckAfter) {
+			e.recheckAt = time.Now().Add(time.Duration(float64(e.pace.pauseUnit) * e.pace.recheckAfter[e.rechecks]))
 			e.rechecks++
 		}
 	} else if e.recheckKey == key {
