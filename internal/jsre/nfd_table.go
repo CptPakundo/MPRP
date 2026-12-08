@@ -1,4 +1,4 @@
-// Code generated from the Unicode character database (by a script that has since been removed; see the git history before the Node code was retired); DO NOT EDIT.
+// Code generated from the Unicode character database (by a script that is not kept; this repository never held it); DO NOT EDIT.
 
 package jsre
 
