@@ -119,7 +119,8 @@ func SetAutoStart(enabled bool, exe string) bool {
 	if _, found := registryStartupApproved(name); found {
 		run("reg", "delete", startupApprovedKey, "/v", name, "/f") // nothing of ours is left behind
 	}
-	return true
+	_, still := registryRunValue(name) // a delete that failed leaves the entry: the program would still start
+	return !still
 }
 
 // runRegistry is what the run-at-login migration needs of the registry: the Run values and Windows' own startup

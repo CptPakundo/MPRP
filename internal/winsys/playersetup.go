@@ -331,8 +331,11 @@ func setUpMpcFamily(exes []string, port int) mpcSetup {
 		b := run("reg", "add", p.regKey, "/v", p.portKey, "/t", "REG_DWORD", "/d", prt, "/f")
 		ok = ok && a.ok && b.ok
 		if !wasOn {
-			locked = true
-			run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f")
+			if run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f").ok {
+				locked = true
+			} else {
+				ok = false // switched on, but maybe for the whole network: the result must not read as all done
+			}
 		}
 		for _, f := range inis {
 			text, u16, err := readIni(f)

@@ -135,7 +135,9 @@ func (a *app) autoInstall() bool {
 			latest := i.Latest
 			a.log("INFO", "Installing "+latest+" by itself (Install updates automatically is on).")
 			marker := filepath.Join(a.st.Dir, autoMarker)
-			_ = os.WriteFile(marker, []byte(version), 0o644)
+			if err := os.WriteFile(marker, []byte(version), 0o644); err != nil {
+				a.log("WARN", "Could not leave the automatic-update marker ("+err.Error()+"): the new version starts with its window.")
+			}
 			err := a.installUpdate(quiet)
 			if err == nil {
 				return
@@ -378,7 +380,9 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 		leave(1)
 		return
 	}
-	_ = os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte(latest), 0o644)
+	if err := os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte(latest), 0o644); err != nil {
+		a.log("ERROR", "Could not note that "+latest+" failed ("+err.Error()+"): the next check may offer it again.")
+	}
 	_ = os.Remove(filepath.Join(a.st.Dir, autoMarker))
 	args := []string{"--update-failed"}
 	if auto {
