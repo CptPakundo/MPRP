@@ -151,7 +151,7 @@ type failingCatalogs struct {
 
 func (f *failingCatalogs) RoundTrip(req *http.Request) (*http.Response, error) {
 	if req.URL.Hostname() == "127.0.0.1" {
-		return http.DefaultTransport.RoundTrip(req)
+		return memTransport.RoundTrip(req)
 	}
 	f.mu.Lock()
 	f.n++

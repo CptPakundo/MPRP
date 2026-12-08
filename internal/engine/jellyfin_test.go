@@ -27,7 +27,7 @@ const jellyfinUser = "6c8f0a0b1c2d4e5f8a9b0c1d2e3f4a5b"
 
 func newFakeJellyfin(t *testing.T) *fakeJellyfin {
 	f := &fakeJellyfin{}
-	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.asked++

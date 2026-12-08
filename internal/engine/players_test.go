@@ -5,9 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
-	"net/http/httptest"
 	"strconv"
 	"sync"
 	"testing"
@@ -116,14 +114,10 @@ func (f *fakeMpv) serve(c io.ReadWriteCloser) {
 	}
 }
 
-// deadPort is a local port where no web interface answers, so it counts as off. The test holds the port for its whole
-// run and hangs up on every connection: a port that was only looked up and freed could be handed to a parallel test's
-// fake MPC-HC, whose video would then show up here.
+// deadPort is a port of the tests' in-memory network (memNet) where no web interface answers, so it counts as off.
+// The test holds the port for its whole run and hangs up on every connection, as a closed web interface would.
 func deadPort(t *testing.T) int {
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
+	ln := memNet.listen()
 	t.Cleanup(func() { ln.Close() })
 	go func() {
 		for {
@@ -134,7 +128,7 @@ func deadPort(t *testing.T) int {
 			c.Close()
 		}
 	}()
-	return ln.Addr().(*net.TCPAddr).Port
+	return ln.addr.Port
 }
 
 func pipeEngine(t *testing.T, port int, pipes []engine.PlayerPipe) (*engine.Engine, *disc, *logs) {
@@ -265,7 +259,7 @@ func TestMpcQtWebPageQuirks(t *testing.T) {
 	t.Parallel()
 	var mu sync.Mutex
 	state := 2
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		mu.Lock()
 		st := state
 		mu.Unlock()
@@ -309,7 +303,7 @@ func TestMpcQtWebPageQuirks(t *testing.T) {
 }
 func TestMpcQtPipePreferredOverItsWebPage(t *testing.T) {
 	t.Parallel()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `<html><body class="page-variables"><p id="file">Web.Name.mkv</p><p id="state">2</p><p id="position">1000</p><p id="duration">900000</p><p id="playbackRate">1.24611e-306</p></body></html>`)
 	}))
 	defer srv.Close()
