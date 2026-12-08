@@ -265,10 +265,10 @@ func (s *Store) Values() map[string]any {
 	out := map[string]any{}
 	asMap := core.ConfigAsMap(&cfg)
 	for _, f := range AllFields() {
-		if f.Type == "heading" {
+		if f.Type == KindHeading {
 			continue
 		}
-		if f.Type == "fixes" {
+		if f.Type == KindFixes {
 			fixes := cfg.Fixes() // the legacy lines too, while they are not written as fixes yet
 			if fixes == nil {
 				fixes = []core.MatchFix{}
@@ -276,7 +276,7 @@ func (s *Store) Values() map[string]any {
 			out[f.Key] = fixes
 			continue
 		}
-		if f.Type == "map" {
+		if f.Type == KindMap {
 			if o, ok := raw.M[f.Key].(*jsonx.Obj); ok {
 				out[f.Key] = MapToText(o)
 			} else {

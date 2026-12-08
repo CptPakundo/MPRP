@@ -151,7 +151,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy) |
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
-| `store`, `jsonx` | `config.json`, the window's layout (`schema.go`), validation; carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
+| `store`, `jsonx` | `config.json`, the window's layout and the field kinds (`schema.go`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
 | `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
@@ -432,9 +432,10 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in the right group of `core.Config`
 (`Settings`, `Accounts` for what a sign-in writes, `Secrets` for its tokens and keys, `Hooks` for catalog addresses)
 and its default in `DefaultConfig()` (`TestEverySettingHasAReach`); a `Field` in `store/schema.go` if it belongs in the
-window (int fields need Min/Max; `secret` for passwords and keys); a row in `docs/config.md` with the default in JSON
-form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is private (shown as "(set)"). A setting that
-hides something from the status must hide it in the log and in Copy diagnostics ("Why this title") too.
+window, of one of the kinds `store.Kind` lists (`KindInt` needs Min/Max; `KindSecret` for passwords and keys); a row
+in `docs/config.md` with the default in JSON form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is
+private (shown as "(set)"). A setting that hides something from the status must hide it in the log and in Copy
+diagnostics ("Why this title") too.
 A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
 `defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.

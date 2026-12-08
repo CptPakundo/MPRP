@@ -9,13 +9,12 @@ import (
 	"github.com/CptPakundo/MPRP/internal/jsonx"
 )
 
-// limits for Fix a match and the custom text lines
+// limits for Fix a match (its title, other name and label take up to maxLineLen characters)
 const (
-	maxFixes     = 500
-	maxOffset    = 500
-	maxCoverLen  = 256 // the cover finder takes image addresses up to this length
-	maxLineChars = 300 // the same limit as maxLineLen in schema.go (two names for one limit)
-	maxPageLen   = 512 // the pinned entry and poster addresses take up to this length
+	maxFixes    = 500
+	maxOffset   = 500
+	maxCoverLen = 256 // the cover finder takes image addresses up to this length
+	maxPageLen  = 512 // the pinned entry and poster addresses take up to this length
 )
 
 // cleanFixes validates Fix a match's list from the window (see core.MatchFix): each fix needs the title (or file name)
@@ -30,84 +29,17 @@ func cleanFixes(f Field, v any) (any, error) {
 	default:
 		return nil, &ValidationError{f.Label + ": expected a list of fixes"}
 	}
-	bad := func(msg string) error { return &ValidationError{f.Label + ": " + msg} }
+	r := fixReader{label: f.Label}
 	var out []*jsonx.Obj
 	at := map[string]int{}
 	for _, e := range arr {
 		o, ok := e.(*jsonx.Obj)
 		if !ok {
-			return nil, bad("every fix must be an object")
+			return nil, r.bad("every fix must be an object")
 		}
-		text := func(key string, max int) (string, error) {
-			raw, present := o.M[key]
-			if !present || raw == nil {
-				return "", nil
-			}
-			s, ok := raw.(string)
-			if !ok {
-				return "", bad(key + " must be text")
-			}
-			s = jsTrim(s)
-			if hasControl(s) {
-				return "", bad(key + " must not contain control characters")
-			}
-			if len([]rune(s)) > max {
-				return "", bad(fmt.Sprintf("%s is longer than %d characters", key, max))
-			}
-			return s, nil
-		}
-		address := func(key string, max int) (string, error) {
-			s, err := text(key, max)
-			if err == nil && s != "" && !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") {
-				err = bad(key + " must be an http(s) address")
-			}
-			return s, err
-		}
-		offset := func(key string) (int, error) {
-			raw, present := o.M[key]
-			if !present || raw == nil || isBlank(raw) {
-				return 0, nil
-			}
-			n := jsNumber(raw)
-			if math.IsNaN(n) || n != math.Trunc(n) || math.Abs(n) > maxOffset {
-				return 0, bad(fmt.Sprintf("an offset must be a whole number from -%d to %d", maxOffset, maxOffset))
-			}
-			return int(n), nil
-		}
-		var fx core.MatchFix
-		var err error
-		if fx.Match, err = text("match", maxLineLen); err != nil {
-			return nil, err
-		}
-		if fx.Match == "" {
-			return nil, bad("every fix needs the title or file name it is for")
-		}
-		fx.File, _ = o.M["file"].(bool)
-		if fx.Entry, err = address("entry", maxPageLen); err != nil {
-			return nil, err
-		}
-		if _, ok := core.EntryPage(fx.Entry); fx.Entry != "" && !ok {
-			return nil, bad("the pinned entry must be an IMDb, TMDB, TVmaze, AniList or Kitsu page")
-		}
-		if fx.Search, err = text("search", maxLineLen); err != nil {
-			return nil, err
-		}
-		if fx.Entry != "" {
-			fx.Search = "" // a pinned entry needs no other name
-		}
-		if fx.Cover, err = address("cover", maxCoverLen); err != nil {
-			return nil, err
-		}
-		if fx.SeasonOffset, err = offset("seasonOffset"); err != nil {
-			return nil, err
-		}
-		if fx.EpisodeOffset, err = offset("episodeOffset"); err != nil {
-			return nil, err
-		}
-		if fx.Label, err = text("label", maxLineLen); err != nil {
-			return nil, err
-		}
-		if fx.Poster, err = address("poster", maxPageLen); err != nil {
+		r.o = o
+		fx, err := r.fix()
+		if err != nil {
 			return nil, err
 		}
 		key := fmt.Sprint(fx.File, "|", strings.ToLower(fx.Match))
@@ -119,13 +51,100 @@ func cleanFixes(f Field, v any) (any, error) {
 		out = append(out, fixObj(fx))
 	}
 	if len(out) > maxFixes {
-		return nil, bad(fmt.Sprintf("at most %d fixes", maxFixes))
+		return nil, r.bad(fmt.Sprintf("at most %d fixes", maxFixes))
 	}
 	list := make([]any, len(out))
 	for i, o := range out {
 		list[i] = o
 	}
 	return list, nil
+}
+
+// fixReader reads one fix as the window sent it, o, with every error naming the setting, label.
+type fixReader struct {
+	label string
+	o     *jsonx.Obj
+}
+
+func (r fixReader) bad(msg string) error { return &ValidationError{r.label + ": " + msg} }
+
+// fix reads the fix's fields in a fixed order: the first that fails is the error the window shows.
+func (r fixReader) fix() (fx core.MatchFix, err error) {
+	if fx.Match, err = r.text("match", maxLineLen); err != nil {
+		return fx, err
+	}
+	if fx.Match == "" {
+		return fx, r.bad("every fix needs the title or file name it is for")
+	}
+	fx.File, _ = r.o.M["file"].(bool)
+	if fx.Entry, err = r.address("entry", maxPageLen); err != nil {
+		return fx, err
+	}
+	if _, ok := core.EntryPage(fx.Entry); fx.Entry != "" && !ok {
+		return fx, r.bad("the pinned entry must be an IMDb, TMDB, TVmaze, AniList or Kitsu page")
+	}
+	if fx.Search, err = r.text("search", maxLineLen); err != nil {
+		return fx, err
+	}
+	if fx.Entry != "" {
+		fx.Search = "" // a pinned entry needs no other name
+	}
+	if fx.Cover, err = r.address("cover", maxCoverLen); err != nil {
+		return fx, err
+	}
+	if fx.SeasonOffset, err = r.offset("seasonOffset"); err != nil {
+		return fx, err
+	}
+	if fx.EpisodeOffset, err = r.offset("episodeOffset"); err != nil {
+		return fx, err
+	}
+	if fx.Label, err = r.text("label", maxLineLen); err != nil {
+		return fx, err
+	}
+	fx.Poster, err = r.address("poster", maxPageLen)
+	return fx, err
+}
+
+// text is the field key as trimmed text of at most max characters ("" when it is missing or null).
+func (r fixReader) text(key string, max int) (string, error) {
+	raw, present := r.o.M[key]
+	if !present || raw == nil {
+		return "", nil
+	}
+	s, ok := raw.(string)
+	if !ok {
+		return "", r.bad(key + " must be text")
+	}
+	s = core.Trim(s)
+	if hasControl(s) {
+		return "", r.bad(key + " must not contain control characters")
+	}
+	if len([]rune(s)) > max {
+		return "", r.bad(fmt.Sprintf("%s is longer than %d characters", key, max))
+	}
+	return s, nil
+}
+
+// address is the field key as text that, when set, is an http(s) address.
+func (r fixReader) address(key string, max int) (string, error) {
+	s, err := r.text(key, max)
+	if err == nil && s != "" && !strings.HasPrefix(s, "https://") && !strings.HasPrefix(s, "http://") {
+		err = r.bad(key + " must be an http(s) address")
+	}
+	return s, err
+}
+
+// offset is the field key as a whole number from -maxOffset to maxOffset (0 when it is missing, null or blank).
+func (r fixReader) offset(key string) (int, error) {
+	raw, present := r.o.M[key]
+	if !present || raw == nil || isBlank(raw) {
+		return 0, nil
+	}
+	n := jsNumber(raw)
+	if math.IsNaN(n) || n != math.Trunc(n) || math.Abs(n) > maxOffset {
+		return 0, r.bad(fmt.Sprintf("an offset must be a whole number from -%d to %d", maxOffset, maxOffset))
+	}
+	return int(n), nil
 }
 
 // fixObj is a fix as config.json stores it.
@@ -184,12 +203,12 @@ func cleanTextLines(f Field, v any) (any, error) {
 		if !ok {
 			return nil, &ValidationError{f.Label + ": every line must be text"}
 		}
-		s = jsTrim(s)
+		s = core.Trim(s)
 		if hasControl(s) {
 			return nil, &ValidationError{f.Label + ": a line must not contain line breaks or other control characters"}
 		}
-		if len([]rune(s)) > maxLineChars {
-			return nil, &ValidationError{fmt.Sprintf("%s: a line is longer than %d characters", f.Label, maxLineChars)}
+		if len([]rune(s)) > maxLineLen {
+			return nil, &ValidationError{fmt.Sprintf("%s: a line is longer than %d characters", f.Label, maxLineLen)}
 		}
 		if s != "" {
 			out.Set(k, s)
@@ -223,7 +242,7 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 		}
 		for _, k := range m.Keys {
 			val, _ := m.M[k].(string)
-			if jsTrim(k) == "" || val == "" {
+			if core.Trim(k) == "" || val == "" {
 				continue
 			}
 			fx := fixes[k]
@@ -277,20 +296,20 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 // trimming.
 func fitFix(in core.MatchFix) (fx core.MatchFix, ok, changed bool) {
 	text := func(s string, max int) string {
-		s = jsTrim(s)
+		s = core.Trim(s)
 		if hasControl(s) {
 			changed = true
 			return ""
 		}
 		if r := []rune(s); len(r) > max {
 			changed = true
-			s = jsTrim(string(r[:max]))
+			s = core.Trim(string(r[:max]))
 		}
 		return s
 	}
 	fx.Match = text(in.Match, maxLineLen)
 	fx.Search = text(in.Search, maxLineLen)
-	if c := jsTrim(in.Cover); c != "" {
+	if c := core.Trim(in.Cover); c != "" {
 		if hasControl(c) || len([]rune(c)) > maxCoverLen || !(strings.HasPrefix(c, "https://") || strings.HasPrefix(c, "http://")) {
 			changed = true
 		} else {
