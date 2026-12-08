@@ -49,39 +49,41 @@ func (e *Engine) notePlayback(info *core.Info, cfg *core.Config, now time.Time) 
 // settings that changed meanwhile.
 func (e *Engine) sendUpdate(r *run, rpc *discord.Client, st stamp, info *core.Info, cfg *core.Config, art *artwork.Artwork, at time.Time) {
 	b := buildActivity(info, cfg, art, &e.folders, at)
-	e.mu.Lock()
-	stale := e.cur != r || e.cfgGen != st.cfg
-	e.mu.Unlock()
+	var stale bool
+	e.locked(func(*pendingLog) { stale = e.cur != r || e.cfgGen != st.cfg })
 	if stale {
 		return // the run ended, or the settings changed (a title hidden now must not go out): the next check sends
 	}
 	sent, err := e.sendActivity(rpc, cfg, b.activity, info.Player+"/"+info.File)
 	if err != nil {
 		msg := err.Error()
-		e.mu.Lock()
-		if e.cur != r || e.discGen != st.disc {
-			// the run ended while Discord was asked, or a settings change let its connection go (the status goes out again
-			// on the next one): not an error of what runs now
-			e.mu.Unlock()
-			return
-		}
-		again := e.lastError != nil && *e.lastError == msg
-		e.lastError = &msg
-		e.resend = true
-		if e.disc.rpc == rpc {
-			e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
-		}
-		wait := e.pace.retryAfter << min(e.backoff.fails, sendBackoffMaxDoublings)
-		e.backoff.fails++
-		e.backoff.at = time.Now().Add(min(wait, sendBackoffCap*e.pace.retryAfter))
-		e.mu.Unlock()
-		if !again {
-			e.log("ERROR", "Failed to update the status: "+msg)
-		}
+		e.locked(func(out *pendingLog) { e.sendFailed(r, rpc, st, msg, out) })
 		return
 	}
 	if e.recordShown(r, info, cfg, b, sent) {
 		e.logShown(info, cfg, b)
+	}
+}
+
+// sendFailed books a status Discord did not take (msg: its error): it stays due, and the next try waits (backoff).
+// The error is logged once until another one comes (e.mu held; the line goes to out).
+func (e *Engine) sendFailed(r *run, rpc *discord.Client, st stamp, msg string, out *pendingLog) {
+	if e.cur != r || e.discGen != st.disc {
+		// the run ended while Discord was asked, or a settings change let its connection go (the status goes out again
+		// on the next one): not an error of what runs now
+		return
+	}
+	again := e.lastError != nil && *e.lastError == msg
+	e.lastError = &msg
+	e.resend = true
+	if e.disc.rpc == rpc {
+		e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
+	}
+	wait := e.pace.retryAfter << min(e.backoff.fails, sendBackoffMaxDoublings)
+	e.backoff.fails++
+	e.backoff.at = time.Now().Add(min(wait, sendBackoffCap*e.pace.retryAfter))
+	if !again {
+		out.add("ERROR", "Failed to update the status: "+msg)
 	}
 }
 

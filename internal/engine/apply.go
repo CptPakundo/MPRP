@@ -58,18 +58,33 @@ func reachOf(old, cfg core.Config) (need reach, changed bool) {
 func (e *Engine) ApplySettings(cfg core.Config) {
 	e.stopMu.Lock()
 	defer e.stopMu.Unlock()
-	e.mu.Lock()
+	var drop *discord.Client
+	applied := false
+	e.locked(func(out *pendingLog) {
+		drop, applied = e.applyLocked(cfg, out)
+	})
+	if !applied {
+		return
+	}
+	if drop != nil {
+		Go(e.log, "Closing the old Discord connection", func() { closeDiscord(e.log, drop, true) })
+	}
+	e.Wake()
+}
+
+// applyLocked is ApplySettings under e.mu: it takes cfg and redoes what the change reaches in a running engine. It
+// returns the Discord connection to let go (nil: none) and whether a running engine took a change; the lines for the
+// log go to out.
+func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Client, applied bool) {
 	old := e.cfg
 	need, changed := reachOf(old, cfg)
 	if !changed {
-		e.mu.Unlock()
-		return
+		return nil, false
 	}
 	e.cfg = cfg
 	r := e.cur
 	if r == nil || need == 0 {
-		e.mu.Unlock()
-		return
+		return nil, false
 	}
 	e.cfgGen++ // a check under way with the old settings sends nothing (the next one, asked for below, does)
 	if need&reachLookups != 0 {
@@ -88,7 +103,6 @@ func (e *Engine) ApplySettings(cfg core.Config) {
 	if (old.StreamTitle == "auto") != (cfg.StreamTitle == "auto") {
 		e.startShareWatch(r, cfg)
 	}
-	var drop *discord.Client
 	if need&reachDiscord != 0 {
 		// The next check connects with the new settings; an attempt still under way for the old ones is let go.
 		drop, e.discGen = e.disc.rpc, e.discGen+1 // discGen is never reset: an attempt of an older connection must never match
@@ -96,16 +110,14 @@ func (e *Engine) ApplySettings(cfg core.Config) {
 		e.shown, e.preview = false, nil
 	}
 	e.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
-	e.mu.Unlock()
 
 	if need&reachPlayers != 0 {
-		e.log("INFO", "Settings changed. Looking for a player on "+lookingOn(cfg)+".")
+		out.add("INFO", "Settings changed. Looking for a player on "+lookingOn(cfg)+".")
 	}
 	if drop != nil {
-		e.log("INFO", "Settings changed. Connecting to Discord again.")
-		Go(e.log, "Closing the old Discord connection", func() { closeDiscord(e.log, drop, true) })
+		out.add("INFO", "Settings changed. Connecting to Discord again.")
 	}
-	e.Wake()
+	return drop, true
 }
 
 // closeDiscord clears the status on c (when clear is set) and closes the connection, waiting at most 1.5 s for each:

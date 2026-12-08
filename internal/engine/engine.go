@@ -265,6 +265,33 @@ var (
 	defaultWatchSharing = capture.Watch
 )
 
+// logLine is a line the engine writes once e.mu is released: the log writes a file, and the window waits for e.mu.
+type logLine struct{ level, msg string }
+
+// pendingLog collects the lines written while e.mu is held, in order.
+type pendingLog []logLine
+
+func (p *pendingLog) add(level, msg string) { *p = append(*p, logLine{level, msg}) }
+
+// locked runs fn with e.mu held (released by defer, also when fn panics), then writes the lines fn queued. Inside fn
+// only field work: nothing that takes e.mu (it is not reentrant), logs, or waits for I/O.
+func (e *Engine) locked(fn func(out *pendingLog)) {
+	var out pendingLog
+	func() {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		fn(&out)
+	}()
+	e.writeLog(out)
+}
+
+// writeLog writes lines queued under e.mu (called with it released).
+func (e *Engine) writeLog(out pendingLog) {
+	for _, l := range out {
+		e.log(l.level, l.msg)
+	}
+}
+
 // Config returns the settings the engine is using.
 func (e *Engine) Config() core.Config {
 	e.mu.Lock()
@@ -287,11 +314,23 @@ func (e *Engine) Start() {
 }
 
 func (e *Engine) start() {
-	e.mu.Lock()
-	if e.cur != nil {
-		e.mu.Unlock()
-		return
+	var r *run
+	var cfg core.Config
+	e.locked(func(*pendingLog) {
+		if e.cur == nil {
+			r, cfg = e.startLocked()
+		}
+	})
+	if r == nil {
+		return // already running
 	}
+	e.log("INFO", "Sending the status to Discord. Looking for a player on "+lookingOn(cfg)+".")
+	go e.loop(r) // recovers from a panic in a check itself
+}
+
+// startLocked begins a run: it resets what the last run left and starts the watches (e.mu held). It returns the run
+// and the settings it started with.
+func (e *Engine) startLocked() (*run, core.Config) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{ctx: ctx, cancel: cancel}
 	e.cur = r
@@ -308,9 +347,7 @@ func (e *Engine) start() {
 	e.remotes, e.stopRemote, e.resting = nil, nil, false // the first check starts them (unless it rests)
 	e.startPlayerWatch(r)
 	e.startShareWatch(r, cfg)
-	e.mu.Unlock()
-	e.log("INFO", "Sending the status to Discord. Looking for a player on "+lookingOn(cfg)+".")
-	go e.loop(r) // recovers from a panic in a check itself
+	return r, cfg
 }
 
 // newArtwork makes the cover and title finder for the settings cfg (it keeps a copy of them).
@@ -319,7 +356,7 @@ func (e *Engine) newArtwork(cfg core.Config) *artwork.Artwork {
 		CacheFile:  e.opts.CacheFile,
 		Log:        e.log,
 		Client:     e.opts.HTTPClient,
-		OnResolved: func(*core.Art) { e.mu.Lock(); e.resend = true; e.mu.Unlock() },
+		OnResolved: func(*core.Art) { e.locked(func(*pendingLog) { e.resend = true }) },
 	})
 }
 
@@ -356,36 +393,40 @@ func (e *Engine) Stop() {
 }
 
 func (e *Engine) stop() {
-	e.mu.Lock()
-	r := e.cur
+	var r *run
+	var c *discord.Client
+	var ready bool
+	e.locked(func(*pendingLog) {
+		if r = e.cur; r != nil {
+			e.cur = nil
+			c, ready = e.disc.rpc, e.disc.ready
+		}
+	})
 	if r == nil {
-		e.mu.Unlock()
 		return
 	}
-	e.cur = nil
-	c, ready := e.disc.rpc, e.disc.ready
-	e.mu.Unlock()
 	r.cancel()
 
 	if c != nil {
 		closeDiscord(e.log, c, ready)
 	}
-	e.mu.Lock()
-	e.disc.rpc, e.disc.ready, e.disc.connecting = nil, false, false // warned and refused stay until the next start
-	e.shown, e.prev, e.resend = false, nil, false
-	e.nowPlaying, e.preview = nil, nil
-	e.pausedSince, e.pauseCleared, e.hidden, e.paused = time.Time{}, false, false, false
-	e.remotes, e.stopRemote, e.resting = nil, nil, false // their runs ended with the run's context
-	e.stopWatch, e.stopShare = nil, nil                  // so did the watches
-	save := e.statSnapshot(time.Now())
-	if save == nil {
-		save = e.statLast // a write another goroutine took but has not finished: wait for it, so Quit loses nothing
-	}
-	e.statTick = time.Time{}
-	if e.art != nil {
-		e.art.Close() // lookups still under way finish quietly: no title in the log, no refresh (hideTitle may be on now)
-	}
-	e.mu.Unlock()
+	var save *statWrite
+	e.locked(func(*pendingLog) {
+		e.disc.rpc, e.disc.ready, e.disc.connecting = nil, false, false // warned and refused stay until the next start
+		e.shown, e.prev, e.resend = false, nil, false
+		e.nowPlaying, e.preview = nil, nil
+		e.pausedSince, e.pauseCleared, e.hidden, e.paused = time.Time{}, false, false, false
+		e.remotes, e.stopRemote, e.resting = nil, nil, false // their runs ended with the run's context
+		e.stopWatch, e.stopShare = nil, nil                  // so did the watches
+		save = e.statSnapshot(time.Now())
+		if save == nil {
+			save = e.statLast // a write another goroutine took but has not finished: wait for it, so Quit loses nothing
+		}
+		e.statTick = time.Time{}
+		if e.art != nil {
+			e.art.Close() // lookups still under way finish quietly: no title in the log, no refresh (hideTitle may be on now)
+		}
+	})
 	e.writeStats(save)
 	e.folders.forget()
 	e.log("INFO", "Stopped sending the status to Discord.")
@@ -394,10 +435,11 @@ func (e *Engine) stop() {
 // ClearArtworkCache forgets every cover and title that was looked up (in memory and on disk). While presence is
 // running the current title is looked up again, so its card is refreshed.
 func (e *Engine) ClearArtworkCache() {
-	e.mu.Lock()
-	art := e.art
-	e.resend = true
-	e.mu.Unlock()
+	var art *artwork.Artwork
+	e.locked(func(*pendingLog) {
+		art = e.art
+		e.resend = true
+	})
 	if art != nil {
 		art.ClearCache()
 	} else if e.opts.CacheFile != "" {

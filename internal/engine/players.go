@@ -115,13 +115,12 @@ func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core
 // window.
 func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
 	in, _, problem := queryVLC(ctx, e.vlc, cfg)
-	e.mu.Lock()
-	changed := problem != e.vlcProblem
-	e.vlcProblem = problem
-	e.mu.Unlock()
-	if changed && problem != "" {
-		e.log("WARN", problem)
-	}
+	e.locked(func(out *pendingLog) {
+		if problem != e.vlcProblem && problem != "" {
+			out.add("WARN", problem)
+		}
+		e.vlcProblem = problem
+	})
 	return in
 }
 
@@ -276,12 +275,11 @@ func queryKodi(ctx context.Context, r *kodi.Reader, cfg core.Config) (in *core.I
 // fetchKodi asks Kodi's web server for the check; a problem is logged once and shown in the window.
 func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
 	in, _, problem := queryKodi(ctx, e.kodi, cfg)
-	e.mu.Lock()
-	changed := problem != e.kodiProblem
-	e.kodiProblem = problem
-	e.mu.Unlock()
-	if changed && problem != "" {
-		e.log("WARN", problem)
-	}
+	e.locked(func(out *pendingLog) {
+		if problem != e.kodiProblem && problem != "" {
+			out.add("WARN", problem)
+		}
+		e.kodiProblem = problem
+	})
 	return in
 }
