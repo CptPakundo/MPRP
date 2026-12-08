@@ -8,6 +8,7 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/plex"
+	"github.com/CptPakundo/MPRP/internal/remote"
 	"github.com/CptPakundo/MPRP/internal/store"
 )
 
@@ -62,7 +63,7 @@ func (p *plexAccount) signIn() (map[string]any, error) {
 	}
 	cancel()
 	if err != nil {
-		return nil, fmt.Errorf("Could not reach plex.tv to sign in (%v).", err)
+		return nil, fmt.Errorf("Could not reach plex.tv to sign in (%s).", remote.Reason(err))
 	}
 	u := c.AuthURL(pin)
 	wctx, wcancel := p.begin(plexSignInLimit, u)

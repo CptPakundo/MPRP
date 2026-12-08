@@ -135,7 +135,7 @@ func sec(n int) time.Duration { return time.Duration(n) * time.Second }
 
 // The problem texts, whole.
 const (
-	libraryDown = `Could not reach Stremio's library (Post "https://stremio.invalid/api/datastoreMeta": connection refused).`
+	libraryDown = `Could not reach Stremio's library (no connection).`
 	keyRefused  = "Stremio refused the sign-in. Sign in to Stremio again (Players > Stremio)."
 )
 
