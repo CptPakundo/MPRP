@@ -17,7 +17,7 @@ func Watch(conn io.ReadWriteCloser, onChange func()) error {
 	if _, err := io.WriteString(conn, `{"command":["observe_property",1,"pause"],"request_id":100}`+"\n"); err != nil {
 		return err
 	}
-	r := bufio.NewReaderSize(conn, 64*1024)
+	r := bufio.NewReaderSize(conn, readBufSize)
 	seenPause := false
 	for {
 		// ReadSlice never stores more than the buffer: a longer line (no event of ours is) is skipped up to its end

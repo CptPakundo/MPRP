@@ -113,11 +113,11 @@ func ToInfo(props map[string]any) *core.Info {
 	link, _ := meta["xesam:url"].(string)
 	title, _ := meta["xesam:title"].(string)
 	if status == "Stopped" || status == "" || (link == "" && title == "") {
-		return core.NewInfo("", "", "", -1, 0, 0, 1)
+		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
-	state := 2
+	state := core.StatePlaying
 	if status == "Paused" {
-		state = 1
+		state = core.StatePaused
 	}
 	file, filePath, dir := title, "", ""
 	if u, err := url.Parse(link); err == nil && u.Scheme == "file" && u.Path != "" {

@@ -90,8 +90,8 @@ func MusicMedia(file string) *Media {
 
 // Listening turns a Watching activity into a Listening one (for music).
 func Listening(a *Activity) {
-	if a != nil && a.Type == 3 {
-		a.Type = 2
+	if a != nil && a.Type == activityWatching {
+		a.Type = activityListening
 	}
 }
 

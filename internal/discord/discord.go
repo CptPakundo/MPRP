@@ -19,6 +19,15 @@ import (
 	"github.com/CptPakundo/MPRP/internal/pipe"
 )
 
+// The IPC protocol's limits: how many numbered endpoints Discord may be listening on, the size of a frame's header
+// (opcode and body length), the largest body accepted, and how long Login waits when its caller names no time.
+const (
+	ipcSlots            = 10
+	frameHeaderLen      = 8
+	maxFrameBody        = 16 << 20
+	defaultLoginTimeout = 6 * time.Second
+)
+
 // Opcodes of the IPC protocol.
 const (
 	opHandshake = 0
@@ -47,7 +56,7 @@ func SocketPaths() []string {
 
 func socketPaths(env func(string) string, goos string) []string {
 	var out []string
-	for i := 0; i < 10; i++ {
+	for i := 0; i < ipcSlots; i++ {
 		if goos == "windows" {
 			out = append(out, `\\?\pipe\discord-ipc-`+strconv.Itoa(i))
 			continue
@@ -75,10 +84,10 @@ func encode(op uint32, payload any) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	buf := make([]byte, 8+len(body))
+	buf := make([]byte, frameHeaderLen+len(body))
 	binary.LittleEndian.PutUint32(buf[0:], op)
 	binary.LittleEndian.PutUint32(buf[4:], uint32(len(body)))
-	copy(buf[8:], body)
+	copy(buf[frameHeaderLen:], body)
 	return buf, nil
 }
 
@@ -119,7 +128,7 @@ func (c *Client) Done() <-chan struct{} { return c.done }
 // Login connects and performs the handshake. It fails when Discord is not running or does not answer in time.
 func (c *Client) Login(clientID string, timeout time.Duration) error {
 	if timeout <= 0 {
-		timeout = 6 * time.Second
+		timeout = defaultLoginTimeout
 	}
 	var conn io.ReadWriteCloser
 	refused := false
@@ -179,14 +188,14 @@ func (c *Client) write(b []byte) error {
 
 func (c *Client) readLoop() {
 	defer c.Close()
-	head := make([]byte, 8)
+	head := make([]byte, frameHeaderLen)
 	for {
 		if _, err := io.ReadFull(c.conn, head); err != nil {
 			return
 		}
 		op := binary.LittleEndian.Uint32(head[0:])
 		n := binary.LittleEndian.Uint32(head[4:])
-		if n > 16<<20 {
+		if n > maxFrameBody {
 			return
 		}
 		body := make([]byte, n)

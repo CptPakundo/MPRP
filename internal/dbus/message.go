@@ -38,6 +38,16 @@ type Variant struct {
 // decoder makes a 16-byte value of every array byte, so a large message costs many times its size in memory.
 const maxMessage = 4 << 20
 
+// fixedHeaderLen is the fixed part of a message header (byte order, type, flags, version, body length, serial and the
+// length of the header fields); the header fields follow it.
+const fixedHeaderLen = 16
+
+// The limits of what is accepted: how deep values nest, and the longest signature (its length is one byte).
+const (
+	maxDepth        = 64
+	maxSignatureLen = 255
+)
+
 // header field codes
 const (
 	fieldPath        = 1
@@ -104,7 +114,7 @@ func (m *Message) Marshal() ([]byte, error) {
 
 // ReadMessage reads one message.
 func ReadMessage(r io.Reader) (*Message, error) {
-	fixed := make([]byte, 16)
+	fixed := make([]byte, fixedHeaderLen)
 	if _, err := io.ReadFull(r, fixed); err != nil {
 		return nil, err
 	}
@@ -118,18 +128,18 @@ func ReadMessage(r io.Reader) (*Message, error) {
 		return nil, errors.New("dbus: bad byte order")
 	}
 	bodyLen, fieldsLen := order.Uint32(fixed[4:]), order.Uint32(fixed[12:])
-	pad := (8 - (16+fieldsLen)%8) % 8
-	total := uint64(16) + uint64(fieldsLen) + uint64(pad) + uint64(bodyLen)
+	pad := (8 - (fixedHeaderLen+fieldsLen)%8) % 8
+	total := uint64(fixedHeaderLen) + uint64(fieldsLen) + uint64(pad) + uint64(bodyLen)
 	if total > maxMessage {
 		return nil, errors.New("dbus: message too large")
 	}
 	buf := make([]byte, total)
 	copy(buf, fixed)
-	if _, err := io.ReadFull(r, buf[16:]); err != nil {
+	if _, err := io.ReadFull(r, buf[fixedHeaderLen:]); err != nil {
 		return nil, err
 	}
 	m := &Message{Type: fixed[1], Flags: fixed[2], Serial: order.Uint32(fixed[8:])}
-	d := &decoder{b: buf[:16+fieldsLen], off: 12, order: order}
+	d := &decoder{b: buf[:fixedHeaderLen+fieldsLen], off: 12, order: order}
 	fv, err := d.top("a(yv)")
 	if err != nil {
 		return nil, err
@@ -162,7 +172,7 @@ func ReadMessage(r io.Reader) (*Message, error) {
 		return nil, err
 	}
 	// the body's alignment counts from its own start
-	bd := &decoder{b: buf[16+fieldsLen+pad:], order: order}
+	bd := &decoder{b: buf[fixedHeaderLen+fieldsLen+pad:], order: order}
 	for _, t := range types {
 		v, err := bd.top(t)
 		if err != nil {
@@ -329,7 +339,7 @@ func (e *encoder) value(t string, v any) error {
 		e.str(x)
 	case 'g':
 		x, ok := v.(string)
-		if !ok || len(x) > 255 {
+		if !ok || len(x) > maxSignatureLen {
 			return wrongType(t, v)
 		}
 		e.b = append(append(append(e.b, byte(len(x))), x...), 0)
@@ -492,7 +502,7 @@ func (d *decoder) str(lenBytes int) (string, error) {
 func (d *decoder) value(t string) (any, error) {
 	d.depth++
 	defer func() { d.depth-- }()
-	if d.depth > 64 {
+	if d.depth > maxDepth {
 		return nil, errors.New("dbus: nested too deeply")
 	}
 	if err := d.align(alignment(t[0])); err != nil {

@@ -13,6 +13,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
+// readBufSize is the size of the buffer a reply line is read through (watch.go reads its events through one as well).
+const readBufSize = 64 * 1024
+
 // The properties asked for, by request id.
 var props = []string{"path", "filename", "pause", "time-pos", "duration", "speed", "idle-active", "media-title", "working-directory"}
 
@@ -40,7 +43,7 @@ func Query(conn io.ReadWriteCloser, timeout time.Duration) (*core.Info, error) {
 	}
 
 	got := map[string]reply{}
-	r := bufio.NewReaderSize(conn, 64*1024)
+	r := bufio.NewReaderSize(conn, readBufSize)
 	for len(got) < len(props) {
 		line, err := r.ReadBytes('\n')
 		if err != nil {
@@ -92,7 +95,7 @@ func isAbs(p string) bool {
 func toInfo(got map[string]reply) *core.Info {
 	path := str(got, "path")
 	if path == "" || flag(got, "idle-active") {
-		return core.NewInfo("", "", "", -1, 0, 0, 1)
+		return core.NewInfo("", "", "", core.StateNone, 0, 0, 1)
 	}
 	file, filePath, dir := str(got, "filename"), "", ""
 	if i := strings.Index(path, "://"); i > 0 && !strings.HasPrefix(strings.ToLower(path), "file://") {
@@ -124,9 +127,9 @@ func toInfo(got map[string]reply) *core.Info {
 			file = filePath
 		}
 	}
-	state := 2
+	state := core.StatePlaying
 	if flag(got, "pause") {
-		state = 1
+		state = core.StatePaused
 	}
 	pos, _ := num(got, "time-pos")
 	dur, _ := num(got, "duration")

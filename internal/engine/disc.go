@@ -16,7 +16,11 @@ import (
 // every disc has a volume label. discDirs adds that name as the missing folder, so the parser treats it like a rip's
 // folder. Only this computer's disc is read; the name goes where any title goes (the catalogs, Discord).
 
-const discKeep = time.Minute // a disc is read again after this, so a swapped disc is noticed
+// discKeep: a disc is read again after this, so a swapped disc is noticed
+const discKeep = time.Minute
+
+// bdmtReadMax is the most that is read of a disc title file.
+const bdmtReadMax = 64 << 10
 
 var bdmtName = regexp.MustCompile(`<di:name>\s*([^<]{1,200}?)\s*</di:name>`)
 
@@ -90,7 +94,7 @@ func bdmtTitle(dir string) string {
 		if err != nil {
 			continue
 		}
-		b, _ := io.ReadAll(io.LimitReader(fh, 64<<10))
+		b, _ := io.ReadAll(io.LimitReader(fh, bdmtReadMax))
 		_ = fh.Close()
 		if m := bdmtName.FindSubmatch(b); m != nil {
 			if t := strings.TrimSpace(html.UnescapeString(string(m[1]))); t != "" {

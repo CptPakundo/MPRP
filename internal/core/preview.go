@@ -27,7 +27,7 @@ func PreviewOf(a *Activity, cfg *Config) *Preview {
 	if a == nil {
 		return nil
 	}
-	p := &Preview{Watching: a.Type == 3, Listening: a.Type == 2, Name: a.Name, Details: a.Details, State: a.State}
+	p := &Preview{Watching: a.Type == activityWatching, Listening: a.Type == activityListening, Name: a.Name, Details: a.Details, State: a.State}
 	if p.Name == "" && cfg != nil {
 		p.Name = cfg.AppName
 		if cfg.ClientID == DefaultClientID {

@@ -9,23 +9,37 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
+// What PotPlayer answers to its play-status question.
+const (
+	statusStopped = 0
+	statusPaused  = 1
+	statusPlaying = 2
+)
+
+// The playback speeds PotPlayer reports, in thousandths of normal speed (0.2x..12x); 0 comes from versions without it.
+const (
+	minSpeed  = 200
+	maxSpeed  = 12000
+	speedUnit = 1000
+)
+
 // The messages PotPlayer is asked with are in potplayer_windows.go; info below only needs their answers.
 
 // info builds the Info of one PotPlayer window from its answers. path is the file (or address) PotPlayer plays, title
 // the window title ("<file> - PotPlayer"), used when the path did not come.
 func info(status, pos, dur, speed int, path, title string) *core.Info {
-	state := -1
+	state := core.StateNone
 	switch status {
-	case 0:
-		state = 0
-	case 1:
-		state = 1
-	case 2:
-		state = 2
+	case statusStopped:
+		state = core.StateStopped
+	case statusPaused:
+		state = core.StatePaused
+	case statusPlaying:
+		state = core.StatePlaying
 	}
 	rate := 1.0
-	if speed >= 200 && speed <= 12000 {
-		rate = float64(speed) / 1000
+	if speed >= minSpeed && speed <= maxSpeed {
+		rate = float64(speed) / speedUnit
 	}
 	if dur < 0 {
 		dur = 0

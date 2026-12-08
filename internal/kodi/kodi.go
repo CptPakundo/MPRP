@@ -22,6 +22,9 @@ var (
 	ErrNotKodi = errors.New("the address answers, but not as Kodi")
 )
 
+// maxReply is the most that is read of a reply from the JSON-RPC server.
+const maxReply = 1 << 20
+
 // Reader asks one Kodi.
 type Reader struct {
 	Client *http.Client // nil = http.DefaultClient
@@ -66,7 +69,7 @@ func (r *Reader) call(ctx context.Context, base, user, password, method string, 
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&reply) != nil || reply.Error != nil || reply.Result == nil {
+	if json.NewDecoder(io.LimitReader(res.Body, maxReply)).Decode(&reply) != nil || reply.Error != nil || reply.Result == nil {
 		return ErrNotKodi
 	}
 	if json.Unmarshal(reply.Result, out) != nil {
@@ -118,7 +121,7 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 		}
 	}
 	if id < 0 {
-		return core.NewInfo("", "", "", 0, 0, 0, 1), nil
+		return core.NewInfo("", "", "", core.StateStopped, 0, 0, 1), nil
 	}
 	var it struct {
 		Item item `json:"item"`
@@ -135,9 +138,9 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	if err := r.call(ctx, base, user, password, "Player.GetProperties", map[string]any{"playerid": id, "properties": []string{"time", "totaltime", "speed"}}, &st); err != nil {
 		return nil, err
 	}
-	state, rate := 2, 1.0
+	state, rate := core.StatePlaying, 1.0
 	if st.Speed == 0 {
-		state = 1
+		state = core.StatePaused
 	} else if st.Speed > 1 {
 		rate = float64(st.Speed)
 	}
