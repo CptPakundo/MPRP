@@ -19,12 +19,8 @@ func appNameFor(cfg core.Config, player string) core.Config {
 	if cfg.AppName != def.AppName {
 		return cfg
 	}
-	switch player {
-	case "MPC-HC", "MPC-BE", "MPC-QT", "":
-	case "VLC":
-		cfg.AppName = "VLC media player"
-	default:
-		cfg.AppName = player
+	if name, keep := core.PlayerAppName(player); !keep {
+		cfg.AppName = name
 	}
 	if cfg.SmallImageKey == def.SmallImageKey {
 		cfg.SmallImageKey = core.PlayerIcon(player) // every player gets its own logo as the corner icon, or none
