@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+	"github.com/CptPakundo/MPRP/internal/remote"
 	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/stremio"
 )
@@ -44,7 +45,7 @@ func (s *stremioAccount) signIn() (map[string]any, error) {
 	if errors.Is(err, stremio.ErrBadLink) {
 		return nil, errors.New("Stremio handed out a sign-in page that is not on stremio.com, so it was not opened.")
 	} else if err != nil {
-		return nil, fmt.Errorf("Could not reach Stremio to sign in (%v).", err)
+		return nil, fmt.Errorf("Could not reach Stremio to sign in (%s).", remote.Reason(err))
 	}
 	wctx, wcancel := s.begin(stremioSignInLimit, l.URL)
 	engine.Go(s.log, "The Stremio sign-in", func() {
