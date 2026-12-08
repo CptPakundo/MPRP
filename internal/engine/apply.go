@@ -91,11 +91,9 @@ func (e *Engine) ApplySettings(cfg core.Config) {
 	var drop *discord.Client
 	if need&reachDiscord != 0 {
 		// The next check connects with the new settings; an attempt still under way for the old ones is let go.
-		drop, e.discGen = e.rpc, e.discGen+1
-		e.rpc, e.ready, e.connecting, e.shown, e.preview = nil, false, false, false, nil
-		e.warnedDisc, e.discRefused = false, false
-		e.modeKey, e.basicMode, e.noLinks = "", false, false
-		e.sendFails, e.retryAt = 0, time.Time{}
+		drop, e.discGen = e.disc.rpc, e.discGen+1 // discGen is never reset: an attempt of an older connection must never match
+		e.disc, e.mode, e.backoff = discordConn{}, linkMode{}, sendBackoff{}
+		e.shown, e.preview = false, nil
 	}
 	e.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
 	e.mu.Unlock()

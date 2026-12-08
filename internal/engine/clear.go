@@ -50,8 +50,8 @@ func (e *Engine) logClearFailed(err error) {
 func (e *Engine) clearWhenIdle(r *run, hidden, ended bool) {
 	var clear *discord.Client
 	shown := e.shown
-	if e.ready && (shown || time.Since(e.clearedAt) >= e.reclearEvery) {
-		clear = e.rpc
+	if e.disc.ready && (shown || time.Since(e.clearedAt) >= e.pace.reclearEvery) {
+		clear = e.disc.rpc
 	}
 	e.mu.Unlock()
 	failed := false
@@ -82,7 +82,7 @@ func (e *Engine) clearWhenIdle(r *run, hidden, ended bool) {
 	e.hidden, e.paused = hidden, false
 	// A clear Discord did not take is tried again at the next check, unless that connection is gone meanwhile: then
 	// Discord dropped the status with it.
-	e.shown = shown && failed && e.rpc == clear
+	e.shown = shown && failed && e.disc.rpc == clear
 	e.prev, e.resend, e.nowPlaying, e.preview = nil, false, nil, nil
 	e.pausedSince, e.pauseCleared = time.Time{}, false
 	e.lastError = nil // an error about a status that is no longer wanted says nothing any more
@@ -90,7 +90,7 @@ func (e *Engine) clearWhenIdle(r *run, hidden, ended bool) {
 
 // pausedLongEnough reports whether the video has been paused for PauseClearMinutes. Called with e.mu held.
 func (e *Engine) pausedLongEnough(info *core.Info, cfg *core.Config, now time.Time) bool {
-	return info.State == core.StatePaused && cfg.PauseClearMinutes > 0 && now.Sub(e.pausedSince) >= time.Duration(cfg.PauseClearMinutes)*e.pauseUnit
+	return info.State == core.StatePaused && cfg.PauseClearMinutes > 0 && now.Sub(e.pausedSince) >= time.Duration(cfg.PauseClearMinutes)*e.pace.pauseUnit
 }
 
 // clearWhenPausedLong takes the status down after a long pause, until something changes. Called with e.mu held;

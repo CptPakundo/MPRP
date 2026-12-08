@@ -68,12 +68,12 @@ func (e *Engine) tick(r *run) {
 		return
 	}
 	e.hidden = false
-	if !e.ready {
+	if !e.disc.ready {
 		e.mu.Unlock()
 		e.connectDiscord(r)
 		return
 	}
-	rpc := e.rpc
+	rpc := e.disc.rpc
 	st.disc = e.discGen
 	if live != e.live {
 		// a stream began or ended: the same file goes out again in the other form
@@ -98,7 +98,7 @@ func (e *Engine) tick(r *run) {
 		e.clearWhenPausedLong(r, rpc, cfg.PauseClearMinutes)
 		return
 	}
-	if update && now.Before(e.retryAt) {
+	if update && now.Before(e.backoff.at) {
 		e.resend = true // Discord did not take the last status: this one waits its turn (sendUpdate) and stays due
 		update = false
 	}
@@ -161,8 +161,8 @@ func (e *Engine) loop(r *run) {
 // pollInterval is how often the players are asked: the setting, but never more often than minPoll.
 func (e *Engine) pollInterval(cfg core.Config) time.Duration {
 	interval := time.Duration(cfg.PollInterval) * time.Millisecond
-	if interval < e.minPoll {
-		interval = e.minPoll
+	if interval < e.pace.minPoll {
+		interval = e.pace.minPoll
 	}
 	return interval
 }
