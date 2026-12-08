@@ -134,7 +134,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
-| | `engine.go` types, Start/Stop, Status · `players.go` `fetchPlayer` and its `picker` · `tick.go` · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
+| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked · `players.go` `fetchPlayer`, its `picker` and the players' queries · `probe.go` Run a check · `tick.go` · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
 | `core` | settings and defaults (`config.go`), file-name parsing (`parse.go`), the activity (`activity.go`), preview, privacy rules, catalog services (`sources.go`), every other outside address (`hosts.go`), player logos, sites and Discord names (`icons.go`), titles written like file names (`names.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`) |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
@@ -206,7 +206,8 @@ on every system.
   icon). `fake-discord.ps1`, `fake-http.ps1`: fakes for Discord and HTTP.
 
 ## How players are read
-`engine.fetchPlayer` asks the players in this order:
+`engine.fetchPlayer` asks the players in the order of the table `readers` (`engine/readers.go`), which Run a check
+(`Probe`) and the log line "Looking for a player on ..." follow too:
 1. the MPC web interface (`/variables.html` on `port`; `core.PlayerOf` names MPC-HC, MPC-BE or MPC-QT)
 2. MPC-QT's always-on pipe `cmdrkotori.mpc-qt.mpv`
 3. mpv's pipe (`mpvPipe`)
@@ -411,7 +412,9 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 
 ### A new player
 1. A reader package with unit tests on recorded-style responses.
-2. Wire it into `fetchPlayer` *after* the existing players; engine tests including player order.
+2. One row in the engine's `readers` table (`engine/readers.go`) *after* the existing players: when it is asked, how
+   the check asks it, its rows in Run a check and its part of the "Looking for a player on ..." log line. Engine tests
+   including player order.
 3. Its row in `players` (`core/icons.go`): the logo file in `docs/players` (credited in `THIRD-PARTY-NOTICES.md`),
    its site and its Discord application name.
 4. Setup support in `winsys` if the player needs switching on.
@@ -422,8 +425,8 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
    What you get, Getting started, the Players table, Help), `docs/how-it-works.md` (Players in detail),
    `docs/troubleshooting.md`, `docs/development.md` (Where things are), `docs/config.md`, the help texts in
    `store/schema.go` (`port`, `mpris`, `iinaPipe`), `SECURITY.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`, the exe
-   description in `tools/mkrsrc/main.go`, the header comment in `main.go`, the engine's "Looking for a player on ..."
-   log line, `diag`, and the repository description and topics. `TestPlayersAreNamedEverywhere` catches a missed text.
+   description in `tools/mkrsrc/main.go`, the header comment in `main.go`, `diag`, and the repository description and
+   topics. `TestPlayersAreNamedEverywhere` catches a missed text.
 
 ### A new setting
 A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in the right group of `core.Config`

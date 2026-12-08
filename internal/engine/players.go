@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"runtime"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -17,7 +16,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/mpris"
 	"github.com/CptPakundo/MPRP/internal/mpvipc"
 	"github.com/CptPakundo/MPRP/internal/pipe"
-	"github.com/CptPakundo/MPRP/internal/potplayer"
 	"github.com/CptPakundo/MPRP/internal/vlchttp"
 )
 
@@ -88,21 +86,35 @@ func (e *Engine) fetchMPC(ctx context.Context, port int) *core.Info {
 	return info
 }
 
-// fetchVLC asks VLC's web interface. Problems that need the user (a wrong password, a port taken by another program)
-// are logged once and kept for the window.
-func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
+// queryVLC asks VLC's web interface through r (nil when it does not answer). A problem that needs the user (a wrong
+// password, a port taken by another program) comes back in two texts: short for Run a check, long for the log and the
+// window.
+func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core.Info, short, long string) {
 	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
 	defer cancel()
-	in, err := e.vlc.Query(ctx, cfg.VlcPort, cfg.VlcPassword)
-	problem := ""
+	in, err := r.Query(ctx, cfg.VlcPort, cfg.VlcPassword)
 	switch {
 	case errors.Is(err, vlchttp.ErrPassword):
-		problem = "VLC refused the password. It has to match the one in VLC (Preferences > All > Interface > Main interfaces > Lua); Set up the player connection fills it in."
+		short = "VLC refused the password."
+		long = "VLC refused the password. It has to match the one in VLC (Preferences > All > Interface > Main interfaces > Lua); Set up the player connection fills it in."
 	case errors.Is(err, vlchttp.ErrNoPassword):
-		problem = "VLC's web interface has no password, so VLC keeps it closed. Press Set up the player connection, then restart VLC."
+		short = "VLC's web interface has no password, so VLC keeps it closed."
+		long = "VLC's web interface has no password, so VLC keeps it closed. Press Set up the player connection, then restart VLC."
 	case errors.Is(err, vlchttp.ErrNotVLC):
-		problem = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > VLC web interface port).", cfg.VlcPort)
+		short = fmt.Sprintf("Port %d answers, but not as VLC.", cfg.VlcPort)
+		long = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > VLC web interface port).", cfg.VlcPort)
 	}
+	if err != nil {
+		return nil, short, long
+	}
+	in.Player = "VLC"
+	return in, short, long
+}
+
+// fetchVLC asks VLC's web interface for the check. Problems that need the user are logged once and kept for the
+// window.
+func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
+	in, _, problem := queryVLC(ctx, e.vlc, cfg)
 	e.mu.Lock()
 	changed := problem != e.vlcProblem
 	e.vlcProblem = problem
@@ -110,10 +122,6 @@ func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
 	if changed && problem != "" {
 		e.log("WARN", problem)
 	}
-	if err != nil {
-		return nil
-	}
-	in.Player = "VLC"
 	return in
 }
 
@@ -170,42 +178,36 @@ func (p *picker) result() *core.Info {
 	return p.first
 }
 
-// source offers the answers of one kind of player, one at a time, until offer returns true.
-type source func(offer func(*core.Info) bool)
-
-// fetchPlayer asks the web interface first (MPC-HC and MPC-BE only have that), then MPC-QT's pipe, mpv, IINA, VLC,
-// the MPRIS players, PotPlayer, Kodi, Plex, Stremio and last Jellyfin/Emby.
+// fetchPlayer asks the readers in their order (readers.go): the web interface first (MPC-HC and MPC-BE only have
+// that), then MPC-QT's pipe, mpv, IINA, VLC, the MPRIS players, PotPlayer, Kodi, Plex, Stremio and last
+// Jellyfin/Emby. A reader is only asked when it is reached; the picker chooses among the answers.
 func (e *Engine) fetchPlayer(ctx context.Context, cfg core.Config) *core.Info {
-	pipes := PlayerPipes
-	if e.opts.Pipes != nil {
-		pipes = e.opts.Pipes
-	}
+	rn := &round{ctx: ctx, cfg: cfg, pipes: e.pipeList()}
 	var pk picker
-	info, askedQt := e.fetchMPCOrQt(ctx, cfg, pipes)
-	if !pk.offer(info) {
-		info = nil
-		sources := e.sourcesFor(ctx, cfg, pipes, askedQt)
-		offer := func(in *core.Info) bool {
-			if !pk.offer(in) {
-				return false
-			}
-			info = in
-			return true
+	var info *core.Info
+	offer := func(in *core.Info) bool {
+		if !pk.offer(in) {
+			return false
 		}
-		for _, src := range sources {
-			if ctx.Err() != nil {
-				return nil
-			}
-			if src(offer); info != nil {
-				break
-			}
+		info = in
+		return true
+	}
+	for i, r := range readers {
+		if !r.on(cfg, &e.opts) {
+			continue
 		}
-		if info == nil {
-			if ctx.Err() != nil {
-				return nil
-			}
-			info = pk.result()
+		if i > 0 && ctx.Err() != nil {
+			return nil // the web interface is always asked; a check stopped meanwhile asks no other player
 		}
+		if r.ask(e, rn, offer); info != nil {
+			break
+		}
+	}
+	if info == nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		info = pk.result()
 	}
 	if info == nil {
 		return nil
@@ -220,7 +222,7 @@ func (e *Engine) fetchPlayer(ctx context.Context, cfg core.Config) *core.Info {
 }
 
 // fetchMPCOrQt asks the MPC web interface. When that is MPC-QT, its own connection is asked as well, and askedQt says
-// that it was (its pipe is then left out of the later sources).
+// that it was (the pipes then leave it out).
 func (e *Engine) fetchMPCOrQt(ctx context.Context, cfg core.Config, pipes func(core.Config) []PlayerPipe) (info *core.Info, askedQt bool) {
 	info = e.fetchMPC(ctx, cfg.Port)
 	if info != nil && info.Player == "MPC-QT" {
@@ -242,92 +244,6 @@ func (e *Engine) fetchMPCOrQt(ctx context.Context, cfg core.Config, pipes func(c
 	return info, askedQt
 }
 
-// sourcesFor lists, in the order they are asked, the players to look at when the web interface has no playing video:
-// the pipes (MPC-QT's only if it was not asked already), VLC, MPRIS, PotPlayer, Kodi, then Plex, Stremio and
-// Jellyfin/Emby. A source is only asked when it is reached.
-func (e *Engine) sourcesFor(ctx context.Context, cfg core.Config, pipes func(core.Config) []PlayerPipe, askedQt bool) []source {
-	sources := []source{func(offer func(*core.Info) bool) {
-		for _, p := range pipes(cfg) {
-			if ctx.Err() != nil {
-				return
-			}
-			if askedQt && p.Name == "MPC-QT" {
-				continue
-			}
-			if offer(askPipe(p)) {
-				return
-			}
-		}
-	}}
-	if cfg.VlcPassword != "" {
-		sources = append(sources, func(offer func(*core.Info) bool) { offer(e.fetchVLC(ctx, cfg)) })
-	}
-	if HasMPRIS && cfg.Mpris {
-		sources = append(sources, func(offer func(*core.Info) bool) {
-			query := QueryMPRIS
-			if e.opts.MPRIS != nil {
-				query = e.opts.MPRIS
-			}
-			for _, in := range query(localQueryTimeout) {
-				if offer(in) {
-					return
-				}
-			}
-		})
-	}
-	if runtime.GOOS == "windows" || e.opts.PotPlayer != nil { // PotPlayer is Windows only; tests stand in for it anywhere
-		sources = append(sources, func(offer func(*core.Info) bool) {
-			query := potplayer.Query
-			if e.opts.PotPlayer != nil {
-				query = e.opts.PotPlayer
-			}
-			for _, in := range query() {
-				in.Player = "PotPlayer"
-				if offer(in) {
-					return
-				}
-			}
-		})
-	}
-	if cfg.KodiPassword != "" {
-		sources = append(sources, func(offer func(*core.Info) bool) { offer(e.fetchKodi(ctx, cfg)) })
-	}
-	return append(sources, e.remoteSource(ctx))
-}
-
-// lookingOn names the places a started engine looks for a player, for the log.
-func lookingOn(cfg core.Config) string {
-	places := []string{fmt.Sprintf("the web interface on port %d (MPC-HC, MPC-BE, MPC-QT)", cfg.Port), "MPC-QT's own connection"}
-	if cfg.MpvPipe != "" {
-		places = append(places, fmt.Sprintf("mpv's (%s)", cfg.MpvPipe))
-	}
-	if runtime.GOOS == "darwin" && cfg.IinaPipe != "" {
-		places = append(places, fmt.Sprintf("IINA's (%s)", cfg.IinaPipe))
-	}
-	if cfg.VlcPassword != "" {
-		places = append(places, fmt.Sprintf("VLC's web interface on port %d", cfg.VlcPort))
-	}
-	if HasMPRIS && cfg.Mpris {
-		places = append(places, "the video players on D-Bus (MPRIS)")
-	}
-	if runtime.GOOS == "windows" {
-		places = append(places, "PotPlayer")
-	}
-	if cfg.KodiPassword != "" {
-		places = append(places, "Kodi's web server")
-	}
-	if cfg.PlexToken != "" {
-		places = append(places, "your Plex server")
-	}
-	if cfg.StremioKey != "" {
-		places = append(places, "your Stremio account")
-	}
-	if cfg.JellyfinToken != "" && cfg.JellyfinAddress != "" {
-		places = append(places, "your "+orJellyfin(cfg.JellyfinProduct)+" server")
-	}
-	return strings.Join(places[:len(places)-1], ", ") + " and " + places[len(places)-1]
-}
-
 // orJellyfin names a signed-in server whose kind was not saved.
 func orJellyfin(product string) string {
 	if product == "" {
@@ -336,19 +252,30 @@ func orJellyfin(product string) string {
 	return product
 }
 
-// fetchKodi asks Kodi's web server; a problem (a refused password, another program at the address) is logged once
-// and shown in the window.
-func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
+// queryKodi asks Kodi's web server through r (nil when it does not answer). A problem (a refused password, another
+// program at the address) comes back in two texts: short for Run a check, long for the log and the window.
+func queryKodi(ctx context.Context, r *kodi.Reader, cfg core.Config) (in *core.Info, short, long string) {
 	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
 	defer cancel()
-	in, err := e.kodi.Query(ctx, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
-	problem := ""
+	in, err := r.Query(ctx, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
 	switch {
 	case errors.Is(err, kodi.ErrPassword):
-		problem = "Kodi refused the user name or password. They have to match the ones in Kodi (Settings > Services > Control)."
+		short = "Kodi refused the user name or password."
+		long = "Kodi refused the user name or password. They have to match the ones in Kodi (Settings > Services > Control)."
 	case errors.Is(err, kodi.ErrNotKodi):
-		problem = "The Kodi address answers, but not as Kodi. Check the address and port (Players > Kodi web server address)."
+		short = "The Kodi address answers, but not as Kodi."
+		long = "The Kodi address answers, but not as Kodi. Check the address and port (Players > Kodi web server address)."
 	}
+	if err != nil {
+		return nil, short, long
+	}
+	in.Player = "Kodi"
+	return in, short, long
+}
+
+// fetchKodi asks Kodi's web server for the check; a problem is logged once and shown in the window.
+func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
+	in, _, problem := queryKodi(ctx, e.kodi, cfg)
 	e.mu.Lock()
 	changed := problem != e.kodiProblem
 	e.kodiProblem = problem
@@ -356,9 +283,5 @@ func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
 	if changed && problem != "" {
 		e.log("WARN", problem)
 	}
-	if err != nil {
-		return nil
-	}
-	in.Player = "Kodi"
 	return in
 }
