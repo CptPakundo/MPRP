@@ -45,6 +45,17 @@ const (
 	breakAfter = 3
 	breakFor   = time.Minute
 	cacheMax   = 400
+
+	// maxRedirects is how many redirects one request follows.
+	maxRedirects = 10
+	// defaultTimeoutMs is the timeout of a request that names none.
+	defaultTimeoutMs = 3500
+	// maxJSONBody and maxPageBody cap how much of an answer is read (JSON, and a wiki page).
+	maxJSONBody = 8 << 20
+	maxPageBody = 16 << 20
+	// retryWait is the pause before the single retry; retryWaitMax caps it when the service asks for longer.
+	retryWait    = 400 * time.Millisecond
+	retryWaitMax = 2 * time.Second
 )
 
 // FetchError describes a failed request; Name is one of the error names in the recorded data.
@@ -144,7 +155,7 @@ func newNet(client *http.Client, gaps map[string]int) *Net {
 	if client == nil {
 		// a redirect to a service that is switched off is not followed either
 		client = &http.Client{CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
+			if len(via) >= maxRedirects {
 				return errors.New("too many redirects")
 			}
 			if n.blocked != nil && n.blocked(req.URL.Host) {
@@ -238,7 +249,7 @@ func (n *Net) fetchOnce(u string, in reqInit) (any, error) {
 	n.reserveGap(hostOf(u))
 	ms := in.TimeoutMs
 	if ms == 0 {
-		ms = 3500
+		ms = defaultTimeoutMs
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(ms)*time.Millisecond)
 	defer cancel()
@@ -251,7 +262,7 @@ func (n *Net) fetchOnce(u string, in reqInit) (any, error) {
 		ra, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 		return nil, &FetchError{Name: "Error", Msg: fmt.Sprintf("HTTP %d", res.StatusCode), Status: res.StatusCode, RetryAfter: ra}
 	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxJSONBody))
 	if err != nil {
 		return nil, classify(ctx, err)
 	}
@@ -315,12 +326,12 @@ func (n *Net) getJSON(u string, in reqInit) (any, error) {
 			if !transient(err) || fe.Pending || (in.NoRetryOnTimeout && fe.Status == 0) {
 				return nil, err
 			}
-			wait := 400 * time.Millisecond
+			wait := retryWait
 			if fe.RetryAfter > 0 {
 				wait = time.Duration(fe.RetryAfter) * time.Second
 			}
-			if wait > 2*time.Second {
-				wait = 2 * time.Second
+			if wait > retryWaitMax {
+				wait = retryWaitMax
 			}
 			time.Sleep(wait)
 			v, err = n.fetchOnce(u, in)
@@ -342,7 +353,7 @@ func (n *Net) getJSON(u string, in reqInit) (any, error) {
 
 func timeoutOf(in reqInit) time.Duration {
 	if in.TimeoutMs == 0 {
-		return 3500 * time.Millisecond
+		return defaultTimeoutMs * time.Millisecond
 	}
 	return time.Duration(in.TimeoutMs) * time.Millisecond
 }
@@ -424,7 +435,7 @@ func (n *Net) fetchText(u string, headers map[string]string, timeout time.Durati
 		return 0, "", err
 	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxPageBody))
 	if err != nil {
 		return 0, "", classify(ctx, err)
 	}

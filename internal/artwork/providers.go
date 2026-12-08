@@ -10,6 +10,22 @@ import (
 	"github.com/CptPakundo/MPRP/internal/jsre"
 )
 
+// Limits inside the providers' requests.
+const (
+	// tmdbTokenMinLen: a TMDB key longer than this is a v4 token (sent as a header), a shorter one is a v3 key.
+	tmdbTokenMinLen = 40
+	// anilistPerPage is how many entries one AniList search asks for.
+	anilistPerPage = 25
+	// animeSearchLimit is how many entries a Kitsu or Jikan anime search asks for.
+	animeSearchLimit = 15
+	// wikiSearchLimit is how many pages one Wikipedia search asks for; wikiThumbSize is the cover width asked for.
+	wikiSearchLimit = 6
+	wikiThumbSize   = 500
+	// tvmazeLateMs is how long a TVmaze search is waited for in the background after its timeout (it answers a
+	// new query only after 30 to 60 s).
+	tvmazeLateMs = 90000
+)
+
 var (
 	reTT        = re(`^tt\d+$`, "")
 	reShard     = re(`^[a-z0-9]`, "")
@@ -79,7 +95,7 @@ func (a *Artwork) tmdbGet(path string, q params) (any, error) {
 
 func tmdbAuth(cfg *core.Config, q *params) map[string]string {
 	h := map[string]string{}
-	if u16len(cfg.TmdbAPIKey) > 40 {
+	if u16len(cfg.TmdbAPIKey) > tmdbTokenMinLen {
 		h["Authorization"] = "Bearer " + cfg.TmdbAPIKey // v4 token
 	} else {
 		q.set("api_key", cfg.TmdbAPIKey)
@@ -235,7 +251,7 @@ func buildProviders() map[string]*Provider {
 	P["tvmaze"] = &Provider{
 		Label: "TVmaze", Types: []string{"series"},
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
-			j, err := a.net.getJSON(a.cfg.TvmazeBase+"/search/shows?q="+encURI(plain(query)), reqInit{LateMs: 90000})
+			j, err := a.net.getJSON(a.cfg.TvmazeBase+"/search/shows?q="+encURI(plain(query)), reqInit{LateMs: tvmazeLateMs})
 			if err != nil {
 				return nil, err
 			}
@@ -286,7 +302,7 @@ func buildProviders() map[string]*Provider {
 	P["anilist"] = &Provider{
 		Label: "AniList", Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
-			gql := "query ($s: String!) { Page(perPage: 25) { media(search: $s, type: ANIME, sort: SEARCH_MATCH) { " + anilistFields + " } } }"
+			gql := "query ($s: String!) { Page(perPage: " + strconv.Itoa(anilistPerPage) + ") { media(search: $s, type: ANIME, sort: SEARCH_MATCH) { " + anilistFields + " } } }"
 			body := jsonString(struct {
 				Query     string            `json:"query"`
 				Variables map[string]string `json:"variables"`
@@ -310,7 +326,7 @@ func buildProviders() map[string]*Provider {
 	P["kitsu"] = &Provider{
 		Label: "Kitsu", Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
-			j, err := a.net.getJSON(a.cfg.KitsuBase+"/anime?filter[text]="+encURI(query)+"&page[limit]=15",
+			j, err := a.net.getJSON(a.cfg.KitsuBase+"/anime?filter[text]="+encURI(query)+"&page[limit]="+strconv.Itoa(animeSearchLimit),
 				reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
 			if err != nil {
 				return nil, err
@@ -330,7 +346,7 @@ func buildProviders() map[string]*Provider {
 	P["jikan"] = &Provider{
 		Label: "MyAnimeList", Types: []string{"movie", "series"}, Earliest: true,
 		Search: func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
-			j, err := a.net.getJSON(a.cfg.JikanBase+"/anime?q="+encURI(query)+"&limit=15", reqInit{NoRetryOnTimeout: true})
+			j, err := a.net.getJSON(a.cfg.JikanBase+"/anime?q="+encURI(query)+"&limit="+strconv.Itoa(animeSearchLimit), reqInit{NoRetryOnTimeout: true})
 			if err != nil {
 				return nil, err
 			}
@@ -362,8 +378,8 @@ func buildProviders() map[string]*Provider {
 						info.Genres = append(info.Genres, str(n))
 					}
 				}
-				if len(info.Genres) > 3 {
-					info.Genres = info.Genres[:3]
+				if len(info.Genres) > maxGenres {
+					info.Genres = info.Genres[:maxGenres]
 				}
 				if score > 0 {
 					info.Rating = jsRound(score*10) / 10
@@ -390,7 +406,7 @@ func buildProviders() map[string]*Provider {
 			var out []*Cand
 			for _, lang := range langs {
 				u := strings.Replace(a.cfg.WikipediaBase, "{lang}", lang, 1) // first occurrence only
-				u += "/w/api.php?action=query&format=json&generator=search&gsrsearch=" + encURI(query) + "&gsrlimit=6&prop=pageimages&piprop=thumbnail&pithumbsize=500"
+				u += "/w/api.php?action=query&format=json&generator=search&gsrsearch=" + encURI(query) + "&gsrlimit=" + strconv.Itoa(wikiSearchLimit) + "&prop=pageimages&piprop=thumbnail&pithumbsize=" + strconv.Itoa(wikiThumbSize)
 				j, err := a.net.getJSON(u, reqInit{NoRetryOnTimeout: true})
 				if err != nil {
 					return nil, err

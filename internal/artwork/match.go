@@ -16,6 +16,37 @@ func re(p, flags string) *jsre.Regexp { return jsre.MustCompile(p, flags) }
 
 func u16len(s string) int { return core.U16Len(s) }
 
+// How close a title must be before a name counts as the same (the gates of match, in the order they are tried).
+const (
+	// minSpellingLen is the shortest wanted title that may match a close spelling; minSpellingName is the same for
+	// the candidate's name.
+	minSpellingLen  = 5
+	minSpellingName = 5
+	// minPrefixLen, minSubtitleLen and minAliasLen are the shortest wanted title for the prefix, subtitle and alias
+	// matches; minSupersetWords is the fewest words for the superset match.
+	minPrefixLen     = 7
+	minSubtitleLen   = 8
+	minAliasLen      = 5
+	minSupersetWords = 3
+	// maxExtraWords is how many more words a superset match may have than the title.
+	maxExtraWords = 3
+	// minOneEditLen is the shortest word (in UTF-16 units) that a single letter may differ in.
+	minOneEditLen = 6
+	// minFuzzyWordLen is the shortest word compared by its bigram score instead of exactly.
+	minFuzzyWordLen = 4
+	// yearTolerance is how many years apart two years may be and still be "the same year".
+	yearTolerance = 1
+	// noYearSort is the year a candidate without one sorts by (after every real year).
+	noYearSort = 9999
+	// runtimeTolerance is how far (as a share) a candidate's runtime may differ from the file's.
+	runtimeTolerance = 0.3
+	// Bigram (dice) scores: the overall score a name with another word count must reach, the score of one word
+	// against its counterpart, and the score a close spelling must reach.
+	lengthMismatchScore = 0.93
+	wordDiceScore       = 0.75
+	spellingScore       = 0.85
+)
+
 // ---- title matching ------------------------------------------------------------------
 
 var (
@@ -113,13 +144,13 @@ type Cand struct {
 }
 
 func yearClose(c *Cand, year int) bool {
-	return c.Year != 0 && math.Abs(float64(c.Year-year)) <= 1
+	return c.Year != 0 && math.Abs(float64(c.Year-year)) <= yearTolerance
 }
 
 // oneEdit: one inserted, dropped or changed letter in a longish word ("Colour" / "Color").
 func oneEdit(xs, ys string) bool {
 	x, y := units(xs), units(ys)
-	if len(x) < 6 || len(y) < 6 || abs(len(x)-len(y)) > 1 {
+	if len(x) < minOneEditLen || len(y) < minOneEditLen || abs(len(x)-len(y)) > 1 {
 		return false
 	}
 	i := 0
@@ -165,7 +196,7 @@ func yr(c *Cand) int {
 	if c.Year != 0 {
 		return c.Year
 	}
-	return 9999
+	return noYearSort
 }
 
 // dropArticle removes a leading "the", "a" or "an" from a list of words.
@@ -270,27 +301,27 @@ func pickMatch(cands []*Cand, title string, year int, strictYear bool, o PickOpt
 	if o.ExactOnly || o.Contain != nil {
 		return nil
 	}
-	if u16len(want) >= 5 {
+	if u16len(want) >= minSpellingLen {
 		if c := m.spelling(); c != nil {
 			return c
 		}
 	}
-	if u16len(want) >= 7 && len(m.wantWords) > 0 {
+	if u16len(want) >= minPrefixLen && len(m.wantWords) > 0 {
 		if c := m.prefix(); c != nil {
 			return c
 		}
 	}
-	if u16len(want) >= 8 {
+	if u16len(want) >= minSubtitleLen {
 		if c := m.subtitle(); c != nil {
 			return c
 		}
 	}
-	if len(m.wantWords) >= 3 {
+	if len(m.wantWords) >= minSupersetWords {
 		if c := m.superset(); c != nil {
 			return c
 		}
 	}
-	if o.TrustAlias && u16len(want) >= 5 {
+	if o.TrustAlias && u16len(want) >= minAliasLen {
 		return m.alias()
 	}
 	return nil
@@ -343,7 +374,7 @@ func (m *matcher) timedOf(list []*Cand) []timedCand {
 	for _, c := range list {
 		if c.Runtime > 0 {
 			d := math.Abs(float64(c.Runtime-m.o.Runtime)) / float64(c.Runtime)
-			if d <= 0.3 {
+			if d <= runtimeTolerance {
 				t = append(t, timedCand{c, d})
 			}
 		}
@@ -474,10 +505,10 @@ func (m *matcher) contain() *Cand {
 // words only the overall score counts.
 func wordsClose(a, b []string, score float64) bool {
 	if len(a) != len(b) {
-		return score >= 0.93
+		return score >= lengthMismatchScore
 	}
 	for i, w := range a {
-		if !(w == b[i] || (u16len(w) >= 4 && dice(w, b[i]) >= 0.75) || oneEdit(w, b[i])) {
+		if !(w == b[i] || (u16len(w) >= minFuzzyWordLen && dice(w, b[i]) >= wordDiceScore) || oneEdit(w, b[i])) {
 			return false
 		}
 	}
@@ -494,11 +525,11 @@ func (m *matcher) spelling() *Cand {
 		}
 		for _, n := range c.Titles {
 			nn := normTitle(n)
-			if u16len(nn) < 5 || digitKey(nn) != digitKey(m.want) {
+			if u16len(nn) < minSpellingName || digitKey(nn) != digitKey(m.want) {
 				continue
 			}
 			score := dice(nn, m.want)
-			if wordsClose(words(n), words(m.title), score) && score >= 0.85 && score > bestScore {
+			if wordsClose(words(n), words(m.title), score) && score >= spellingScore && score > bestScore {
 				best, bestScore = c, score
 			}
 		}
@@ -549,7 +580,7 @@ func (m *matcher) superset() *Cand {
 				set[w] = true
 			}
 			extra := len(have) - len(m.wantWords)
-			if extra < 1 || extra > 3 {
+			if extra < 1 || extra > maxExtraWords {
 				continue
 			}
 			all := true

@@ -97,6 +97,61 @@ const cacheDays = 90
 // not start with keyVersion, so an older version of the program skips it and loads the answers as before.
 const usedKey = "@used"
 
+// Limits of the saved cache and of the lookups.
+const (
+	// maxDiskEntries is how many answers the cache file keeps (the least recently used go first).
+	maxDiskEntries = 2000
+	// renameTries and renameRetryWait: on Windows a rename can fail while another program holds the file, so the
+	// cache file's replacement is tried again a few times.
+	renameTries     = 5
+	renameRetryWait = 20 * time.Millisecond
+	// maxPosterLen is the longest cover address (in UTF-16 units) the program accepts and shows.
+	maxPosterLen = 256
+	// maxGenres is how many genres of a title are kept.
+	maxGenres = 3
+	// maxSeenNames is how many names of one catalog the explanation lists.
+	maxSeenNames = 3
+	// maxClosestNames is how many of the closest names are kept for the explanation; maxClosestTitles is how many
+	// titles the explanation remembers before it starts over.
+	maxClosestNames  = 6
+	maxClosestTitles = 50
+	// minRuntimeLookupMin is the shortest file (in minutes) whose runtime is compared with the candidates'.
+	minRuntimeLookupMin = 5
+	// maxRuntimeGroup is how many candidates are asked for their runtime at once; minRuntimeGroup is the fewest
+	// for which it is worth asking.
+	maxRuntimeGroup = 4
+	minRuntimeGroup = 2
+	// minAlternateWords is the fewest words of a title that another catalog's alternate name must all contain.
+	minAlternateWords = 3
+	// durationBucketMin is the width (in minutes) of the runtime groups a cached answer is keyed by.
+	durationBucketMin = 10
+	// cinemetaRuntimeTimeoutMs and cinemetaInfoTimeoutMs are the timeouts of Cinemeta's runtime and info requests.
+	cinemetaRuntimeTimeoutMs = 3500
+	cinemetaInfoTimeoutMs    = 7000
+	// softMissTTL is how long a miss caused by a service that was down or slow is remembered; missTTL is how long
+	// a real "not found" is; retryMissTTL is how long a title with no genres or rating waits before it is asked
+	// again.
+	softMissTTL  = 2 * time.Minute
+	missTTL      = 30 * time.Minute
+	retryMissTTL = 5 * time.Minute
+)
+
+// Gates of the title variants tried when a title finds nothing (a franchise tail, an indexed or subtitled name).
+const (
+	// minFranchiseWords and minFranchiseNameLen: the head of "<franchise> a ... story" must have this many words
+	// and this many characters.
+	minFranchiseWords   = 2
+	minFranchiseNameLen = 6
+	// minSubtitleParts is the fewest parts of "head: tail" that make a subtitle variant.
+	minSubtitleParts = 2
+	// minShortTailLen is the shortest tail of a dated, indexed title; minTailLen and minTailWords are the shortest
+	// tail of any other title; minHeadLen is the shortest head that is asked for as well.
+	minShortTailLen = 4
+	minTailLen      = 8
+	minTailWords    = 2
+	minHeadLen      = 3
+)
+
 func unixDay() int { return int(time.Now().Unix() / 86400) }
 
 // Close marks this finder as replaced (the settings changed and a new one took over). Lookups still running send
@@ -231,8 +286,8 @@ func (a *Artwork) save() {
 		}
 		return keys[i] < keys[j]
 	})
-	if len(keys) > 2000 {
-		for _, k := range keys[:len(keys)-2000] {
+	if len(keys) > maxDiskEntries {
+		for _, k := range keys[:len(keys)-maxDiskEntries] {
 			delete(a.disk, k)
 		}
 	}
@@ -273,14 +328,14 @@ func writeFileAtomic(path string, b []byte) {
 		_ = os.Remove(tmp)
 		return
 	}
-	for i := 0; i < 5; i++ {
+	for i := 0; i < renameTries; i++ {
 		if err = os.Rename(tmp, path); err == nil {
 			return
 		}
 		if runtime.GOOS != "windows" {
 			break
 		}
-		time.Sleep(20 * time.Millisecond)
+		time.Sleep(renameRetryWait)
 	}
 	_ = os.Remove(tmp)
 }
@@ -427,11 +482,11 @@ func (a *Artwork) runProvider(p *Provider, typ, query string, media *core.Media,
 		if len(c.Titles) > 0 && c.Titles[0] != "" {
 			names = append(names, c.Titles[0])
 		}
-		if c.Poster != "" && u16len(c.Poster) <= 256 {
+		if c.Poster != "" && u16len(c.Poster) <= maxPosterLen {
 			usable = append(usable, c)
 		}
 	}
-	if p.Ranked && media.Year0() == 0 && media.DurationMin >= 5 {
+	if p.Ranked && media.Year0() == 0 && media.DurationMin >= minRuntimeLookupMin {
 		a.attachRuntimes(usable, query, typ)
 	}
 	c := pickMatch(usable, query, media.Year0(), typ == "movie", PickOpts{Earliest: p.Earliest, ExactOnly: p.ExactOnly, TrustAlias: p.TrustAlias, Ranked: p.Ranked, Runtime: media.DurationMin, Contain: contain})
@@ -458,8 +513,8 @@ func seenOf(results []*provResult) []string {
 	for _, r := range results {
 		if len(r.names) > 0 {
 			n := r.names
-			if len(n) > 3 {
-				n = n[:3]
+			if len(n) > maxSeenNames {
+				n = n[:maxSeenNames]
 			}
 			q := make([]string, len(n))
 			for i, x := range n {
@@ -742,12 +797,12 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 				uniq = append(uniq, s)
 			}
 		}
-		if len(uniq) > 6 {
-			uniq = uniq[:6]
+		if len(uniq) > maxClosestNames {
+			uniq = uniq[:maxClosestNames]
 		}
 		extra = " Closest results - " + strings.Join(uniq, "; ") + "."
 		a.mu.Lock()
-		if len(a.closest) >= 50 {
+		if len(a.closest) >= maxClosestTitles {
 			clear(a.closest)
 		}
 		a.closest[normTitle(media.Title)] = uniq // for Explain
@@ -784,7 +839,7 @@ func franchiseSubtitle(media *core.Media, query string) []variant {
 		return nil
 	}
 	m := reFranchiseTail.Exec(query)
-	if m == nil || len(words(m.Str(1))) < 2 || u16len(normTitle(m.Str(1))) < 6 {
+	if m == nil || len(words(m.Str(1))) < minFranchiseWords || u16len(normTitle(m.Str(1))) < minFranchiseNameLen {
 		return nil
 	}
 	return []variant{{query: m.Str(1), subtitle: m.Str(2)}}
@@ -822,19 +877,19 @@ func titleVariants(media *core.Media, query string) []variant {
 			parts = append(parts, p)
 		}
 	}
-	if len(parts) < 2 {
+	if len(parts) < minSubtitleParts {
 		return nil
 	}
 	head := parts[0]
 	tail := core.Trim(strings.Join(parts[1:], " "))
 	headBase := core.Trim(reHeadBase.ReplaceStr(head, ""))
 	nTail, nHead := normTitle(tail), normTitle(headBase)
-	shortOk := indexed && media.Year0() != 0 && u16len(nTail) >= 4
-	if !shortOk && (u16len(nTail) < 8 || len(words(tail)) < 2) {
+	shortOk := indexed && media.Year0() != 0 && u16len(nTail) >= minShortTailLen
+	if !shortOk && (u16len(nTail) < minTailLen || len(words(tail)) < minTailWords) {
 		return nil
 	}
 	contain := []string{nTail}
-	if u16len(nHead) >= 3 {
+	if u16len(nHead) >= minHeadLen {
 		contain = []string{nTail, nHead}
 	}
 	var out []variant
@@ -915,10 +970,10 @@ func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
 			group = append(group, c)
 		}
 	}
-	if len(group) > 4 {
-		group = group[:4]
+	if len(group) > maxRuntimeGroup {
+		group = group[:maxRuntimeGroup]
 	}
-	if len(group) < 2 {
+	if len(group) < minRuntimeGroup {
 		return
 	}
 	var wg sync.WaitGroup
@@ -946,7 +1001,7 @@ func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
 				if typ == "movie" {
 					kind = "movie"
 				}
-				j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: 3500})
+				j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
 				a.mu.Lock()
 				if err != nil {
 					delete(a.runtimes, id)
@@ -978,7 +1033,7 @@ func cleanList(v any) []string {
 
 // fetchInfo: genres, rating, director from Cinemeta (keyed by IMDb id) for the second line of the presence.
 func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
-	j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+typ+"/"+imdb+".json", reqInit{TimeoutMs: 7000})
+	j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+typ+"/"+imdb+".json", reqInit{TimeoutMs: cinemetaInfoTimeoutMs})
 	if err != nil {
 		return nil, err
 	}
@@ -987,8 +1042,8 @@ func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
 		return nil, nil
 	}
 	info := &core.ArtInfo{Genres: cleanList(firstTruthy(get(m, "genres"), get(m, "genre")))}
-	if len(info.Genres) > 3 {
-		info.Genres = info.Genres[:3]
+	if len(info.Genres) > maxGenres {
+		info.Genres = info.Genres[:maxGenres]
 	}
 	rating := core.ParseFloatPrefix(str(get(m, "imdbRating")))
 	if rating > 0 {
@@ -1061,7 +1116,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 						want = append(want, w)
 					}
 				}
-				if len(want) >= 3 {
+				if len(want) >= minAlternateWords {
 					for _, x := range list {
 						have := map[string]bool{}
 						for _, n := range x.Titles {
@@ -1120,7 +1175,7 @@ func (a *Artwork) missed(key string) bool {
 // softMiss remembers for two minutes that key found nothing because a service was down or slow. A slow answer
 // that arrives later (Net.onLate) clears these, so the next tick asks again at once. a.mu must be held.
 func (a *Artwork) softMiss(key string) {
-	a.misses[key] = time.Now().Add(2 * time.Minute)
+	a.misses[key] = time.Now().Add(softMissTTL)
 	a.soft[key] = true
 }
 
@@ -1200,7 +1255,7 @@ func (a *Artwork) newLookupJob(media *core.Media) *lookupJob {
 	}
 	dur := ""
 	if !truthy2(media.Year) && !media.IsEpisode && media.DurationMin != 0 {
-		dur = "|d" + strconv.Itoa(int(jsRound(float64(media.DurationMin)/10)))
+		dur = "|d" + strconv.Itoa(int(jsRound(float64(media.DurationMin)/durationBucketMin)))
 	}
 	key := keyVersion + kind + "|" + nt + "|" + yearS + "|" + fixKey(fx) + "|" + seasonS + "|" + media.CodePrefix + dur
 	// A leading list number ("02. Show Name") is the episode number if the title turns out to be a series.
@@ -1456,7 +1511,7 @@ func (j *lookupJob) baseArt() *core.Art {
 		} else if a.unavail.Load() != down {
 			a.softMiss(j.key) // a service was down or offline: not a real "not found"
 		} else {
-			a.misses[j.key] = time.Now().Add(30 * time.Minute)
+			a.misses[j.key] = time.Now().Add(missTTL)
 			delete(a.soft, j.key)
 		}
 		a.mu.Unlock()
@@ -1534,7 +1589,7 @@ func (j *lookupJob) richInfo(base *core.Art) {
 		base.Info = base.AniInfo // IMDb/Cinemeta didn't answer: AniList's own data will do
 		a.log("WARN", `No IMDb info for "`+media.Title+`" (`+why+`); using AniList's genres and score.`)
 	} else {
-		j.miss(j.infoKey, 5*time.Minute)
+		j.miss(j.infoKey, retryMissTTL)
 		a.log("WARN", `No genres/rating for "`+media.Title+`" (`+why+`); will retry in 5 minutes. Set richInfo: false to hide this line.`)
 	}
 }
@@ -1550,7 +1605,7 @@ func (j *lookupJob) altNames(base *core.Art) {
 	}
 	alt, err := a.findAniList(base)
 	if err != nil {
-		j.miss(j.aniKey, 5*time.Minute)
+		j.miss(j.aniKey, retryMissTTL)
 	} else if alt != nil {
 		base.Alt = alt
 		a.log("INFO", `AniList names for "`+base.Name+`": `+joinNonEmpty(" / ", alt.English, alt.Romaji)+`.`)
@@ -1614,7 +1669,7 @@ func (j *lookupJob) episode(base *core.Art) *core.ArtEpisode {
 		if failed {
 			a.softMiss(j.epKey) // a service was down or slow: ask again soon
 		} else {
-			a.misses[j.epKey] = time.Now().Add(30 * time.Minute)
+			a.misses[j.epKey] = time.Now().Add(missTTL)
 			delete(a.soft, j.epKey)
 		}
 	}
