@@ -15,13 +15,17 @@ type searchResult struct {
 	seen []string
 }
 
-func (a *Artwork) searchSeason(media *core.Media, query string, contain []string) searchResult {
+// seasonJob is one catalog's search of a season, started at once and read in priority order.
+type seasonJob struct {
+	rank int
+	f    *future
+}
+
+// seasonJobs starts every catalog's search of a season, series before movies ("Third Stage" is a film), and gives
+// them in priority order.
+func (a *Artwork) seasonJobs(media *core.Media, query string, contain []string) []seasonJob {
 	provs := a.providerOrder(media)
-	type job struct {
-		rank int
-		f    *future
-	}
-	var jobs []job
+	var jobs []seasonJob
 	for _, typ := range []string{"series", "movie"} { // movies too: "Third Stage" is a film
 		for pi, p := range provs {
 			if !p.handles(typ) {
@@ -32,13 +36,32 @@ func (a *Artwork) searchSeason(media *core.Media, query string, contain []string
 			if typ != "series" {
 				rank++
 			}
-			jobs = append(jobs, job{rank, a.async(func() *provResult { return a.runProvider(p, typ, query, media, contain) })})
+			jobs = append(jobs, seasonJob{rank, a.async(func() *provResult { return a.runProvider(p, typ, query, media, contain) })})
 		}
 	}
 	sort.SliceStable(jobs, func(i, j int) bool { return jobs[i].rank < jobs[j].rank })
-	var results []*provResult
+	return jobs
+}
 
-	// (a) the franchise lists its seasons as separate titles.
+func (a *Artwork) searchSeason(media *core.Media, query string, contain []string) searchResult {
+	jobs := a.seasonJobs(media, query, contain)
+	hit, results := a.seasonAsTitle(media, query, jobs)
+	if hit != nil {
+		return searchResult{hit: hit}
+	}
+	if hit := a.seasonOfShow(media, results); hit != nil {
+		return searchResult{hit: hit}
+	}
+	if hit := a.wholeShow(media, results); hit != nil {
+		return searchResult{hit: hit}
+	}
+	return searchResult{seen: seenOf(results)}
+}
+
+// seasonAsTitle (a): the franchise lists its seasons as separate titles. It gives the hit, or nil and every
+// catalog's answer.
+func (a *Artwork) seasonAsTitle(media *core.Media, query string, jobs []seasonJob) (*core.Art, []*provResult) {
+	var results []*provResult
 	for _, j := range jobs {
 		r := j.f.wait()
 		results = append(results, r)
@@ -58,10 +81,14 @@ func (a *Artwork) searchSeason(media *core.Media, query string, contain []string
 			hit.Shift = shift
 			hit.EntryEps = c.Eps
 			a.logHit(media, true, hit)
-			return searchResult{hit: hit}
+			return hit, results
 		}
 	}
-	// (b) one show with numbered seasons that have their own poster and name
+	return nil, results
+}
+
+// seasonOfShow (b): one show with numbered seasons that have their own poster and name.
+func (a *Artwork) seasonOfShow(media *core.Media, results []*provResult) *core.Art {
 	for _, r := range results {
 		if r.typ != "series" || r.hit == nil || r.p.Season == nil {
 			continue
@@ -83,24 +110,25 @@ func (a *Artwork) searchSeason(media *core.Media, query string, contain []string
 			}
 			hit.SeasonNo = se.Number
 			a.logHit(media, true, &hit)
-			return searchResult{hit: &hit}
+			return &hit
 		}
 	}
-	// (c) the show as a whole
+	return nil
+}
+
+// wholeShow (c): the show as a whole.
+func (a *Artwork) wholeShow(media *core.Media, results []*provResult) *core.Art {
 	for _, r := range results {
 		if r.typ == "series" && r.hit != nil {
 			a.logHit(media, false, r.hit)
-			return searchResult{hit: r.hit}
+			return r.hit
 		}
 	}
-	return searchResult{seen: seenOf(results)}
+	return nil
 }
 
-func (a *Artwork) searchWith(media *core.Media, query string, contain []string) searchResult {
-	if media.IsEpisode && (media.Season != core.NA || media.CodePrefix != "") {
-		return a.searchSeason(media, query, contain)
-	}
-	var seen []string
+// searchTypes is the kinds of title a search asks for, in order.
+func searchTypes(media *core.Media) []string {
 	// A leading list number ("14. Show Name") points at a series episode: series first.
 	types := []string{"movie", "series"}
 	if media.IsEpisode {
@@ -108,6 +136,15 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	} else if media.Index != core.NA {
 		types = []string{"series", "movie"}
 	}
+	return types
+}
+
+func (a *Artwork) searchWith(media *core.Media, query string, contain []string) searchResult {
+	if media.IsEpisode && (media.Season != core.NA || media.CodePrefix != "") {
+		return a.searchSeason(media, query, contain)
+	}
+	var seen []string
+	types := searchTypes(media)
 	memo := map[string]*future{}
 	run := func(p *Catalog, typ string) *future {
 		k := p.Label + "|" + typ
@@ -118,23 +155,11 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	}
 	// Fansub-style (anime) files: AniList answers for every kind of title before any other catalog is consulted.
 	if media.Anime && !media.IsEpisode {
-		var ani *Catalog
-		for _, p := range a.providerOrder(media) {
-			if p.Label == core.NameAniList {
-				ani = p
-				break
-			}
+		hit, aniSeen := a.aniListFirst(media, types, run)
+		if hit != nil {
+			return searchResult{hit: hit}
 		}
-		if ani != nil {
-			for _, typ := range types {
-				r := run(ani, typ).wait()
-				if r.hit != nil {
-					a.logHit(media, false, r.hit)
-					return searchResult{hit: r.hit}
-				}
-				seen = append(seen, seenOf([]*provResult{r})...)
-			}
-		}
+		seen = append(seen, aniSeen...)
 	}
 	for _, typ := range types {
 		var provs []*Catalog
@@ -148,26 +173,8 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 			jobs[i] = run(p, typ) // all start now...
 		}
 		if media.Year0() == 0 && !media.IsEpisode {
-			anyRanked := false
-			for _, p := range provs {
-				if p.Ranked {
-					anyRanked = true
-				}
-			}
-			if anyRanked {
-				// No year: a catalog that ranks by popularity can tell the well-known title from an obscure namesake.
-				var all []*provResult
-				for i, p := range provs {
-					if p.Ranked {
-						all = append(all, jobs[i].wait())
-					}
-				}
-				for _, r := range all {
-					if r.hit != nil && r.hit.ViaRank {
-						a.logHit(media, false, r.hit)
-						return searchResult{hit: r.hit}
-					}
-				}
+			if hit := a.rankedHit(media, provs, jobs); hit != nil {
+				return searchResult{hit: hit}
 			}
 		}
 		for i := range jobs { // ...best priority wins
@@ -182,13 +189,57 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	return searchResult{seen: seen}
 }
 
-func (a *Artwork) search(media *core.Media) *core.Art {
-	cfg := a.cfg
-	query := media.Title
-	if fx := a.FixFor(media); fx != nil && fx.Search != "" {
-		query = fx.Search
-	}
+// aniListFirst asks AniList alone, for each kind of title in turn: its hit, or nil and the names it saw.
+func (a *Artwork) aniListFirst(media *core.Media, types []string, run func(p *Catalog, typ string) *future) (*core.Art, []string) {
 	var seen []string
+	var ani *Catalog
+	for _, p := range a.providerOrder(media) {
+		if p.Label == core.NameAniList {
+			ani = p
+			break
+		}
+	}
+	if ani != nil {
+		for _, typ := range types {
+			r := run(ani, typ).wait()
+			if r.hit != nil {
+				a.logHit(media, false, r.hit)
+				return r.hit, nil
+			}
+			seen = append(seen, seenOf([]*provResult{r})...)
+		}
+	}
+	return nil, seen
+}
+
+// rankedHit: no year, so a catalog that ranks by popularity can tell the well-known title from an obscure namesake.
+// It gives that catalog's hit if it came through its ranking, else nil.
+func (a *Artwork) rankedHit(media *core.Media, provs []*Catalog, jobs []*future) *core.Art {
+	anyRanked := false
+	for _, p := range provs {
+		if p.Ranked {
+			anyRanked = true
+		}
+	}
+	if anyRanked {
+		var all []*provResult
+		for i, p := range provs {
+			if p.Ranked {
+				all = append(all, jobs[i].wait())
+			}
+		}
+		for _, r := range all {
+			if r.hit != nil && r.hit.ViaRank {
+				a.logHit(media, false, r.hit)
+				return r.hit
+			}
+		}
+	}
+	return nil
+}
+
+// searchVariants is the queries a title is searched as, in order.
+func searchVariants(media *core.Media, query string) []variant {
 	spaced := core.Trim(reWS.ReplaceStr(reDashSpace.ReplaceStr(query, " "), " "))
 	vars := titleVariants(media, query)
 	var lead, rest []variant
@@ -227,7 +278,16 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 	seq = append(seq, numbered...)
 	seq = append(seq, stripped...)
 	seq = append(seq, franchiseSubtitle(media, query)...)
-	for _, v := range seq {
+	return seq
+}
+
+func (a *Artwork) search(media *core.Media) *core.Art {
+	query := media.Title
+	if fx := a.FixFor(media); fx != nil && fx.Search != "" {
+		query = fx.Search
+	}
+	var seen []string
+	for _, v := range searchVariants(media, query) {
 		m := media
 		if v.year != 0 {
 			cp := *media
@@ -236,18 +296,7 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 		}
 		r := a.searchWith(m, v.query, v.contain)
 		if r.hit != nil {
-			if v.subtitle != "" && cfg.CatalogTitle {
-				h := *r.hit
-				h.Name = h.Name + ": " + v.subtitle // the catalog lists the title without it
-				return &h
-			}
-			// a catalog that answers "Sample Show - Special 03" with the show itself found the special's show
-			if sp := core.NamedSpecial(media); sp != nil && r.hit.Type == "series" && normTitle(r.hit.Name) == normTitle(sp.Title) {
-				h := *r.hit
-				h.Special = true
-				return &h
-			}
-			return r.hit
+			return a.variantHit(media, v, r.hit)
 		}
 		seen = append(seen, r.seen...)
 	}
@@ -261,6 +310,29 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 		}
 		seen = append(seen, r.seen...)
 	}
+	a.logNoMatch(media, seen)
+	return nil
+}
+
+// variantHit is the hit a variant found, named as the variant says it is.
+func (a *Artwork) variantHit(media *core.Media, v variant, hit *core.Art) *core.Art {
+	cfg := a.cfg
+	if v.subtitle != "" && cfg.CatalogTitle {
+		h := *hit
+		h.Name = h.Name + ": " + v.subtitle // the catalog lists the title without it
+		return &h
+	}
+	// a catalog that answers "Sample Show - Special 03" with the show itself found the special's show
+	if sp := core.NamedSpecial(media); sp != nil && hit.Type == "series" && normTitle(hit.Name) == normTitle(sp.Title) {
+		h := *hit
+		h.Special = true
+		return &h
+	}
+	return hit
+}
+
+// logNoMatch logs that nothing matched, with the closest names seen (kept for Explain).
+func (a *Artwork) logNoMatch(media *core.Media, seen []string) {
 	extra := ""
 	if len(seen) > 0 {
 		uniq := []string{}
@@ -283,7 +355,6 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 		a.mu.Unlock()
 	}
 	a.log("INFO", `No artwork match for "`+media.Title+`".`+extra+` You can fix it with "Wrong title or cover?" under the preview, or in Titles & art > Fix a match.`)
-	return nil
 }
 
 var (

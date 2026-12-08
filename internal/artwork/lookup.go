@@ -186,25 +186,9 @@ func (a *Artwork) Lookup(media *core.Media) *core.Art {
 	j := a.newLookupJob(media)
 
 	a.mu.Lock()
-	var baseHave *core.Art
-	if j.overrideArt != nil {
-		baseHave = j.overrideArt
-	} else if b := a.getBase(j.key); b != nil && j.fits(b) {
-		baseHave = j.asSpecial(b)
-	}
-	epEntry, epPresent := a.getEp(j.epKey)
-	if baseHave != nil && !j.needInfo(baseHave) && !j.needAlt(baseHave) && !j.needLetterboxd(baseHave) && (!j.wantEp || epPresent) {
-		var ep *core.ArtEpisode
-		if j.wantEp {
-			ep = epEntry.ep
-		}
-		res := j.merge(baseHave, ep)
+	if res, answered := j.cacheAnswer(); answered {
 		a.mu.Unlock()
 		return res
-	}
-	if baseHave == nil && a.missed(j.key) && (!j.wantEp || a.missed(j.epKey)) {
-		a.mu.Unlock()
-		return nil
 	}
 	f := a.inflight[j.fullKey]
 	if f == nil {
@@ -233,6 +217,30 @@ func (a *Artwork) Lookup(media *core.Media) *core.Art {
 	a.late[j.fullKey] = true
 	a.mu.Unlock()
 	return nil
+}
+
+// cacheAnswer is the answer the cache already has for the job: a cover, or nil for a title that found nothing, and
+// true; false when the lookup has to go on. The caller holds a.mu.
+func (j *lookupJob) cacheAnswer() (*core.Art, bool) {
+	a := j.a
+	var baseHave *core.Art
+	if j.overrideArt != nil {
+		baseHave = j.overrideArt
+	} else if b := a.getBase(j.key); b != nil && j.fits(b) {
+		baseHave = j.asSpecial(b)
+	}
+	epEntry, epPresent := a.getEp(j.epKey)
+	if baseHave != nil && !j.needInfo(baseHave) && !j.needAlt(baseHave) && !j.needLetterboxd(baseHave) && (!j.wantEp || epPresent) {
+		var ep *core.ArtEpisode
+		if j.wantEp {
+			ep = epEntry.ep
+		}
+		return j.merge(baseHave, ep), true
+	}
+	if baseHave == nil && a.missed(j.key) && (!j.wantEp || a.missed(j.epKey)) {
+		return nil, true
+	}
+	return nil, false
 }
 
 // run does the lookup, publishes the result to everyone waiting on f and, when the caller had already given up,

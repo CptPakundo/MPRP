@@ -302,45 +302,15 @@ func (n *Net) getJSON(u string, in reqInit) (any, error) {
 		}
 	}
 	host := hostOf(u)
-	if f, ok := n.fails[host]; ok && f.n >= breakAfter {
-		if f.until.After(time.Now()) {
-			n.mu.Unlock()
-			return nil, errors.New(host + " is failing; paused")
-		}
-		delete(n.fails, host) // the pause is over: start counting again, so one new failure does not trip it at once
+	if n.paused(host) {
+		n.mu.Unlock()
+		return nil, errors.New(host + " is failing; paused")
 	}
 	fl := &flight{done: make(chan struct{})}
 	n.inflight[key] = fl
 	n.mu.Unlock()
 
-	val, err := func() (v any, err error) {
-		defer func() {
-			if r := recover(); r != nil {
-				v, err = nil, errors.New("the answer could not be read") // waiting requests must still be released below
-			}
-		}()
-		v, err = n.fetchFirst(key, host, u, in)
-		if err != nil {
-			var fe *FetchError
-			errors.As(err, &fe)
-			if !transient(err) || fe.Pending || (in.NoRetryOnTimeout && fe.Status == 0) {
-				return nil, err
-			}
-			wait := retryWait
-			if fe.RetryAfter > 0 {
-				wait = time.Duration(fe.RetryAfter) * time.Second
-			}
-			if wait > retryWaitMax {
-				wait = retryWaitMax
-			}
-			time.Sleep(wait)
-			v, err = n.fetchOnce(u, in)
-			if err != nil {
-				return nil, err
-			}
-		}
-		return v, nil
-	}()
+	val, err := n.fetchRetrying(key, host, u, in)
 
 	n.mu.Lock()
 	n.settle(key, host, val, err)
@@ -349,6 +319,48 @@ func (n *Net) getJSON(u string, in reqInit) (any, error) {
 	n.mu.Unlock()
 	close(fl.done)
 	return val, err
+}
+
+// paused says whether the circuit breaker holds host's requests back; it forgets a pause that is over. n.mu must be
+// held.
+func (n *Net) paused(host string) bool {
+	if f, ok := n.fails[host]; ok && f.n >= breakAfter {
+		if f.until.After(time.Now()) {
+			return true
+		}
+		delete(n.fails, host) // the pause is over: start counting again, so one new failure does not trip it at once
+	}
+	return false
+}
+
+// fetchRetrying is the request itself: the first attempt, and one more after a wait when the failure may pass.
+func (n *Net) fetchRetrying(key, host, u string, in reqInit) (v any, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			v, err = nil, errors.New("the answer could not be read") // waiting requests must still be released
+		}
+	}()
+	v, err = n.fetchFirst(key, host, u, in)
+	if err != nil {
+		var fe *FetchError
+		errors.As(err, &fe)
+		if !transient(err) || fe.Pending || (in.NoRetryOnTimeout && fe.Status == 0) {
+			return nil, err
+		}
+		wait := retryWait
+		if fe.RetryAfter > 0 {
+			wait = time.Duration(fe.RetryAfter) * time.Second
+		}
+		if wait > retryWaitMax {
+			wait = retryWaitMax
+		}
+		time.Sleep(wait)
+		v, err = n.fetchOnce(u, in)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return v, nil
 }
 
 func timeoutOf(in reqInit) time.Duration {

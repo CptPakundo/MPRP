@@ -33,23 +33,39 @@ func (a *Artwork) Explain(media *core.Media, found *core.Art) []string {
 		}
 	}
 	if found == nil {
-		j := a.newLookupJob(media)
-		a.mu.Lock()
-		missed, soft, closest := a.missed(j.key), a.soft[j.key], a.closest[nt]
-		a.mu.Unlock()
-		switch {
-		case missed && soft:
-			add("No match yet: a catalog was slow or offline, so it is asked again soon.")
-		case missed:
-			add("No catalog matched.")
-			if len(closest) > 0 {
-				add("Closest results: " + strings.Join(closest, "; ") + ".")
-			}
-		default:
-			add("Still being looked up.")
-		}
-		return out
+		return append(out, a.explainNoMatch(media, nt)...)
 	}
+	out = append(out, a.explainMatch(found, fx)...)
+	return append(out, a.explainDetails(media, found, nt)...)
+}
+
+// explainNoMatch says why nothing matched yet: still looking, a catalog that did not answer, or no catalog had it.
+func (a *Artwork) explainNoMatch(media *core.Media, nt string) []string {
+	var out []string
+	add := func(s string) { out = append(out, s) }
+	j := a.newLookupJob(media)
+	a.mu.Lock()
+	missed, soft, closest := a.missed(j.key), a.soft[j.key], a.closest[nt]
+	a.mu.Unlock()
+	switch {
+	case missed && soft:
+		add("No match yet: a catalog was slow or offline, so it is asked again soon.")
+	case missed:
+		add("No catalog matched.")
+		if len(closest) > 0 {
+			add("Closest results: " + strings.Join(closest, "; ") + ".")
+		}
+	default:
+		add("Still being looked up.")
+	}
+	return out
+}
+
+// explainMatch says which catalog matched and as what.
+func (a *Artwork) explainMatch(found *core.Art, fx *core.MatchFix) []string {
+	cfg := a.cfg
+	var out []string
+	add := func(s string) { out = append(out, s) }
 	if found.Source == core.NameOverride {
 		add("Cover pinned by you (Fix a match).")
 	} else {
@@ -81,6 +97,14 @@ func (a *Artwork) Explain(media *core.Media, found *core.Art) []string {
 			add("Its anime names come from AniList.")
 		}
 	}
+	return out
+}
+
+// explainDetails says where the episode title and the genres and rating came from.
+func (a *Artwork) explainDetails(media *core.Media, found *core.Art, nt string) []string {
+	cfg := a.cfg
+	var out []string
+	add := func(s string) { out = append(out, s) }
 	if ep := found.Episode; ep != nil {
 		m := "Episode title from " + ep.Source
 		if ep.Via != "" && normTitle(ep.Via) != nt {
