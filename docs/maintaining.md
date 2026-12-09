@@ -80,6 +80,17 @@ version and the maintainer's go-ahead.
       Releases are immutable: once public, a release and its tag can no longer be deleted and retagged, so a defect
       found after that means a new version ([why](decisions.md#releases)).
 4. **Read the `verify` job's log** (`gh run view --log`) and report. Nothing needs re-running locally after a release.
+   - **A bad release that is already public:** immutable releases fix the tag and the files, but the release can still
+     be deleted (its tag name can never be used again), and its title, notes, pre-release and latest flags can still
+     be edited. The program asks GitHub for the latest release, so marking the release before it as latest
+     (`gh release edit vPREVIOUS --latest`) or deleting the bad one keeps it from reaching more installs; the fix
+     ships as the next version number. Copies that already updated keep what they have. Both steps are outward-facing:
+     only with the maintainer's word.
+   - **`verify` failed after the release was public:** read which check failed. A fault of the check itself (network,
+     rate limit, runner) is followed by `gh run rerun <id> --failed` with the maintainer's word: the re-run starts
+     the `verify` job again, its draft checks only read the release, and its publish step sets the same release
+     public and latest again, so do not re-run after the latest flag was moved away. (`release` is not re-run unless
+     it failed, and it refuses a public release.) A real fault in the release is the case above.
 5. **Repository details.** A release with new features also updates the repository description and topics
    (`gh repo edit --description ... --add-topic ...`) so they name every player and system the program supports.
 

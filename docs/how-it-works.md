@@ -98,7 +98,7 @@ spelling of titles**).
   error is retried once, requests to AniList are spaced out, and a source that keeps failing is paused for a minute.
   TVmaze's search can take up to a minute for a show it has not been asked about lately: the program goes on without
   it, keeps waiting in the background, and looks the title up again as soon as the answer is in.
-- **Privacy > Look up cover art and titles online** off keeps the program fully offline (no covers, no episode titles).
+- **Privacy > Look up cover art and titles online** off stops every lookup (no covers, no episode titles).
   Otherwise the title read from your file name is sent to these services; each one has its own switch.
 
 ### Seasons
