@@ -162,6 +162,10 @@ pause bar.
   `[YTS.MX]` (not mistaken for anime), a title that ends in a year-like number, a studio possessive
   (`Studio's Show Name`), daily shows (`Show 2024.05.01 Guest`), four-digit anime episodes (`Show - 1087`,
   `S01E1000`) and Japanese `第28話` / `1000話`.
+- A stream without a title of its own is named by the last part of its web address, or by its server when there is no
+  other part. What follows a `?` or `#` (often a key) and a `user:password@` before the server are left out, so they
+  do not show on Discord or in a catalog search. The **Never show list** still looks at the whole address that MPC-HC,
+  MPC-BE, Kodi and (without a title) the MPRIS players report.
 - Camera, phone and screen-recording names, bare numbers and bare dates are never looked up, unless you name them in
   [Fix a match](#fixing-a-match).
 - **Franchise prefixes:** `Franchise Movie 15 - Subtitle` is retried by its subtitle, and a result is only accepted if it
@@ -326,8 +330,9 @@ What was tried with which player, and how, is in [What has been tried](#what-has
 - What was tried: see [What has been tried](#what-has-been-tried).
 
 ### Jellyfin and Emby
-- **Address:** type your server's address on the **Players** tab (`http://` is added if missing, and a path is kept for
-  a reverse proxy). The program asks the server whether it is Jellyfin or Emby and names the player that way.
+- **Address:** type your server's address on the **Players** tab (`http://` is added if missing, but `https://` is used
+  when the server redirects to it; a path is kept for a reverse proxy). The program asks the server whether it is
+  Jellyfin or Emby and names the player that way.
 - **Jellyfin signs in with Quick Connect:** the window shows a 6-digit code; enter it in a Jellyfin app or web page
   where you are already signed in (profile > Quick Connect). The program waits up to 10 minutes.
 - **Use a password instead** is the way for Emby (no Quick Connect) or a Jellyfin server with Quick Connect off. The

@@ -45,7 +45,7 @@ var audioExt = map[string]bool{
 // IsAudioFile reports whether a file name (or path or URL) ends like a music file: a song in a video player is shown
 // as "Listening to", and is not looked up in the movie and TV catalogs.
 func IsAudioFile(file string) bool {
-	file = withoutQuery(file)
+	file = StreamAddress(file)
 	dot := strings.LastIndexByte(file, '.')
 	if dot < 0 || strings.ContainsAny(file[dot:], `/\`) {
 		return false
@@ -53,28 +53,10 @@ func IsAudioFile(file string) bool {
 	return audioExt[strings.ToLower(file[dot:])]
 }
 
-// withoutQuery drops a URL's query or fragment.
-func withoutQuery(file string) string {
-	if i := strings.IndexAny(file, "?#"); i >= 0 && strings.Contains(file, "://") {
-		return file[:i]
-	}
-	return file
-}
-
-// StreamName cuts the query or fragment off a name that a reader took from a stream's address, so that a signed
-// address does not put its token on Discord or into the catalog searches. A name that is nothing but a query stays
-// as it is, because an empty name would hide the stream altogether.
-func StreamName(name string) string {
-	if i := strings.IndexAny(name, "?#"); i > 0 {
-		return name[:i]
-	}
-	return name
-}
-
 // MusicMedia is a song's title: its file name without folder and ending, as it is. The file-name rules for videos are
 // not used ("01 Sample Song" is a track number, not an episode).
 func MusicMedia(file string) *Media {
-	name := withoutQuery(file)
+	name := StreamAddress(file)
 	name = name[strings.LastIndexAny(name, `/\`)+1:]
 	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
 		name = name[:dot]

@@ -158,7 +158,12 @@ func ParseVariables(html string) *Info {
 	}
 	pos, _ := parseIntJS(raw["position"])
 	dur, _ := parseIntJS(raw["duration"])
-	return NewInfo(raw["file"], raw["filepath"], raw["filedir"], st, pos, dur, rate)
+	file, path, dir := streamVars(raw["file"], raw["filepath"], raw["filedir"])
+	in := NewInfo(file, path, dir, st, pos, dur, rate)
+	if isWebAddress(raw["filepath"]) {
+		in.Where = []string{raw["filepath"]} // whole, so an entry of the Never show list still finds what was cut
+	}
+	return in
 }
 
 // NewInfo builds an Info from a file name, its full path and folder (either may be empty), the playback state

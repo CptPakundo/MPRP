@@ -28,6 +28,10 @@ const jellyfinUser = "6c8f0a0b1c2d4e5f8a9b0c1d2e3f4a5b"
 func newFakeJellyfin(t *testing.T) *fakeJellyfin {
 	f := &fakeJellyfin{}
 	f.Server = newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/System/Info/Public" { // what a run asks first, without the token (an http:// address is checked)
+			fmt.Fprint(w, `{"Id":"srv1","ServerName":"Sample","ProductName":"Jellyfin Server"}`)
+			return
+		}
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.asked++

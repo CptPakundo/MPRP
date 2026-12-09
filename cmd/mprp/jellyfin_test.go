@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+	"github.com/CptPakundo/MPRP/internal/remote/remotetest"
 	"github.com/CptPakundo/MPRP/internal/store"
 )
 
@@ -19,11 +20,12 @@ import (
 // approved on the second check.
 type fakeJellyfinServer struct {
 	*httptest.Server
-	mu        sync.Mutex
-	emby      bool
-	checks    int
-	loggedOut []string // tokens signed out
-	devices   []string
+	mu         sync.Mutex
+	emby       bool
+	unapproved bool // the Quick Connect code is not approved yet (the zero value: approved at the second check)
+	checks     int
+	loggedOut  []string // tokens signed out
+	devices    []string
 }
 
 func newFakeJellyfinServer(t *testing.T, emby bool) *fakeJellyfinServer {
@@ -51,7 +53,9 @@ func newFakeJellyfinServer(t *testing.T, emby bool) *fakeJellyfinServer {
 		case path == "/QuickConnect/Initiate" && !emby:
 			fmt.Fprint(w, `{"Authenticated":false,"Secret":"qc","Code":"654321"}`)
 		case path == "/QuickConnect/Connect" && r.URL.Query().Get("secret") == "qc":
-			f.checks++
+			if !f.unapproved {
+				f.checks++
+			}
 			fmt.Fprintf(w, `{"Authenticated":%t}`, f.checks >= 2)
 		case path == "/Users/AuthenticateWithQuickConnect":
 			fmt.Fprint(w, `{"User":{"Name":"sample","Id":"u1"},"AccessToken":"tok-qc"}`)
@@ -92,11 +96,15 @@ func jellyfinTestAccount(t *testing.T) (*jellyfinAccount, *store.Store, *[]strin
 
 func TestJellyfinQuickConnectSignIn(t *testing.T) {
 	f := newFakeJellyfinServer(t, false)
+	f.unapproved = true // the user approves only once the waiting was seen
 	j, st, logs := jellyfinTestAccount(t)
 	s, err := j.signIn(strings.TrimPrefix(f.URL, "http://")) // typed without http://
 	if err != nil || s["waiting"] != true || s["code"] != "654321" || s["product"] != "Jellyfin" || s["server"] != "Sample Server" {
 		t.Fatalf("%v %v", s, err)
 	}
+	f.mu.Lock()
+	f.unapproved = false
+	f.mu.Unlock()
 	waitFor(t, "signed in", func() bool { s := j.state(); return s["signedIn"] == true && s["waiting"] == false }) // saved first, the wait ends a moment later
 	cfg := st.Config()
 	if cfg.JellyfinToken != "tok-qc" || cfg.JellyfinUser != "u1" || cfg.JellyfinAddress != f.URL || cfg.JellyfinProduct != "Jellyfin" ||
@@ -171,4 +179,114 @@ func TestJellyfinSignInProblems(t *testing.T) {
 	if _, err := j.signIn(other.URL); err == nil || !strings.Contains(err.Error(), "Could not reach") || strings.Contains(err.Error(), "127.0.0.1") {
 		t.Fatalf("nothing there (and the address is not repeated): %v", err)
 	}
+}
+
+// secureJellyfin is a Jellyfin server at remotetest.Host that redirects http to https with the given status; every
+// request of the sign-in code reaches it (they use http.DefaultTransport, which the test replaces until it ends, so
+// it must not run in parallel). While down is set, the question who the server is gets no answer.
+func secureJellyfin(t *testing.T, redirect int) (*remotetest.Site, *fakeJellyfinServer, *bool) {
+	f := newFakeJellyfinServer(t, false)
+	down := new(bool)
+	site := remotetest.New(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if *down && r.URL.Path == "/System/Info/Public" {
+			panic(http.ErrAbortHandler)
+		}
+		f.Config.Handler.ServeHTTP(w, r)
+	}), redirect)
+	site.Secrets = []string{"secret", "tok-pw", "tok-qc"}
+	old := http.DefaultTransport
+	http.DefaultTransport = site.Transport()
+	t.Cleanup(func() { http.DefaultTransport = old })
+	return site, f, down
+}
+
+func noPlainJellyfinSecrets(t *testing.T, site *remotetest.Site) {
+	t.Helper()
+	if l := site.PlainLeaks(); len(l) > 0 {
+		t.Errorf("a password or token went over plain http: %+v", l)
+	}
+}
+
+// An address typed without a scheme, on a server that redirects to https: the sign-in (Quick Connect or password)
+// is saved with the https address, and only the check of the address went over http.
+func TestJellyfinSignInIsSavedAsHTTPS(t *testing.T) {
+	for _, code := range []int{http.StatusMovedPermanently, http.StatusPermanentRedirect} {
+		site, _, _ := secureJellyfin(t, code)
+		j, st, _ := jellyfinTestAccount(t)
+		if _, err := j.signIn(remotetest.Host); err != nil {
+			t.Fatal(err)
+		}
+		waitFor(t, "signed in by Quick Connect", func() bool { return j.state()["signedIn"] == true && j.state()["waiting"] == false })
+		if got := st.Config().JellyfinAddress; got != "https://"+remotetest.Host {
+			t.Errorf("%d: Quick Connect saved %q", code, got)
+		}
+		if err := j.signOut(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := j.signInPassword(remotetest.Host, "sample", "secret"); err != nil {
+			t.Fatalf("%d: %v", code, err)
+		}
+		if got := st.Config().JellyfinAddress; got != "https://"+remotetest.Host {
+			t.Errorf("%d: the password sign-in saved %q", code, got)
+		}
+		noPlainJellyfinSecrets(t, site)
+	}
+}
+
+// A saved http:// address: signing out sends the token to https when the server redirects there, and to plain http
+// when the server does not redirect (a home server). When the address cannot be checked the token is not sent at all.
+func TestJellyfinSignOutSendsTheTokenOverHTTPSOnly(t *testing.T) {
+	signedIn := func(j *jellyfinAccount, st *store.Store) {
+		t.Helper()
+		err := st.SetHidden(jellyfinSignIn, map[string]any{"jellyfinAddress": "http://" + remotetest.Host, "jellyfinToken": "tok-pw",
+			"jellyfinUser": "u1", "jellyfinProduct": "Jellyfin"})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	logouts := func(site *remotetest.Site, scheme string) int {
+		n := 0
+		for _, r := range site.Requests() {
+			if r.Path == "/Sessions/Logout" && r.Scheme == scheme {
+				n++
+			}
+		}
+		return n
+	}
+
+	site, f, _ := secureJellyfin(t, http.StatusMovedPermanently)
+	j, _, _ := jellyfinTestAccount(t)
+	signedIn(j, j.st)
+	if err := j.signOut(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.loggedOut) != 1 || f.loggedOut[0] != "tok-pw" || logouts(site, "https") != 1 {
+		t.Errorf("the session ends at the server: %v", f.loggedOut)
+	}
+	noPlainJellyfinSecrets(t, site)
+
+	site, f, _ = secureJellyfin(t, 0) // a home server on plain http still gets its sign-out
+	j, _, _ = jellyfinTestAccount(t)
+	signedIn(j, j.st)
+	if err := j.signOut(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.loggedOut) != 1 || logouts(site, "http") != 1 {
+		t.Errorf("plain http: %v", f.loggedOut)
+	}
+
+	site, f, down := secureJellyfin(t, http.StatusMovedPermanently)
+	*down = true
+	j, st, logs := jellyfinTestAccount(t)
+	signedIn(j, st)
+	if err := j.signOut(); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.loggedOut) != 0 || logouts(site, "http")+logouts(site, "https") != 0 {
+		t.Errorf("the token went to an address that could not be checked: %v", f.loggedOut)
+	}
+	if st.Config().JellyfinToken != "" || !strings.Contains(strings.Join(*logs, "\n"), "did not confirm the sign-out") {
+		t.Errorf("the sign-in is forgotten here anyway, and the log says so: %v", *logs)
+	}
+	noPlainJellyfinSecrets(t, site)
 }

@@ -164,16 +164,15 @@ func itemNames(uri, name string, metaStr func(string) string) (file, filePath, d
 		}
 	} else if uri != "" || name == "" {
 		// a stream (or a disc): the title is the best name there is, and there is no folder
-		titled := false
 		for _, k := range []string{"title", "now_playing"} {
 			if t := metaStr(k); t != "" {
-				file, titled = t, true
+				file = t
 				break
 			}
 		}
-		if !titled {
-			file = core.StreamName(name) // the address's last part may carry a signed query
-		}
+		file = core.StreamTitle(file, uri)
+	} else {
+		file = core.StreamTitle(name, "") // the address could not be read this time
 	}
 	return file, filePath, dir
 }

@@ -33,8 +33,11 @@ const ipv6Colons = 7
 
 var (
 	// A web address keeps only its server: a user:password@ part, the path and the query go.
-	reURL    = regexp.MustCompile(`(https?://)(?:[^/\s"'@]*@)?([^/\s"']+)[^\s"']*`)
-	reServer = regexp.MustCompile(`(server) "[^"]*"`) // a server's name is often a person's or a computer's name
+	reURL = regexp.MustCompile(`(https?://)(?:[^/\s"'@]*@)?([^/\s"']+)[^\s"']*`)
+	// A file name with a query behind it ("Sample.mkv?token=..."): a stream's name, whose query is a key. The query needs
+	// a name=value pair right after the "?", so a question mark in a title or a sentence stays.
+	reFileQuery = regexp.MustCompile(`(\.[A-Za-z0-9]{2,5})(?:[?#]|%3[Ff]|%23)[A-Za-z0-9_.~%-]+=[^\s"']*`)
+	reServer    = regexp.MustCompile(`(server) "[^"]*"`) // a server's name is often a person's or a computer's name
 	// A path may contain spaces and apostrophes (a user name like O'Example), so it runs to the ": " that ends it in an
 	// error message, to a double quote, or to the end of the line. A path in single quotes is handled first
 	// (reQuotedPath): its closing quote is one that is followed by a space, punctuation or the end of the line.
@@ -59,6 +62,7 @@ var (
 // a user's computer). Titles and file names stay: they are what a report about a wrong title needs.
 func Redact(line string) string {
 	line = reURL.ReplaceAllString(line, "${1}${2}/…")
+	line = reFileQuery.ReplaceAllString(line, "${1}?…")
 	line = reFile.ReplaceAllString(line, "file://<path>")
 	line = reServer.ReplaceAllString(line, `$1 "…"`)
 	line = reQuotedPath.ReplaceAllString(line, "'<path>'$2")
