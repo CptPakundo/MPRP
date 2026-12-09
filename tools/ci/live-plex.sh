@@ -49,6 +49,6 @@ echo "sample episode: $rk"
 feed=$!
 
 MPRP_LIVE_PLAYER=Plex MPRP_LIVE_TITLE="Sample Show - S01E02" MPRP_LIVE_PLEX_ADDRESS="$P" \
-  bash "$(dirname "$0")/must-pass.sh" TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
+  bash "$(dirname "$0")/test-noskip.sh" --only TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
 
 done_file
