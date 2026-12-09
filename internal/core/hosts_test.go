@@ -92,7 +92,7 @@ func TestEveryHostIsListed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pageFiles, err := filepath.Glob(filepath.Join(root, "internal", "assets", "ui*.js")) // the script is in four files
+	pageFiles, err := filepath.Glob(filepath.Join(root, "internal", "assets", "ui*.js")) // the page script
 	if err != nil || len(pageFiles) == 0 {
 		t.Fatalf("no page script found (%v)", err)
 	}

@@ -1,6 +1,6 @@
 # The settings window's design
 
-The settings window is a local web page (`internal/assets/ui.html`, `ui.css`, and the script in `ui.js`, `ui-fix.js`, `ui-panels.js`, `ui-update.js`) in an app window of the system
+The settings window is a local web page (`internal/assets/ui.html`, `ui.css`, and the script in `ui.js`) in an app window of the system
 browser, or in a WebKit window on macOS. It looks like a quiet system settings page, not like a dashboard. The
 decision and its reason are in [decisions.md](../decisions.md#the-window-and-the-tray); this page is the working
 description for anyone who changes the page. The tokens below are the ones `ui.css` defines in `:root` (light) and in
