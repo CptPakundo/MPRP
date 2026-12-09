@@ -1,6 +1,7 @@
-// Package doclinks has only a test: every relative link in the repository's Markdown files, and every #anchor in
-// one, must resolve. It is part of the tests that tie the texts to the code (docs/development.md > Testing), and
-// .github/workflows/docs.yml runs it on every push, because a pull request that only edits documentation skips ci.yml.
+// Package doclinks has only tests: every relative link in the repository's Markdown files, and every #anchor in
+// one, must resolve; and every script a workflow or action names must exist. They are part of the tests that tie the
+// texts to the code (docs/development.md > Testing), and .github/workflows/docs.yml runs them on every push, because a
+// pull request that only edits documentation skips ci.yml.
 package doclinks
 
 import (

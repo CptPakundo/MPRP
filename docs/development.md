@@ -178,7 +178,7 @@ on every system.
 | `tools/mkrsrc` | exe resources (version info, icon, DPI manifest) |
 | `tools/mkico` | writes the icons from `internal/logo`: `internal/assets/icon.ico`, `icon-update.ico` (`-dot`), `docs/images/icon.png` (`-png`) and the macOS app icon (`-icns`); a test fails when a committed one is out of date |
 | `tools/relnotes` | the release text, rendered from the changelog |
-| `tools/doclinks` | only a test: every relative link and anchor in the Markdown files resolves |
+| `tools/doclinks` | only tests: every relative link and anchor in the Markdown files resolves; every script a workflow names exists |
 | `tools/screenshots` | `take.js` takes the README pictures, with `demo.js`'s made-up playback ([Screenshots](maintaining.md#screenshots)) |
 | `tools/downloads` | the project's own download count (on the `stats` branch; see [CI](#ci)) |
 | `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
@@ -502,6 +502,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `tools/relnotes`'s test: the release text renders from `internal/assets/changelog.json`.
 - `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in every Markdown file resolves (GitHub's
   anchor rules; links to other websites are not followed).
+- `TestWorkflowsFindTheirScripts` (`tools/doclinks`): every script, action and tool folder that `.github/` and `tools/ci` name
+  exists (the canary's `paths:` list too), and a script a workflow runs directly keeps its executable bit.
 
 ### Writing tests
 - `tools/ci/test-noskip.sh` fails CI when a test skips that should run on that OS. A new test that is Linux-only,
@@ -560,7 +562,7 @@ actions `.github/actions/build-windows` and `build-unix`, shared with `release.y
 Other workflows:
 - **`docs.yml`** (every push to a branch other than `master` and every pull request, with no paths filter): runs only
   the tests that read the documentation (`TestEverySettingIsDocumented`, `TestPlayersAreNamedEverywhere`,
-  `TestEveryHostIsListed`, `TestSecurityListsEveryHost`, `tools/relnotes`' tests and `tools/doclinks`), because `ci.yml` skips a change
+  `TestEveryHostIsListed`, `TestSecurityListsEveryHost`, `tools/relnotes`' tests and `tools/doclinks`, which also checks that the workflows find their scripts), because `ci.yml` skips a change
   that touches only documentation.
 - **`release.yml`** (on a tag): tests, builds, smoke-tests and publishes; it does not run the lint gates (they gate the
   pull request before the merge). See [maintaining.md](maintaining.md#releasing).
