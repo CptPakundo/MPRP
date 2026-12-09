@@ -122,8 +122,8 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...) |
 | `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`) |
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
-| `window.go` | the window's X quits; minimizing sends it to the tray (`minimizeToTray`) |
-| `tray.go` | the tray / menu bar icon, tooltip and menu |
+| `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |
+| `tray.go` | the tray / menu bar icon, tooltip and menu, the menu's switches, and the page icon (the logo as PNG) |
 | `accounts.go` | the `approval` helper the sign-ins share, and their common endpoints |
 | `plex.go`, `stremio.go`, `jellyfin.go` | the sign-ins |
 | `logger.go` | the log |
