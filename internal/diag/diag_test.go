@@ -23,6 +23,12 @@ func TestRedact(t *testing.T) {
 		`[2026-01-01T00:00:00.000Z] WARN Could not read /Volumes/Backup Disk/Videos: denied`:                             `[2026-01-01T00:00:00.000Z] WARN Could not read <path>: denied`,
 		`[2026-01-01T00:00:00.000Z] INFO Connected to Discord.`:                                                          `[2026-01-01T00:00:00.000Z] INFO Connected to Discord.`,
 		`[2026-01-01T00:00:00.000Z] INFO Settings available at http://127.0.0.1:47654/`:                                  `[2026-01-01T00:00:00.000Z] INFO Settings available at http://127.0.0.1:47654/…`,
+		// a stream's name loses its query; a question mark in a title or a sentence stays
+		`INFO Playing: Sample Show (mpv: "Sample.Show.S01E02.mkv?X-Token=SECRET123&sig=a/b")`: `INFO Playing: Sample Show (mpv: "Sample.Show.S01E02.mkv?…")`,
+		`INFO Playing: stream.m3u8?token=SECRET123 (state 2)`:                                 `INFO Playing: stream.m3u8?… (state 2)`,
+		`INFO Playing: Who Is Sample.Show? (2020) · S01E02`:                                   `INFO Playing: Who Is Sample.Show? (2020) · S01E02`,
+		`INFO Did Sample.mkv play? Yes. Rate=1.5 and a=b`:                                     `INFO Did Sample.mkv play? Yes. Rate=1.5 and a=b`,
+		`INFO Playing: Sample Show? rate=1 (Sample.mkv)`:                                      `INFO Playing: Sample Show? rate=1 (Sample.mkv)`,
 		// a path in quotes ends at the quote; the title next to it stays
 		`[2026-01-01T00:00:00.000Z] WARN Could not read "C:\Users\Someone\mpv.conf" for "Sample Show"`:         `[2026-01-01T00:00:00.000Z] WARN Could not read "<path>" for "Sample Show"`,
 		`[2026-01-01T00:00:00.000Z] WARN Could not read '/home/someone/.config/mpv/mpv.conf' (denied)`:         `[2026-01-01T00:00:00.000Z] WARN Could not read '<path>' (denied)`,

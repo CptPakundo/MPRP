@@ -45,7 +45,7 @@ var audioExt = map[string]bool{
 // IsAudioFile reports whether a file name (or path or URL) ends like a music file: a song in a video player is shown
 // as "Listening to", and is not looked up in the movie and TV catalogs.
 func IsAudioFile(file string) bool {
-	file = withoutQuery(file)
+	file = StreamAddress(file)
 	dot := strings.LastIndexByte(file, '.')
 	if dot < 0 || strings.ContainsAny(file[dot:], `/\`) {
 		return false
@@ -53,12 +53,27 @@ func IsAudioFile(file string) bool {
 	return audioExt[strings.ToLower(file[dot:])]
 }
 
-// withoutQuery drops a URL's query or fragment.
-func withoutQuery(file string) string {
+// StreamAddress drops the query and the fragment of a web address (text holding "://"), where a signed address keeps
+// its token. A local path or file name stays as it is: "#" and "?" are legal in file names.
+func StreamAddress(file string) string {
 	if i := strings.IndexAny(file, "?#"); i >= 0 && strings.Contains(file, "://") {
 		return file[:i]
 	}
 	return file
+}
+
+// StreamTail is the name of a stream: the last part of its address, without the query. It is empty when the address
+// ends at its server: the server's own name says nothing about the title.
+func StreamTail(addr string) string {
+	rest := strings.TrimRight(StreamAddress(addr), "/")
+	if i := strings.Index(rest, "://"); i >= 0 {
+		rest = rest[i+len("://"):]
+	}
+	i := strings.LastIndexByte(rest, '/')
+	if i < 0 {
+		return ""
+	}
+	return rest[i+1:]
 }
 
 // StreamName cuts the query or fragment off a name that a reader took from a stream's address, so that a signed
@@ -74,7 +89,7 @@ func StreamName(name string) string {
 // MusicMedia is a song's title: its file name without folder and ending, as it is. The file-name rules for videos are
 // not used ("01 Sample Song" is a track number, not an episode).
 func MusicMedia(file string) *Media {
-	name := withoutQuery(file)
+	name := StreamAddress(file)
 	name = name[strings.LastIndexAny(name, `/\`)+1:]
 	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
 		name = name[:dot]

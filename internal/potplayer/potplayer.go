@@ -56,8 +56,7 @@ func info(status, pos, dur, speed int, path, title string) *core.Info {
 		return core.NewInfo(name, "", "", state, pos, dur, rate)
 	}
 	if strings.Contains(path, "://") { // a stream: named by the last part of its address, no folder
-		u := strings.SplitN(path, "?", 2)[0]
-		return core.NewInfo(u[strings.LastIndex(u, "/")+1:], "", "", state, pos, dur, rate)
+		return core.NewInfo(core.StreamTail(path), "", "", state, pos, dur, rate)
 	}
 	file := path
 	if i := strings.LastIndexAny(path, `\/`); i >= 0 {

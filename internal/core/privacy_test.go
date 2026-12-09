@@ -212,3 +212,75 @@ func TestSourcesSendTheWindowOnlyWhatItShows(t *testing.T) {
 		t.Error("a service without a rule is always usable, an unknown one never")
 	}
 }
+
+// A stream's signed address must reach neither the name nor the folder names: MPC-HC and MPC-BE report the address as
+// it is, where a query may hold a "/". A local path keeps its "#" and "?", which are legal in file names.
+func TestParseVariablesCutsAStreamsQuery(t *testing.T) {
+	page := func(file, path, dir string) string {
+		return `<p id="file">` + file + `</p><p id="filepath">` + path + `</p><p id="filedir">` + dir +
+			`</p><p id="state">2</p><p id="position">1000</p><p id="duration">60000</p><p id="playbackrate">1</p>`
+	}
+	const secret = "SECRET123"
+	for _, c := range []struct{ name, file, path, dir, wantFile, wantDir string }{
+		{"query on the name", "Sample.Show.S01E02.mkv?X-Token=" + secret, "http://media.example/parts/1/Sample.Show.S01E02.mkv?X-Token=" + secret,
+			"", "Sample.Show.S01E02.mkv", "http://media.example/parts/1"},
+		{"the tail of a query with a slash", "b", "http://media.example/parts/Sample.Show.S01E02.mkv?sig=" + secret + "/b",
+			"", "Sample.Show.S01E02.mkv", "http://media.example/parts"},
+		{"a query that holds slashes does not make folders", "x", "http://media.example/Sample.mkv?p=/" + secret + "/x/y",
+			"http://media.example/Sample.mkv?p=/" + secret + "/x", "Sample.mkv", "http://media.example"},
+		{"a fragment", "Sample.mkv#t=" + secret, "https://media.example/v/Sample.mkv#t=" + secret, "", "Sample.mkv", "https://media.example/v"},
+		{"a playlist with a query only", "stream.m3u8?token=" + secret, "https://media.example/live/stream.m3u8?token=" + secret,
+			"", "stream.m3u8", "https://media.example/live"},
+		{"the address in the file only", "https://media.example/v/Sample.mkv?token=" + secret, "", "", "Sample.mkv", ""},
+		{"nothing but a query after the server", "?token=" + secret, "https://media.example/?token=" + secret, "", "", "https://media.example"},
+		{"a name from the player is kept", "Sample Show S01E02.mkv", "https://media.example/v/Sample%20Show%20S01E02.mkv?t=" + secret,
+			"", "Sample Show S01E02.mkv", "https://media.example/v"},
+		// local paths: nothing is cut
+		{"a local name with # and ?", "Show #1?.mkv", `D:\Videos\Sample Show\Show #1?.mkv`, `D:\Videos\Sample Show`, "Show #1?.mkv", `D:\Videos\Sample Show`},
+		{"a local folder with #", "02.mkv", `D:\Videos\Show #1\02.mkv`, `D:\Videos\Show #1`, "02.mkv", `D:\Videos\Show #1`},
+	} {
+		in := ParseVariables(page(c.file, c.path, c.dir))
+		if in == nil {
+			t.Fatalf("%s: not read", c.name)
+		}
+		if in.File != c.wantFile || in.FullDir != c.wantDir {
+			t.Errorf("%s: file %q dir %q, want %q and %q", c.name, in.File, in.FullDir, c.wantFile, c.wantDir)
+		}
+		for _, d := range in.Dir {
+			if strings.Contains(d, secret) {
+				t.Errorf("%s: folder name %q holds the token", c.name, d)
+			}
+		}
+		cfg := DefaultConfig()
+		if a := BuildActivity(in, &cfg, 1_700_000_000_000, nil, nil); a != nil {
+			if b, _ := json.Marshal(a); strings.Contains(string(b), secret) {
+				t.Errorf("%s: the status holds the token: %s", c.name, b)
+			}
+		}
+	}
+}
+
+func TestStreamAddressAndTail(t *testing.T) {
+	for _, c := range []struct{ in, cut, tail string }{
+		{"http://h/a/b.mkv?x=1#y", "http://h/a/b.mkv", "b.mkv"},
+		{"http://h/a/b.mkv#y?x=1", "http://h/a/b.mkv", "b.mkv"},
+		{"http://h/a/", "http://h/a/", "a"},
+		{"http://h", "http://h", ""},
+		{"https://h/?t=1", "https://h/", ""},
+	} {
+		if got := StreamAddress(c.in); got != c.cut {
+			t.Errorf("StreamAddress(%q) = %q, want %q", c.in, got, c.cut)
+		}
+		if got := StreamTail(c.in); got != c.tail {
+			t.Errorf("StreamTail(%q) = %q, want %q", c.in, got, c.tail)
+		}
+	}
+}
+
+func TestStreamAddressLeavesLocalNamesAlone(t *testing.T) {
+	for _, p := range []string{`D:\Videos\Show #1?.mkv`, "/home/x/Show #1?.mkv", "Show #1?.mkv"} {
+		if got := StreamAddress(p); got != p {
+			t.Errorf("StreamAddress(%q) = %q", p, got)
+		}
+	}
+}
