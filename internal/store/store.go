@@ -28,6 +28,7 @@ type Store struct {
 	mu     sync.Mutex // guards config.json: reads and changes are serialised (the window and a sign-in can save at the same moment)
 	broken []byte     // the unreadable config.json last kept as a .broken copy (it is kept once, not at every read)
 	last   []byte     // the text of config.json as last read or written successfully (nil: none, or no file)
+	held   bool       // changes to config.json fail with ErrWritesHeld (HoldWrites)
 
 	readFile  func(string) ([]byte, error) // os.ReadFile; tests replace it to make reading fail
 	retryWait time.Duration                // the pause between tries to read a file that fails
@@ -165,9 +166,31 @@ func (s *Store) brokenName() string {
 	return name
 }
 
+// ErrWritesHeld is a change to config.json made while the start holds them (HoldWrites).
+var ErrWritesHeld = errors.New("config.json is not written until this copy has shown that it runs")
+
+// HoldWrites makes every change to config.json fail with ErrWritesHeld until ReleaseWrites. After an update the
+// start holds them: if this copy does not show in time that it runs, the version before is put back and starts on
+// the same file, and may not read what this one would write (every write encrypts the sign-ins).
+func (s *Store) HoldWrites() {
+	s.mu.Lock()
+	s.held = true
+	s.mu.Unlock()
+}
+
+// ReleaseWrites lets changes to config.json be written again (HoldWrites).
+func (s *Store) ReleaseWrites() {
+	s.mu.Lock()
+	s.held = false
+	s.mu.Unlock()
+}
+
 // write saves config.json, with the sign-ins' secrets encrypted where the system can (sealSecrets). The caller holds
-// s.mu.
+// s.mu. While writes are held (HoldWrites) it writes nothing and returns ErrWritesHeld.
 func (s *Store) write(o *jsonx.Obj) error {
+	if s.held {
+		return ErrWritesHeld
+	}
 	tmp := s.File + ".tmp"
 	text := []byte(jsonx.Stringify(s.sealSecrets(o), configIndent))
 	// Flushed before the rename: after a power loss the rename can survive while unflushed data does not, which

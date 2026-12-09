@@ -50,6 +50,7 @@ type app struct {
 	stremio  *stremioAccount
 	jellyfin *jellyfinAccount
 	upd      updates
+	plan     startPlan // how this copy was started and what the start does because of it (planStart)
 	windowTracker
 
 	mu       sync.Mutex // guards tray, notifier and exe
@@ -61,80 +62,172 @@ type app struct {
 	quitDone chan struct{}
 }
 
-func run() error {
+// startFacts are what the start reads before it decides, each where run reads it.
+type startFacts struct {
+	marker   string // the automatic-update marker's version (takeAutoMarker removed it: "" none)
+	failed   string // the version update-failed names (read only with --update-failed; "" none)
+	firstRun bool   // config.json did not exist (read right after store.New)
+}
+
+// startPlan is what this start does because of how it was started, decided once (planStart).
+type startPlan struct {
+	mode       startMode
+	autoFrom   string       // the version an automatic update came from ("" none)
+	background bool         // start quietly: --background, or after an automatic update
+	failed     string       // --update-failed: the version that did not start ("" unknown)
+	rename     renameMoment // whenToRename
+	firstRun   bool
+}
+
+// planStart decides the start (pure). An automatic update leaves a marker for the copy it starts: that copy starts
+// quietly in the tray and says so once. A start without --after-update that finds one is a start by hand after that
+// copy never got going: the marker is stale (taking it removed it), so a later update by hand is not taken for an
+// automatic one.
+func planStart(m startMode, f startFacts) startPlan {
+	p := startPlan{mode: m, background: m.background, rename: whenToRename(m.afterUpdate, m.updateFailed), firstRun: f.firstRun}
+	if m.afterUpdate {
+		p.autoFrom = f.marker
+	}
+	if p.autoFrom != "" {
+		p.background = true
+	}
+	if m.updateFailed {
+		p.failed = f.failed
+	}
+	return p
+}
+
+// startLine is the start's first line in the log.
+func (p startPlan) startLine(version string) string {
+	msg := fmt.Sprintf("MPRP %s starting", version)
+	if p.autoFrom != "" {
+		msg += " after updating itself from " + p.autoFrom
+	}
+	if p.background {
+		msg += " in the background"
+	}
+	return msg + "."
+}
+
+// failedLine is the warning of a start after an update that did not start ("": none).
+func (p startPlan) failedLine(version string) string {
+	if p.failed == "" {
+		return ""
+	}
+	return "The update to " + p.failed + " did not start, so " + version + " is back. That version is not installed by itself again; a newer one will be."
+}
+
+// opensWindow says whether the start opens the settings window (openWindowSetting: "Show this window when I open the
+// app"). An update installed from the window comes back with its window (and what's new in it), whatever the setting
+// says: the window the user pressed Update in must not just vanish. An update that installed itself starts quietly
+// (background).
+func (p startPlan) opensWindow(openWindowSetting bool) bool {
+	return p.firstRun || (!p.background && (openWindowSetting || p.mode.afterUpdate))
+}
+
+// writesWait: after an update nothing is written to config.json until ipc.json shows that this copy runs (writeEarly,
+// announce).
+func (p startPlan) writesWait() bool { return p.mode.afterUpdate }
+
+// run starts the program as m says and returns once it has quit. Each step is a function below; the order of the steps
+// is the order of the start's effects.
+func run(m startMode) error {
 	former := store.FormerDataDir()
-	dir, other, moved := chooseDataDir(store.DataDir(), former, afterUpdate || updateFailed, pingExisting)
+	dir, other, moved := chooseDataDir(store.DataDir(), former, m.updating(), pingExisting)
 	if other != nil {
-		handOver(other) // a copy of the former version runs: it is the one to show
+		handOver(other, m.background) // a copy of the former version runs: it is the one to show
 		return nil
 	}
 	st, err := store.New(dir)
 	if err != nil {
 		return err
 	}
-	ipcFile := st.IPCPath()
-	firstRun := st.FirstRun()
-
+	if m.afterUpdate {
+		st.HoldWrites() // config.json waits for ipc.json (announce releases it)
+	}
+	firstRun := st.FirstRun() // before the wait: another copy can write config.json meanwhile
 	// Already running? Ask it to show its window and leave (a background start at login just leaves quietly).
-	// The named mutex closes the race of two copies starting at the same moment. Its holder may not answer yet: it is
-	// still starting (ipc.json is written once its server listens; a start at login can take seconds), or, after an
-	// update, the old copy is still on its way out. So wait for it.
+	if other := waitForRunningCopy(st); other != nil {
+		handOver(other, m.background)
+		return nil
+	}
+	a, err := newApp(st, dir, former, m)
+	if err != nil {
+		return err
+	}
+	defer a.lg.close()
+	// read after the wait: a second start that hands over must not take the marker
+	f := startFacts{marker: takeAutoMarker(st.Dir), firstRun: firstRun}
+	if m.updateFailed {
+		f.failed = failedVersion(st.Dir)
+	}
+	a.plan = planStart(m, f)
+	a.logStart(moved)
+	a.tidyUp()
+	a.writeEarly(firstRun)
+	port, err := a.serve()
+	if err != nil {
+		return err
+	}
+	a.announce(port, firstRun)
+	a.log("INFO", fmt.Sprintf("Settings available at http://127.0.0.1:%d/", port))
+	a.startServices()
+	return a.waitForQuit()
+}
+
+// waitForRunningCopy finds a copy that runs already on this data folder (nil: none, or it did not answer in time).
+// The named mutex closes the race of two copies starting at the same moment. Its holder may not answer yet: it is
+// still starting (ipc.json is written once its server listens; a start at login can take seconds), or, after an
+// update, the old copy is still on its way out. So wait for it.
+func waitForRunningCopy(st *store.Store) *ipcInfo {
+	ipcFile := st.IPCPath()
 	deadline := time.Now().Add(singleInstanceWait)
 	for !winsys.AcquireSingleInstance(st.Dir) {
 		if other := pingExisting(ipcFile); other != nil {
-			handOver(other)
-			return nil
+			return other
 		}
 		if time.Now().After(deadline) {
 			break // the holder is not answering: carry on rather than lock the user out
 		}
 		time.Sleep(singleInstancePoll)
 	}
-	if other := pingExisting(ipcFile); other != nil {
-		handOver(other)
-		return nil
-	}
+	return pingExisting(ipcFile)
+}
 
+// newApp makes the app value: the program file, the log, the window's key; the start counts as busy (no update
+// installs itself right after it).
+func newApp(st *store.Store, dir, former string, m startMode) (*app, error) {
 	exe, err := os.Executable()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	if r, err := filepath.EvalSymlinks(exe); err == nil {
 		exe = r
 	}
 	lg := newLogger(st.LogPath())
-	defer lg.close()
 	st.Log = lg.log
-	a := &app{st: st, lg: lg, log: lg.log, exe: exe, ipcFile: ipcFile, ipcFormer: formerIPC(dir, former, afterUpdate || updateFailed), browserProfile: filepath.Join(st.Dir, "window"),
+	a := &app{st: st, lg: lg, log: lg.log, exe: exe, ipcFile: st.IPCPath(), ipcFormer: formerIPC(dir, former, m.updating()), browserProfile: filepath.Join(st.Dir, "window"),
 		token: server.NewToken(), quitDone: make(chan struct{})}
 	a.busy()
+	return a, nil
+}
 
-	msg := fmt.Sprintf("MPRP %s starting", version)
-	// An automatic update leaves a marker for the copy it starts: that copy starts quietly in the tray and says so once.
-	// A start without --after-update that finds one is a start by hand after that copy never got going: the marker is
-	// stale and goes, so a later update by hand is not taken for an automatic one.
-	autoFrom := takeAutoMarker(st.Dir)
-	if !afterUpdate {
-		autoFrom = ""
-	}
-	if autoFrom != "" {
-		msg += " after updating itself from " + autoFrom
-		background = true
-	}
-	if background {
-		msg += " in the background"
-	}
-	a.log("INFO", msg+".")
+// logStart writes the start's first lines: how it started, the data folder it moved (moved; "": none), and the update
+// that did not start.
+func (a *app) logStart(moved string) {
+	a.log("INFO", a.plan.startLine(version))
 	if moved != "" {
 		a.log("INFO", moved)
 	}
-	failedUpdate := ""
-	if updateFailed {
-		if failedUpdate = failedVersion(st.Dir); failedUpdate != "" {
-			a.log("WARN", "The update to "+failedUpdate+" did not start, so "+version+" is back. That version is not installed by itself again; a newer one will be.")
-		}
+	if line := a.plan.failedLine(version); line != "" {
+		a.log("WARN", line)
 	}
-	switch whenToRename(afterUpdate, updateFailed) {
+}
+
+// tidyUp clears what came before this start: the update's leftovers and the program file's former name (at the moment
+// whenToRename gives), and a window browser left behind by a crash. The program file's path (exePath) is read after it.
+func (a *app) tidyUp() {
+	switch a.plan.rename {
 	case renameAfterHandOver:
 		// The copy that started this one keeps the old program file until this one has shown that it runs, to put it
 		// back otherwise. So the leftovers go a little later, once that copy is gone, and only then may the program
@@ -145,14 +238,16 @@ func run() error {
 		})
 	case renameAtStart:
 		a.followName()
-		exe = a.exePath()
-		updater.CleanupOld(exe)
+		updater.CleanupOld(a.exePath())
 	default:
-		updater.CleanupOld(exe)
+		updater.CleanupOld(a.exePath())
 	}
 	winsys.CloseWindowBrowser(a.browserProfile) // a window browser left behind by a crash
-	a.writeEarly(firstRun)
+}
 
+// serve makes the engine and the sign-ins and starts the local server the window talks to; it returns its port.
+func (a *app) serve() (int, error) {
+	st := a.st
 	a.eng = engine.New(st.Config(), engine.Options{Log: a.log, CacheFile: st.CachePath(), Version: version, StatsFile: st.StatsPath(),
 		MayRest: func() bool { return a.windows.Load() == 0 }, OnRest: winsys.TrimMemory})
 	a.plex = &plexAccount{st: st, eng: a.eng, log: a.log}
@@ -167,12 +262,13 @@ func run() error {
 				a.windowClosed()
 			}
 		}})
-	port, err := a.srv.Listen(preferredPort)
-	if err != nil {
-		return err
-	}
-	a.announce(port, firstRun)
-	a.log("INFO", fmt.Sprintf("Settings available at http://127.0.0.1:%d/", port))
+	return a.srv.Listen(preferredPort)
+}
+
+// startServices starts what runs once this copy has announced itself: the Plex sign-in renewal, the tray and the
+// start's notices, the run-at-login entry, Show on Discord, the window and the update checks.
+func (a *app) startServices() {
+	st := a.st
 	// renews a 7-day Plex token (plexJwt) in time; nothing otherwise (it saves the new token: so only once this copy
 	// has shown that it runs, see announce)
 	engine.Go(a.log, "The Plex sign-in renewal", func() { a.plex.keepFresh(context.Background(), 0) })
@@ -181,17 +277,19 @@ func run() error {
 	a.mu.Lock()
 	a.tray = t
 	a.mu.Unlock()
-	if failedUpdate != "" {
-		a.notify("MPRP could not update to "+failedUpdate, "The new version did not start, so "+version+" is back.")
+	if a.plan.failed != "" {
+		a.notify("MPRP could not update to "+a.plan.failed, "The new version did not start, so "+version+" is back.")
 	}
-	if autoFrom != "" {
-		if !a.notify("MPRP updated to "+version, "Installed by itself (you had "+autoFrom+"). Click here to see what's new.") {
+	if a.plan.autoFrom != "" {
+		if !a.notify("MPRP updated to "+version, "Installed by itself (you had "+a.plan.autoFrom+"). Click here to see what's new.") {
 			a.log("INFO", "No notice of the automatic update was shown (no notifications here).")
 		}
 	}
 
 	// The registry is the source of truth for "start with Windows"; keep its path pointing at this copy of the program.
-	// An entry of the program's former name is carried over first (it does nothing when there is none).
+	// An entry of the program's former name is carried over first (it does nothing when there is none). The path is
+	// read once, here: after tidyUp, which may have renamed the program file.
+	exe := a.exePath()
 	engine.Go(a.log, "The run-at-login entry", func() {
 		if note := winsys.MigrateAutoStart(exe); note != "" {
 			a.log("INFO", note)
@@ -203,14 +301,14 @@ func run() error {
 	if st.App().StartPresence {
 		a.eng.Start()
 	}
-	// An update installed from the window comes back with its window (and what's new in it), whatever "Show this
-	// window when I open the app" says: the window the user pressed Update in must not just vanish. An update that
-	// installed itself set background above.
-	if firstRun || (!background && (st.App().OpenWindow || afterUpdate)) {
+	if a.plan.opensWindow(st.App().OpenWindow) {
 		a.openWindow()
 	}
 	a.scheduleUpdateChecks()
+}
 
+// waitForQuit waits until the program quits (the window's or the tray's Quit, or a signal), then closes the server.
+func (a *app) waitForQuit() error {
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
 	select {
@@ -254,17 +352,20 @@ func (a *app) getTray() *winsys.Tray {
 // The start's own changes to config.json (startWrites) are made before this copy announces itself (writeIPC), except
 // after an update: every write encrypts the sign-ins (on Windows), and if this copy does not show in time that it runs,
 // the version before is put back and starts again on the same file, and may not read them (a version from before the
-// encryption would take the encrypted text for its tokens). So after an update nothing is written until then.
+// encryption would take the encrypted text for its tokens). So after an update nothing is written until then, and run
+// holds the writes (Store.HoldWrites) so that one made too early fails instead.
 func (a *app) writeEarly(firstRun bool) {
-	if !afterUpdate {
+	if !a.plan.writesWait() {
 		a.startWrites(firstRun)
 	}
 }
 
-// announce writes ipc.json, which shows that this copy runs, then makes the writes that waited for it (writeEarly).
+// announce writes ipc.json, which shows that this copy runs, then lets config.json be written (Store.ReleaseWrites)
+// and makes the writes that waited for it (writeEarly).
 func (a *app) announce(port int, firstRun bool) {
 	a.writeIPC(port)
-	if afterUpdate {
+	a.st.ReleaseWrites()
+	if a.plan.writesWait() {
 		a.startWrites(firstRun)
 	}
 }

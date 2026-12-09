@@ -28,8 +28,8 @@ func prepareSystem() {
 // it to the front (which a program without windows of its own ignores). So this process hands over to a detached copy
 // and leaves; opening the app again starts a new short-lived copy, which finds the running one and asks it for its
 // window. Started at login (--background) or with MPRP_FOREGROUND set, the program simply runs.
-func detach() bool {
-	if background || serve || afterUpdate || os.Getenv("MPRP_FOREGROUND") != "" {
+func detach(m startMode) bool {
+	if m.background || m.serve || m.afterUpdate || os.Getenv("MPRP_FOREGROUND") != "" {
 		return false
 	}
 	exe, err := os.Executable()

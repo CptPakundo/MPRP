@@ -117,8 +117,8 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 ### The program: `cmd/mprp`
 | File | Job |
 |---|---|
-| `main.go` | flags, single instance, `var version` |
-| `app.go` | the `app` type: start-up and quit order |
+| `main.go` | the command line (`startMode`), a running copy found and asked for its window, `var version` |
+| `app.go` | the `app` type: the start plan (`startPlan`) and the start's steps, the quit |
 | `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...) |
 | `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`) |
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
@@ -431,7 +431,8 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 - **Hand-over** (`handOverTo` in `cmd/mprp/update.go`): the old copy frees the window, tray, port and
   single-instance lock and waits for the new copy's `ipc.json`. If it does not come, it puts the old program file back,
   writes `update-failed` (the version, which is not installed by itself again) and starts itself again with
-  `--update-failed`.
+  `--update-failed`. On the new copy's side, config.json is held (`Store.HoldWrites`) until its `ipc.json` is written:
+  the old version, if put back, must be able to read the file.
 - **The program file's former name** (`selfrename.go`): an install from before the rename keeps its file name across
   in-app updates (`MPCvibedRPC.exe`, `MPCvibedRPC-linux-amd64`, ...). `followName` gives such a file (exact name; any
   case on Windows) the current release name, at a normal start, or after an update once the hand-over is over
