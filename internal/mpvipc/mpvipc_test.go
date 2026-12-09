@@ -99,6 +99,11 @@ func TestQueryProperties(t *testing.T) {
 			"path": "https://example.com/video.mp4?token=abc123", "filename": "video.mp4?token=abc123",
 			"media-title": "video.mp4?token=abc123", "pause": false, "speed": 1.0, "idle-active": false,
 		}, func(got *Info) bool { return got.File == "video.mp4" }},
+		// mpv decodes the address before it takes the last part, so a "%2F" in the key cuts it there
+		{"untitled stream with a slash in its key", map[string]any{
+			"path": "https://example.com/video.mp4?sig=ab%2Fabc123%3D", "filename": "abc123=",
+			"media-title": "abc123=", "pause": false, "speed": 1.0, "idle-active": false,
+		}, func(got *Info) bool { return got.File == "video.mp4" }},
 		{"stream title with a question mark stays", map[string]any{
 			"path": "https://example.com/video.mp4?token=abc123", "filename": "video.mp4?token=abc123",
 			"media-title": "Sample Movie (2020)?", "pause": false, "speed": 1.0, "idle-active": false,

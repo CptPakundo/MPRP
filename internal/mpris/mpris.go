@@ -123,12 +123,16 @@ func ToInfo(props map[string]any) *core.Info {
 		state = core.StatePaused
 	}
 	file, filePath, dir := title, "", ""
+	var where []string
 	if u, err := url.Parse(link); err == nil && u.Scheme == "file" && u.Path != "" {
 		filePath = u.Path
 		i := strings.LastIndex(filePath, "/")
 		dir, file = filePath[:i], filePath[i+1:]
 	} else if file == "" {
-		file = core.StreamName(link) // a stream without a title: its address is the best name there is, without a signed query
+		file = core.StreamTail(link) // a stream without a title: its address is the best name there is
+		where = []string{link}       // whole, for the Never show list
+	} else {
+		file = core.StreamTitle(file, link) // some players give the address's last part, with its query, as the title
 	}
 	pos, _ := number(props["Position"])
 	dur, _ := number(meta["mpris:length"])
@@ -136,7 +140,9 @@ func ToInfo(props map[string]any) *core.Info {
 	if !ok || !(rate > 0) {
 		rate = 1
 	}
-	return core.NewInfo(file, filePath, dir, state, int(pos/microsPerMs), int(dur/microsPerMs), rate)
+	in := core.NewInfo(file, filePath, dir, state, int(pos/microsPerMs), int(dur/microsPerMs), rate)
+	in.Where = where
+	return in
 }
 
 // number reads any D-Bus number (players disagree on the types of Position and mpris:length).

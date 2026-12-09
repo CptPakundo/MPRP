@@ -53,39 +53,6 @@ func IsAudioFile(file string) bool {
 	return audioExt[strings.ToLower(file[dot:])]
 }
 
-// StreamAddress drops the query and the fragment of a web address (text holding "://"), where a signed address keeps
-// its token. A local path or file name stays as it is: "#" and "?" are legal in file names.
-func StreamAddress(file string) string {
-	if i := strings.IndexAny(file, "?#"); i >= 0 && strings.Contains(file, "://") {
-		return file[:i]
-	}
-	return file
-}
-
-// StreamTail is the name of a stream: the last part of its address, without the query. It is empty when the address
-// ends at its server: the server's own name says nothing about the title.
-func StreamTail(addr string) string {
-	rest := strings.TrimRight(StreamAddress(addr), "/")
-	if i := strings.Index(rest, "://"); i >= 0 {
-		rest = rest[i+len("://"):]
-	}
-	i := strings.LastIndexByte(rest, '/')
-	if i < 0 {
-		return ""
-	}
-	return rest[i+1:]
-}
-
-// StreamName cuts the query or fragment off a name that a reader took from a stream's address, so that a signed
-// address does not put its token on Discord or into the catalog searches. A name that is nothing but a query stays
-// as it is, because an empty name would hide the stream altogether.
-func StreamName(name string) string {
-	if i := strings.IndexAny(name, "?#"); i > 0 {
-		return name[:i]
-	}
-	return name
-}
-
 // MusicMedia is a song's title: its file name without folder and ending, as it is. The file-name rules for videos are
 // not used ("01 Sample Song" is a track number, not an episode).
 func MusicMedia(file string) *Media {

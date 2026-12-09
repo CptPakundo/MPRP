@@ -67,7 +67,8 @@ type bench struct {
 	tries []try
 	logs  []string
 	end   try // what the watcher showed when it was stopped
-	// probes counts the asks of /System/Info/Public: a run checks an http:// address once, before it sends the token
+	// probes counts the asks of /System/Info/Public: a run checks an http:// address before it sends the token, at its
+	// start and again after a failure
 	probes int
 }
 
@@ -126,8 +127,14 @@ func (b *bench) check(want []try, logs []string) {
 	b.t.Helper()
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.probes != 1 {
-		b.t.Errorf("the address was checked %d times, want once at the start of the run", b.probes)
+	probes := 1
+	for _, w := range want {
+		if w.problem != "" { // the request before this one failed
+			probes++
+		}
+	}
+	if b.probes != probes {
+		b.t.Errorf("the address was checked %d times, want %d: at the start and after each failure", b.probes, probes)
 	}
 	if !sameTries(b.tries, want) {
 		b.t.Errorf("requests:\n%s\nwant:\n%s", lines(b.tries), lines(want))

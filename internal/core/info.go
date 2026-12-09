@@ -159,31 +159,11 @@ func ParseVariables(html string) *Info {
 	pos, _ := parseIntJS(raw["position"])
 	dur, _ := parseIntJS(raw["duration"])
 	file, path, dir := streamVars(raw["file"], raw["filepath"], raw["filedir"])
-	return NewInfo(file, path, dir, st, pos, dur, rate)
-}
-
-// streamVars takes a stream's signed query out of the variables a player reported: the address (the path, or the file
-// when only it holds one) and the folder lose it, and the name is the last part of the cut address. A local path is
-// not touched.
-func streamVars(file, path, dir string) (string, string, string) {
-	dir = StreamAddress(dir)
-	switch {
-	case strings.Contains(path, "://"):
-		return streamFile(file, path), StreamAddress(path), dir
-	case strings.Contains(file, "://"):
-		return StreamTail(file), path, dir
+	in := NewInfo(file, path, dir, st, pos, dur, rate)
+	if isWebAddress(raw["filepath"]) {
+		in.Where = []string{raw["filepath"]} // whole, so an entry of the Never show list still finds what was cut
 	}
-	return file, path, dir
-}
-
-// streamFile keeps the name a player gave for a stream unless it is, or lies in, the address's query; then the name
-// is the last part of the address.
-func streamFile(file, addr string) string {
-	i := strings.IndexAny(addr, "?#")
-	if file != "" && !strings.ContainsAny(file, "?#") && (i < 0 || !strings.Contains(addr[i:], file)) {
-		return file
-	}
-	return StreamTail(addr)
+	return in
 }
 
 // NewInfo builds an Info from a file name, its full path and folder (either may be empty), the playback state

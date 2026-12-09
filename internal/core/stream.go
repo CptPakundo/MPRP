@@ -1,0 +1,151 @@
+package core
+
+import (
+	"regexp"
+	"strconv"
+	"strings"
+	"unicode/utf8"
+)
+
+// ---- streams: a name from a web address, without its key or sign-in -----------------------------------------
+//
+// A web address often carries a secret: a signed query ("?token=..."), or "user:password@" before the server. Players
+// build names from addresses in different ways (whole or the last part, decoded or not), so every reader passes the
+// name and the address through here before the name reaches the status, a catalog or the log.
+
+var (
+	reWebAddr = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9+.-]*://`)
+	// reNameKey is a name with a query or fragment behind it, for when the address is not known ("Sample.mkv?token=x").
+	// It needs an ending or a name without spaces before it, and a name=value pair right after the "?": a question mark
+	// or "#" in a title stays.
+	reNameKey = regexp.MustCompile(`(?s)^([^?#]*\.[A-Za-z0-9]{2,5}|[^\s?#]*)[?#][A-Za-z0-9_.~%-]+=.*$`)
+	// rePathSignIn is the path of an IPTV server's stream, which holds the user's name and password as folders:
+	// /movie/<user>/<password>/<number>.mkv, or without the first part.
+	rePathSignIn = regexp.MustCompile(`^/(?:(?:live|movie|series|timeshift)/[^/]+/[^/]+/\d{4,}|[^/]+/[^/]+/\d{5,})(?:\.\w+)?$`)
+)
+
+// isWebAddress reports whether s is an address with a scheme ("https://..."), other than a local file's.
+func isWebAddress(s string) bool {
+	return reWebAddr.MatchString(s) && !strings.HasPrefix(strings.ToLower(s), "file://")
+}
+
+// cutAddress takes a web address apart: the part up to the server ("https://"), the sign-in before the server
+// ("user:password@", or ""), the server with its path, and the query or fragment with its "?" or "#" (or "").
+func cutAddress(addr string) (scheme, signIn, rest, query string) {
+	i := strings.Index(addr, "://") + len("://")
+	scheme, rest = addr[:i], addr[i:]
+	if q := strings.IndexAny(rest, "?#"); q >= 0 {
+		rest, query = rest[:q], rest[q:]
+	}
+	server, _, _ := strings.Cut(rest, "/")
+	if at := strings.LastIndexByte(server, '@'); at >= 0 {
+		signIn, rest = rest[:at+1], rest[at+1:]
+	}
+	return scheme, signIn, rest, query
+}
+
+// StreamAddress is a web address without its query, its fragment and a sign-in before the server. A local path or file
+// name stays as it is: "#" and "?" are legal in file names.
+func StreamAddress(addr string) string {
+	if !isWebAddress(addr) {
+		return addr
+	}
+	scheme, _, rest, _ := cutAddress(addr)
+	return scheme + rest
+}
+
+// StreamTail names a stream by its address: the last part of its path, decoded, or the server when there is no path.
+func StreamTail(addr string) string {
+	if !isWebAddress(addr) {
+		return cutNameKey(addr)
+	}
+	_, _, rest, _ := cutAddress(addr)
+	server, path, _ := strings.Cut(rest, "/")
+	path = strings.TrimRight(unescapePercent(path), "/")
+	if name := cutNameKey(path[strings.LastIndexByte(path, '/')+1:]); name != "" {
+		return name
+	}
+	return server
+}
+
+// StreamTitle is the name a player reports for the stream at addr (which may be unknown, ""). A name that the player
+// took from the address together with its query or sign-in is replaced by StreamTail; a real title stays.
+func StreamTitle(name, addr string) string {
+	if name == "" {
+		return ""
+	}
+	if !isWebAddress(addr) {
+		return cutNameKey(name)
+	}
+	if fromSecret(name, addr) {
+		return StreamTail(addr)
+	}
+	if name = cutNameKey(name); name == "" {
+		return StreamTail(addr)
+	}
+	return name
+}
+
+// fromSecret reports whether a name is the address itself or an end of it, which takes in the query, or holds its
+// sign-in or query. Players decode an address before or after they cut the name off it, so the name is compared with
+// both forms. A text that only equals a value in the query ("?title=Sample Show") is a title.
+func fromSecret(name, addr string) bool {
+	scheme, signIn, rest, query := cutAddress(addr)
+	name = spaced(name)
+	holds := func(secret string) bool { return len(secret) > 1 && strings.Contains(name, spaced(secret)) }
+	for _, form := range []func(string) string{func(s string) string { return s }, unescapePercent} {
+		path, q := form(scheme+rest), form(query)
+		if name == spaced(path) || holds(q) || holds(form(signIn)) {
+			return true
+		}
+		if before, ok := strings.CutSuffix(spaced(path+q), name); ok && (strings.HasSuffix(before, "/") || strings.HasSuffix(before, "\\")) {
+			return true
+		}
+	}
+	return false
+}
+
+// spaced writes the "+" of a query as the space it stands for.
+func spaced(s string) string { return strings.ReplaceAll(s, "+", " ") }
+
+// cutNameKey cuts a query or fragment off a file name; see reNameKey.
+func cutNameKey(name string) string { return reNameKey.ReplaceAllString(name, "$1") }
+
+// unescapePercent decodes the %xx escapes of an address; what is not an escape stays, and so does the whole text when
+// the result is not readable text.
+func unescapePercent(s string) string {
+	if !strings.Contains(s, "%") {
+		return s
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		if s[i] == '%' && i+2 < len(s) {
+			if n, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
+				b.WriteByte(byte(n))
+				i += 2
+				continue
+			}
+		}
+		b.WriteByte(s[i])
+	}
+	if !utf8.ValidString(b.String()) {
+		return s
+	}
+	return b.String()
+}
+
+// streamVars takes the secrets out of the variables MPC reports for a stream: the name, the address and the folder. An
+// address whose folders are a sign-in (rePathSignIn) gives no folders at all. A local path is not touched.
+func streamVars(file, path, dir string) (string, string, string) {
+	switch {
+	case isWebAddress(path):
+		name, addr := StreamTitle(file, path), StreamAddress(path)
+		if _, _, rest, _ := cutAddress(addr); rePathSignIn.MatchString(rest[strings.IndexByte(rest+"/", '/'):]) {
+			return name, "", ""
+		}
+		return name, addr, StreamAddress(dir)
+	case isWebAddress(file):
+		return StreamTail(file), path, StreamAddress(dir)
+	}
+	return file, path, StreamAddress(dir)
+}

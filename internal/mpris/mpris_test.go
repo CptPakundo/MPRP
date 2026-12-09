@@ -86,17 +86,22 @@ func TestToInfo(t *testing.T) {
 	}
 	// a stream without a title
 	in = ToInfo(map[string]any{"PlaybackStatus": "Playing", "Metadata": meta("xesam:url", "https://example.com/v.mp4")})
-	if in.File != "https://example.com/v.mp4" {
+	if in.File != "v.mp4" {
 		t.Errorf("untitled stream: %+v", in)
 	}
 	// a signed address without a title shows no token; a title keeps its question mark
 	in = ToInfo(map[string]any{"PlaybackStatus": "Playing", "Metadata": meta("xesam:url", "https://example.com/v.mp4?token=abc123#t=5")})
-	if in.File != "https://example.com/v.mp4" {
+	if in.File != "v.mp4" || len(in.Where) != 1 || in.Where[0] != "https://example.com/v.mp4?token=abc123#t=5" {
 		t.Errorf("signed untitled stream: %+v", in)
 	}
 	in = ToInfo(map[string]any{"PlaybackStatus": "Playing", "Metadata": meta("xesam:url", "https://example.com/v.mp4?token=abc123", "xesam:title", "Sample Movie (2020)?")})
 	if in.File != "Sample Movie (2020)?" {
 		t.Errorf("titled stream: %+v", in)
+	}
+	// mpv's plugin gives the address's last part as the title when the stream has none
+	in = ToInfo(map[string]any{"PlaybackStatus": "Playing", "Metadata": meta("xesam:url", "https://example.com/v.mp4?token=abc123", "xesam:title", "v.mp4?token=abc123")})
+	if in.File != "v.mp4" {
+		t.Errorf("a title that is the address's last part: %+v", in)
 	}
 	// a title without a URL (some players leave the URL out)
 	in = ToInfo(map[string]any{"PlaybackStatus": "Playing", "Metadata": meta("xesam:title", "Sample Show S01E03")})

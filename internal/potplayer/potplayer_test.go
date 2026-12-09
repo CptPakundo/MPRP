@@ -16,6 +16,7 @@ func TestInfo(t *testing.T) {
 		{"paused, faster", 1, 5000, 60000, 1500, `D:\Videos\Sample Movie (2020).mp4`, "", "Sample Movie (2020).mp4", `D:\Videos`, 1, 1.5},
 		{"a stream has no folder", 2, 0, 0, 0, "https://media.example/live/stream.m3u8", "", "stream.m3u8", "", 2, 1},
 		{"a stream's query and fragment stay out", 2, 0, 0, 0, "https://media.example/live/stream.m3u8?token=SECRET#frag", "", "stream.m3u8", "", 2, 1},
+		{"a stream with nothing after its server", 2, 0, 0, 0, "http://me:SECRET@media.example:8000", "", "media.example:8000", "", 2, 1},
 		{"no path: the title", 2, 1000, 2000, 0, "", "Sample Movie (2020).mkv - PotPlayer", "Sample Movie (2020).mkv", "", 2, 1},
 		{"stopped, empty window", 0, 0, 0, 1000, "", "PotPlayer", "", "", 0, 1},
 		{"nonsense answers", 7, -5, -1, 99999, "", "", "", "", -1, 1},

@@ -152,12 +152,16 @@ func TestStream(t *testing.T) {
 
 // An untitled stream shows its name without the signed query; a title with a question mark stays whole.
 func TestStreamQuery(t *testing.T) {
-	pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
-		{"type":"leaf","id":"5","name":"video.mp4","uri":"https://example.com/video.mp4?token=abc123","current":"current","duration":-1}]}]}`
-	for _, c := range []struct{ meta, want string }{
-		{`{"filename":"video.mp4?token=abc123"}`, "video.mp4"},
-		{`{"filename":"video.mp4?token=abc123","title":"Sample Movie (2020)?"}`, "Sample Movie (2020)?"},
+	const signed = "https://example.com/video.mp4?token=abc123"
+	for _, c := range []struct{ uri, meta, want string }{
+		{signed, `{"filename":"video.mp4?token=abc123"}`, "video.mp4"},
+		{signed, `{"filename":"video.mp4?token=abc123","title":"Sample Movie (2020)?"}`, "Sample Movie (2020)?"},
+		{signed, `{"filename":"video.mp4","title":"video.mp4?token=abc123"}`, "video.mp4"},
+		{"https://example.com/video.mp4?sig=ab/abc123", `{"filename":"abc123"}`, "video.mp4"},
+		{"", `{"filename":"video.mp4?token=abc123"}`, "video.mp4"}, // the playlist does not say what plays
 	} {
+		pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
+			{"type":"leaf","id":"5","name":"video.mp4","uri":"` + c.uri + `","current":"current","duration":-1}]}]}`
 		st := `{"apiversion":3,"state":"playing","time":12,"length":0,"position":0,"rate":1,"currentplid":5,
 			"information":{"category":{"meta":` + c.meta + `}}}`
 		f := newFakeVLC(t, "pw", st, pl)

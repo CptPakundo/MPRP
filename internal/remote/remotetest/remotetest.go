@@ -43,6 +43,7 @@ type Site struct {
 	mu       sync.Mutex
 	reqs     []Request
 	redirect int
+	noTLS    bool // https does not answer
 }
 
 // New starts the server. A request over http is answered with a redirect to https, with that status (0: none, and the
@@ -53,15 +54,32 @@ func New(t *testing.T, h http.Handler, redirect int) *Site {
 		scheme := r.Header.Get(schemeHeader)
 		body, _ := io.ReadAll(r.Body)
 		r.Body = io.NopCloser(bytes.NewReader(body))
+		redirect, noTLS := s.mode()
 		s.record(Request{Scheme: scheme, Method: r.Method, Path: r.URL.Path, Leaked: s.carries(r, body)})
-		if scheme == "http" && s.redirect != 0 {
-			http.Redirect(w, r, "https://"+Host+r.URL.RequestURI(), s.redirect)
+		if scheme == "http" && redirect != 0 {
+			http.Redirect(w, r, "https://"+Host+r.URL.RequestURI(), redirect)
 			return
+		}
+		if scheme == "https" && noTLS {
+			panic(http.ErrAbortHandler) // the connection is cut
 		}
 		h.ServeHTTP(w, r)
 	}))
 	t.Cleanup(func() { s.base.CloseIdleConnections(); s.srv.Close() })
 	return s
+}
+
+// Change sets anew how the server answers: the redirect as in New, and whether https answers at all.
+func (s *Site) Change(redirect int, https bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.redirect, s.noTLS = redirect, !https
+}
+
+func (s *Site) mode() (redirect int, noTLS bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.redirect, s.noTLS
 }
 
 func (s *Site) record(r Request) { s.mu.Lock(); s.reqs = append(s.reqs, r); s.mu.Unlock() }

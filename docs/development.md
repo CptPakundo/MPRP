@@ -295,7 +295,8 @@ reads what plays.
   only under `/emby`, which is then kept in `jellyfinAddress`). When an `http://` address answers over https (a
   redirect on the same host), `Find` makes the base https; `Client.Upgraded` does the same check, without a token, before
   the watcher's first request and a sign-out, and without an answer the token is not sent (the watcher retries as after any
-  failure). The password and the tokens never go over plain http to a server that redirects.
+  failure). The watcher checks again after a failure, and when the server begins to redirect while it runs (the request
+  that meets the redirect has gone over http).
 - **Sign-in:** Jellyfin uses Quick Connect (`/QuickConnect/Initiate`, `Connect`, `/Users/AuthenticateWithQuickConnect`;
   the user enters the code in a Jellyfin app). Emby, or Quick Connect off: `/Users/AuthenticateByName` (the password is
   passed on once, never kept). Sign-out and Restore defaults call `/Sessions/Logout`.
@@ -481,7 +482,8 @@ Model a player with a local status page on VLC or Kodi (a port and a password); 
 tests named catch a missed step.
 1. **Its reader:** a package `internal/<name>` that asks the player and returns a `core.Info`, with unit tests on
    recorded-style answers and typed errors for what the user must fix (a refused password, another program on the
-   port), as `internal/vlchttp` does.
+   port), as `internal/vlchttp` does. A stream's name goes through `core.StreamTitle` (or `core.StreamTail`): its
+   address may hold a key or a password.
 2. **Its settings** ([A new setting](#a-new-setting)): the fields in `core.Config` > `Settings` with `reach:"players"`
    and their defaults in `DefaultConfig()` (`config.go`); their `Field`s in `store/schema.go` under Players > On this
    computer (an empty password means "don't look for it"); their rows in `docs/config.md`

@@ -144,7 +144,7 @@ func TestWatcherDoesNotSendTheTokenWhenTheAddressCannotBeChecked(t *testing.T) {
 	site, c, down := secureSite(t, http.StatusMovedPermanently)
 	down.Store(true)
 	w := newSecureWatcher(c)
-	runFor(t, w, func() bool { return countRequests(site, 0, "/System/Info/Public", "") >= 3 })
+	runFor(t, w, func() bool { return countRequests(site, 0, "/System/Info/Public", "") >= 3 && w.Problem() != "" })
 	if got := countRequests(site, 0, "/Sessions", ""); got != 0 {
 		t.Fatalf("%d session request(s) with the token while the address could not be checked", got)
 	}
@@ -154,6 +154,33 @@ func TestWatcherDoesNotSendTheTokenWhenTheAddressCannotBeChecked(t *testing.T) {
 	down.Store(false)
 	runFor(t, w, func() bool { return countRequests(site, 0, "/Sessions", "https") >= 2 })
 	noPlainSecrets(t, site)
+}
+
+// A server that changes while the watcher runs is followed: one that no longer offers https is asked over http again,
+// and one that begins to redirect gets the token over https from the next request on.
+func TestWatcherFollowsAServerThatChanges(t *testing.T) {
+	site, c, _ := secureSite(t, http.StatusMovedPermanently)
+	w := newSecureWatcher(c)
+	sessions := func(scheme string, n int) func() bool {
+		from := len(site.Requests())
+		return func() bool { return countRequests(site, from, "/Sessions", scheme) >= n }
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	ended := make(chan struct{})
+	go func() { w.Run(ctx); close(ended) }()
+	defer func() { cancel(); <-ended }()
+	waitUntil(t, sessions("https", 2))
+
+	site.Change(0, false)
+	waitUntil(t, sessions("http", 3))
+	waitUntil(t, func() bool { return w.Now() != nil })
+
+	site.Change(http.StatusMovedPermanently, true)
+	from := len(site.Requests())
+	waitUntil(t, sessions("https", 5))
+	if n := countRequests(site, from, "/Sessions", "http"); n > 2 { // one that was under way, and the one that meets the redirect
+		t.Errorf("%d requests with the token over http after the server began to redirect, want 2 at most", n)
+	}
 }
 
 func newSecureWatcher(c *Client) *Watcher {
@@ -168,12 +195,16 @@ func runFor(t *testing.T, w *Watcher, done func() bool) {
 	ended := make(chan struct{})
 	go func() { w.Run(ctx); close(ended) }()
 	defer func() { cancel(); <-ended }()
-	deadline := time.Now().Add(5 * time.Second)
-	for !done() {
+	waitUntil(t, done)
+}
+
+// waitUntil waits until done is true, and fails the test after a few seconds.
+func waitUntil(t *testing.T, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("timed out waiting for the watcher")
 		}
-		time.Sleep(5 * time.Millisecond)
 	}
 }
 

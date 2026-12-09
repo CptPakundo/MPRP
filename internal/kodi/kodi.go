@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"regexp"
 	"strings"
 	"time"
 
@@ -150,18 +151,25 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	return info(it.Item, state, st.Time.ms(), st.TotalTime.ms(), rate), nil
 }
 
+// reShare is a file on a network share or in an archive, whose name Kodi keeps as it is (a web address is encoded).
+var reShare = regexp.MustCompile(`(?i)^(?:smb|nfs|afp|sftp|ftps?|file|special|zip|rar)://`)
+
 // info writes a library item the way a well-named file would be called ("Sample Show - S01E02 - Title", "Sample
 // Movie (2020)"), so the usual parsing and lookups apply; a file outside the library is read like any local file.
 // Kodi's path of the file goes to Where, for the Never show list.
 func info(it item, state, pos, dur int, rate float64) *core.Info {
 	file := it.File
-	name, path := file, ""
-	if web := strings.HasPrefix(file, "http://") || strings.HasPrefix(file, "https://"); web {
-		name = core.StreamTail(strings.SplitN(file, "|", 2)[0]) // "|" starts the request headers Kodi keeps in an address
-	} else if strings.Contains(file, "://") {
-		// a network share or an add-on: named by the last part, no folder ("#" and "|" are legal in a file's name)
+	name, path, addr := file, "", ""
+	if reShare.MatchString(file) {
+		// a network share: named by the last part, no folder ("#" and "|" are legal in a file's name)
 		u := strings.SplitN(file, "?", 2)[0]
 		name = u[strings.LastIndex(u, "/")+1:]
+	} else if strings.Contains(file, "://") {
+		addr, _, _ = strings.Cut(file, "|") // "|" starts the request headers Kodi keeps in an address
+		name = ""
+		if !strings.HasSuffix(core.StreamAddress(addr), "/") { // else the title or the label says more
+			name = core.StreamTail(addr)
+		}
 	} else if i := strings.LastIndexAny(file, `\/`); i >= 0 {
 		name, path = file[i+1:], file
 	}
@@ -173,9 +181,9 @@ func info(it item, state, pos, dur int, rate float64) *core.Info {
 	case it.Type == "movie" && title != "":
 		name, path = core.MovieName(title, it.Year), ""
 	case name == "" && title != "":
-		name = title
+		name = core.StreamTitle(title, addr)
 	case name == "":
-		name = core.CleanTitle(it.Label)
+		name = core.StreamTitle(core.CleanTitle(it.Label), addr)
 	}
 	in := core.NewInfo(name, path, "", state, pos, dur, rate)
 	if file != "" {
