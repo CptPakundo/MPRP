@@ -92,11 +92,16 @@ func TestEveryHostIsListed(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"ui.html", "ui.css", "ui.js"} {
-		page, err := os.ReadFile(filepath.Join(root, "internal", "assets", name))
+	pageFiles, err := filepath.Glob(filepath.Join(root, "internal", "assets", "ui*.js")) // the script is in four files
+	if err != nil || len(pageFiles) == 0 {
+		t.Fatalf("no page script found (%v)", err)
+	}
+	for _, p := range append([]string{filepath.Join(root, "internal", "assets", "ui.html"), filepath.Join(root, "internal", "assets", "ui.css")}, pageFiles...) {
+		page, err := os.ReadFile(p)
 		if err != nil {
 			t.Fatal(err)
 		}
+		name := filepath.Base(p)
 		for _, u := range urlRE.FindAllString(string(page), -1) {
 			add(u, name)
 		}

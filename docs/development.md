@@ -152,7 +152,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the window's layout and the field kinds (`schema.go`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
-| `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
+| `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js` with `ui-fix.js`, `ui-panels.js`, `ui-update.js` joined into one script, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
 | `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`): the only code that closes other programs and writes their settings |
 | `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
@@ -420,7 +420,7 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 ## Updates
 [Users' view](troubleshooting.md#updates).
 - **When:** as the program starts, then every six hours by the wall clock (`scheduleUpdateChecks`).
-- **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui.js`: Update now or Not now, once
+- **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui-update.js`: Update now or Not now, once
   per version; the notice at the top brings it back).
 - **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `autoEnabled`): at a quiet
   moment (`quietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
@@ -456,7 +456,7 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 4. Setup support in `playersetup` if the player needs switching on.
 5. A live run in `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its
    bus-name part in `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the lists below.
-6. Every place that lists players: `ui.html` and `ui.js` (welcome card, "No player is answering" card, "Nothing
+6. Every place that lists players: `ui.html` and the page script (`ui*.js`) (welcome card, "No player is answering" card, "Nothing
    playing" hint, Privacy "What else leaves this PC"; the macOS and Linux texts are in `OS_TEXT`), the README (tagline,
    What you get, Getting started, the Players table, Help), `docs/how-it-works.md` (Players in detail),
    `docs/troubleshooting.md`, `docs/development.md` (Where things are), `docs/config.md`, the help texts in
@@ -510,8 +510,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `TestPlayersAreNamedEverywhere` (`cmd/mprp`): every text that lists the players names them all.
 - `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
   page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
-- `TestPageScriptParses` (`internal/assets`): `node --check` on `ui.js` (skips without Node.js).
-- `TestPageBehaviour` (`internal/assets`): runs `ui.js` in a small fake DOM with a stubbed `fetch`
+- `TestPageScriptParses` (`internal/assets`): `node --check` on the joined script (`assets.JS`; skips without Node.js).
+- `TestPageBehaviour` (`internal/assets`): runs the joined script in a small fake DOM with a stubbed `fetch`
   (`testdata/page_test.js`): the saver, the status sync, Text lines and Fix a match; it also runs the shared text-lines
   table (`internal/core/testdata/lines.json`, which `TestExpandFollowsTheSharedTable` runs through the program's own
   code), so the page's sample and the card fill a line alike. Skips without Node.js.
@@ -692,7 +692,7 @@ Testing:
 - One run's memory reading misleads (the garbage collector runs when it likes): compare several runs side by side.
 - `filepath.Base` does not split Windows paths (with backslashes) on Linux, so code that reads a player's file path
   must not rely on it when the path came from a Windows player.
-- An apostrophe inside a single-quoted JavaScript string in `ui.js` ends the string early and breaks the whole
+- An apostrophe inside a single-quoted JavaScript string in the page script (`ui*.js`) ends the string early and breaks the whole
   settings page (`TestPageScriptParses` catches it).
 
 Code:

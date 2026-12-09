@@ -6,13 +6,26 @@ import _ "embed"
 //go:embed ui.html
 var UI string
 
-// CSS and JS are the page's style sheet and script, served as /ui.css and /ui.js (the page policy allows no inline ones).
+// CSS is the page's style sheet, served as /ui.css (the page policy allows no inline ones).
 //
 //go:embed ui.css
 var CSS string
 
+// JS is the page's script, served as /ui.js: its four files joined in this order (one script, one scope: ui.js opens the
+// closure the others run in, and ui-update.js closes it and starts the page). Only the joined text parses.
+var JS = jsBase + jsFix + jsPanels + jsUpdate
+
 //go:embed ui.js
-var JS string
+var jsBase string
+
+//go:embed ui-fix.js
+var jsFix string
+
+//go:embed ui-panels.js
+var jsPanels string
+
+//go:embed ui-update.js
+var jsUpdate string
 
 //go:embed icon.ico
 var Icon []byte

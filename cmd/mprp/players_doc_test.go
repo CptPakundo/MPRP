@@ -16,13 +16,21 @@ func TestPlayersAreNamedEverywhere(t *testing.T) {
 		"docs/how-it-works.md", "docs/troubleshooting.md", "docs/development.md", "docs/config.md",
 		"cmd/mprp/main.go",          // the header comment
 		"tools/mkrsrc/main.go",      // the exe's file description
-		"internal/assets/ui.js",     // the welcome and help texts
+		"internal/assets/ui*.js",    // the welcome and help texts (the page script's four files, read as one text)
 		"internal/engine/engine.go", // the package comment and Status.Player
 	}
 	for _, f := range files {
-		b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(f)))
-		if err != nil {
-			t.Fatal(err)
+		matches, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(f)))
+		if err != nil || len(matches) == 0 {
+			t.Fatalf("%s: no file (%v)", f, err)
+		}
+		var b []byte
+		for _, m := range matches {
+			part, err := os.ReadFile(m)
+			if err != nil {
+				t.Fatal(err)
+			}
+			b = append(b, part...)
 		}
 		for _, p := range players {
 			if !strings.Contains(string(b), p) {
