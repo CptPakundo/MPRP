@@ -156,6 +156,9 @@ type Server struct {
 	Product string // Jellyfin or Emby
 }
 
+// publicInfo is the page on which a server says who it is to anyone.
+const publicInfo = "/System/Info/Public"
+
 // Find asks the address who it is. An Emby server that only answers under /emby is found there, and Base is changed
 // to match. A server that answers over https to an http:// address (a redirect) is used over https: Find carries no
 // token, so it is the one request that may find this out before a password or token is sent.
@@ -170,7 +173,7 @@ func (c *Client) Find(ctx context.Context) (*Server, error) {
 			Version     string `json:"Version"`
 			ProductName string `json:"ProductName"`
 		}
-		res, err := cc.do(ctx, "GET", "/System/Info/Public", "", nil, &r)
+		res, err := cc.do(ctx, "GET", publicInfo, "", nil, &r)
 		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
@@ -196,24 +199,20 @@ func (c *Client) Find(ctx context.Context) (*Server, error) {
 	return nil, lastErr
 }
 
-// Upgraded is the client to send a token with. An http:// base is first checked with Find (no token): when the server
-// redirects to https, the token goes there. When Find fails, so does Upgraded, and the token is not sent to an
-// address that could not be checked. An https base is returned as it is.
+// Upgraded is the client to send a token with. An http:// base is first asked for its public page, without the token:
+// when the server redirects to https, the token goes there. Only the way the answer came matters, not what it says (a
+// proxy may block that page). Without an answer Upgraded fails, and the token is not sent to an address that could not
+// be checked. An https base is returned as it is.
 func (c *Client) Upgraded(ctx context.Context) (*Client, error) {
 	if !strings.HasPrefix(c.Base, "http://") {
 		return c, nil
 	}
-	probe := *c
-	if _, err := probe.Find(ctx); err != nil {
-		if errors.Is(err, ErrToken) { // a refusal of the question without a token is not a refusal of the sign-in
-			err = ErrNotServer
-		}
+	res, err := c.do(ctx, "GET", publicInfo, "", nil, nil)
+	if res == nil {
 		return nil, err
 	}
 	up := *c
-	if strings.HasPrefix(probe.Base, "https://") {
-		up.Base = "https://" + strings.TrimPrefix(c.Base, "http://")
-	}
+	up.Base = secureBase(c.Base, res)
 	return &up, nil
 }
 

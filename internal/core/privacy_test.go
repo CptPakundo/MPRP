@@ -235,6 +235,7 @@ func TestParseVariablesCutsAStreamsQuery(t *testing.T) {
 		{"nothing but a query after the server", "?token=" + secret, "https://media.example/?token=" + secret, "", "", "https://media.example"},
 		{"a name from the player is kept", "Sample Show S01E02.mkv", "https://media.example/v/Sample%20Show%20S01E02.mkv?t=" + secret,
 			"", "Sample Show S01E02.mkv", "https://media.example/v"},
+		{"the address in the folder only", "Sample.mkv", "", "https://media.example/v?token=" + secret, "Sample.mkv", "https://media.example/v"},
 		// local paths: nothing is cut
 		{"a local name with # and ?", "Show #1?.mkv", `D:\Videos\Sample Show\Show #1?.mkv`, `D:\Videos\Sample Show`, "Show #1?.mkv", `D:\Videos\Sample Show`},
 		{"a local folder with #", "02.mkv", `D:\Videos\Show #1\02.mkv`, `D:\Videos\Show #1`, "02.mkv", `D:\Videos\Show #1`},

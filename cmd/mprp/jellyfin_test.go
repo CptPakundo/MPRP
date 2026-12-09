@@ -20,11 +20,12 @@ import (
 // approved on the second check.
 type fakeJellyfinServer struct {
 	*httptest.Server
-	mu        sync.Mutex
-	emby      bool
-	checks    int
-	loggedOut []string // tokens signed out
-	devices   []string
+	mu         sync.Mutex
+	emby       bool
+	unapproved bool // the Quick Connect code is not approved yet (the zero value: approved at the second check)
+	checks     int
+	loggedOut  []string // tokens signed out
+	devices    []string
 }
 
 func newFakeJellyfinServer(t *testing.T, emby bool) *fakeJellyfinServer {
@@ -52,7 +53,9 @@ func newFakeJellyfinServer(t *testing.T, emby bool) *fakeJellyfinServer {
 		case path == "/QuickConnect/Initiate" && !emby:
 			fmt.Fprint(w, `{"Authenticated":false,"Secret":"qc","Code":"654321"}`)
 		case path == "/QuickConnect/Connect" && r.URL.Query().Get("secret") == "qc":
-			f.checks++
+			if !f.unapproved {
+				f.checks++
+			}
 			fmt.Fprintf(w, `{"Authenticated":%t}`, f.checks >= 2)
 		case path == "/Users/AuthenticateWithQuickConnect":
 			fmt.Fprint(w, `{"User":{"Name":"sample","Id":"u1"},"AccessToken":"tok-qc"}`)
@@ -93,11 +96,15 @@ func jellyfinTestAccount(t *testing.T) (*jellyfinAccount, *store.Store, *[]strin
 
 func TestJellyfinQuickConnectSignIn(t *testing.T) {
 	f := newFakeJellyfinServer(t, false)
+	f.unapproved = true // the user approves only once the waiting was seen
 	j, st, logs := jellyfinTestAccount(t)
 	s, err := j.signIn(strings.TrimPrefix(f.URL, "http://")) // typed without http://
 	if err != nil || s["waiting"] != true || s["code"] != "654321" || s["product"] != "Jellyfin" || s["server"] != "Sample Server" {
 		t.Fatalf("%v %v", s, err)
 	}
+	f.mu.Lock()
+	f.unapproved = false
+	f.mu.Unlock()
 	waitFor(t, "signed in", func() bool { s := j.state(); return s["signedIn"] == true && s["waiting"] == false }) // saved first, the wait ends a moment later
 	cfg := st.Config()
 	if cfg.JellyfinToken != "tok-qc" || cfg.JellyfinUser != "u1" || cfg.JellyfinAddress != f.URL || cfg.JellyfinProduct != "Jellyfin" ||
@@ -176,14 +183,13 @@ func TestJellyfinSignInProblems(t *testing.T) {
 
 // secureJellyfin is a Jellyfin server at remotetest.Host that redirects http to https with the given status; every
 // request of the sign-in code reaches it (they use http.DefaultTransport, which the test replaces until it ends, so
-// it must not run in parallel). down makes the question who the server is fail.
+// it must not run in parallel). While down is set, the question who the server is gets no answer.
 func secureJellyfin(t *testing.T, redirect int) (*remotetest.Site, *fakeJellyfinServer, *bool) {
 	f := newFakeJellyfinServer(t, false)
 	down := new(bool)
 	site := remotetest.New(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if *down && r.URL.Path == "/System/Info/Public" {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+			panic(http.ErrAbortHandler)
 		}
 		f.Config.Handler.ServeHTTP(w, r)
 	}), redirect)

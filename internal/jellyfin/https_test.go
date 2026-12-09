@@ -16,14 +16,13 @@ import (
 // the token must go over https only: nothing but the question who the server is may ever be sent over plain http.
 
 // secureSite is a Jellyfin server at remotetest.Host that redirects from http with the given status (0: it does not),
-// and a client with an http:// base on it. down makes the question who the server is fail.
+// and a client with an http:// base on it. While down is set, the question who the server is gets no answer.
 func secureSite(t *testing.T, redirect int) (site *remotetest.Site, c *Client, down *atomic.Bool) {
 	f := newFake(t, false)
 	down = &atomic.Bool{}
 	h := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if down.Load() && r.URL.Path == "/System/Info/Public" {
-			w.WriteHeader(http.StatusInternalServerError)
-			return
+			panic(http.ErrAbortHandler)
 		}
 		f.Config.Handler.ServeHTTP(w, r)
 	})
@@ -96,6 +95,24 @@ func TestAPlainHTTPServerStillWorks(t *testing.T) {
 	if first := site.Requests()[n]; first.Path != "/System/Info/Public" || first.Leaked {
 		t.Errorf("a run starts with the check of the address, without the token: %+v", first)
 	}
+	if w.Now() == nil {
+		t.Error("the server answers, so the watcher shows it")
+	}
+}
+
+// A proxy in front of a home server may block the page that says who the server is: the answer still shows that the
+// address is plain http, so the token goes there as before.
+func TestABlockedPublicPageDoesNotStopTheWatcher(t *testing.T) {
+	f := newFake(t, false)
+	site := remotetest.New(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == publicInfo {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		f.Config.Handler.ServeHTTP(w, r)
+	}), 0)
+	w := newSecureWatcher(&Client{Base: "http://" + remotetest.Host, DeviceID: "sample-device", Version: "0.0.0", HTTP: site.Client()})
+	runFor(t, w, func() bool { return countRequests(site, 0, "/Sessions", "http") >= 2 })
 	if w.Now() == nil {
 		t.Error("the server answers, so the watcher shows it")
 	}

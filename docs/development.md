@@ -294,7 +294,7 @@ reads what plays.
 - **Server:** the user types its address on the Players tab; `/System/Info/Public` says which it is (Emby may answer
   only under `/emby`, which is then kept in `jellyfinAddress`). When an `http://` address answers over https (a
   redirect on the same host), `Find` makes the base https; `Client.Upgraded` does the same check, without a token, before
-  the watcher's first request and a sign-out, and when it fails the token is not sent (the watcher retries as after any
+  the watcher's first request and a sign-out, and without an answer the token is not sent (the watcher retries as after any
   failure). The password and the tokens never go over plain http to a server that redirects.
 - **Sign-in:** Jellyfin uses Quick Connect (`/QuickConnect/Initiate`, `Connect`, `/Users/AuthenticateWithQuickConnect`;
   the user enters the code in a Jellyfin app). Emby, or Quick Connect off: `/Users/AuthenticateByName` (the password is

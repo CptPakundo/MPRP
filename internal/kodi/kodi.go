@@ -156,9 +156,12 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 func info(it item, state, pos, dur int, rate float64) *core.Info {
 	file := it.File
 	name, path := file, ""
-	if strings.Contains(file, "://") {
-		// a network share or an add-on: named by the last part, no folder; "|" starts the request headers Kodi keeps in an address
-		name = core.StreamTail(strings.SplitN(file, "|", 2)[0])
+	if web := strings.HasPrefix(file, "http://") || strings.HasPrefix(file, "https://"); web {
+		name = core.StreamTail(strings.SplitN(file, "|", 2)[0]) // "|" starts the request headers Kodi keeps in an address
+	} else if strings.Contains(file, "://") {
+		// a network share or an add-on: named by the last part, no folder ("#" and "|" are legal in a file's name)
+		u := strings.SplitN(file, "?", 2)[0]
+		name = u[strings.LastIndex(u, "/")+1:]
 	} else if i := strings.LastIndexAny(file, `\/`); i >= 0 {
 		name, path = file[i+1:], file
 	}
