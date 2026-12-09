@@ -164,6 +164,7 @@ on every system.
 | File | Job |
 |---|---|
 | `tray.go` (`TrayOptions`), `tray_windows.go` | the tray (Windows) |
+| `win32_windows.go` | every Win32 function the package calls (the DLLs and their procs) and the numbers and structures more than one Windows file uses; a number only one feature uses stays in that feature's file |
 | `run.go` | helper commands without a console, the running players, system details for diagnostics |
 | `macapp_darwin.go` | macOS (cgo only): the menu bar icon, the settings window (WebKit) and the notifications (`UNUserNotificationCenter`, only as an app bundle) |
 | `window.go`, `browser*.go` | the window's browser, opening a URL or folder |

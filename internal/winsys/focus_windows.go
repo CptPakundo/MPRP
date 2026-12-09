@@ -10,15 +10,6 @@ import (
 )
 
 var (
-	// user32 and pSetForegroundWindow are declared in tray_windows.go
-	pEnumWindows              = user32.NewProc("EnumWindows")
-	pGetWindowThreadProcessID = user32.NewProc("GetWindowThreadProcessId")
-	pIsWindowVisible          = user32.NewProc("IsWindowVisible")
-	pGetWindowTextLengthW     = user32.NewProc("GetWindowTextLengthW")
-	pIsIconic                 = user32.NewProc("IsIconic")
-	pShowWindow               = user32.NewProc("ShowWindow")
-	pAllowSetForegroundWindow = user32.NewProc("AllowSetForegroundWindow")
-
 	// made once: callbacks are never freed
 	enumWindowsCallback = syscall.NewCallback(collectWindow)
 	// one enumeration at a time: the callback has no argument of its own
@@ -68,10 +59,8 @@ const (
 )
 
 var (
-	pGetWindow        = user32.NewProc("GetWindow")
-	pGetWindowLongPtr = user32.NewProc("GetWindowLongPtrW")
-	gwlStyle          = ^uintptr(15) // GWL_STYLE (-16)
-	gwlExStyle        = ^uintptr(19) // GWL_EXSTYLE (-20)
+	gwlStyle   = ^uintptr(15) // GWL_STYLE (-16)
+	gwlExStyle = ^uintptr(19) // GWL_EXSTYLE (-20)
 )
 
 // describeWindow reads what topWindow holds about the window hwnd (a window that is gone has pid 0).
@@ -165,8 +154,6 @@ func findWindow(profileDir string) (topWindow, bool) {
 func AllowForeground(pid int) {
 	pAllowSetForegroundWindow.Call(uintptr(pid))
 }
-
-var pIsWindow = user32.NewProc("IsWindow")
 
 // SettingsWindow is the handle of the settings window (0: none is open), for WindowState and CloseWindow.
 func SettingsWindow(profileDir string) uintptr {

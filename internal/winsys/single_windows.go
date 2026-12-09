@@ -32,7 +32,7 @@ func AcquireSingleInstance(dir string) bool {
 	var held []syscall.Handle
 	for _, n := range instanceNames() {
 		name, _ := syscall.UTF16PtrFromString(n)
-		h, _, err := kernel32.NewProc("CreateMutexW").Call(0, 0, uintptr(unsafe.Pointer(name)))
+		h, _, err := pCreateMutex.Call(0, 0, uintptr(unsafe.Pointer(name)))
 		if h == 0 {
 			continue // cannot tell: do not lock ourselves out
 		}

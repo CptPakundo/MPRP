@@ -16,40 +16,8 @@ import (
 // The tray icon is a plain Win32 notification-area icon driven by a hidden window, with no helper process and no
 // libraries beyond the system's own DLLs.
 
-var (
-	user32   = syscall.NewLazyDLL("user32.dll")
-	shell32  = syscall.NewLazyDLL("shell32.dll")
-	kernel32 = syscall.NewLazyDLL("kernel32.dll")
-
-	pRegisterClassEx       = user32.NewProc("RegisterClassExW")
-	pCreateWindowEx        = user32.NewProc("CreateWindowExW")
-	pDefWindowProc         = user32.NewProc("DefWindowProcW")
-	pDestroyWindow         = user32.NewProc("DestroyWindow")
-	pGetMessage            = user32.NewProc("GetMessageW")
-	pTranslateMessage      = user32.NewProc("TranslateMessage")
-	pDispatchMessage       = user32.NewProc("DispatchMessageW")
-	pPostMessage           = user32.NewProc("PostMessageW")
-	pPostQuitMessage       = user32.NewProc("PostQuitMessage")
-	pRegisterWindowMessage = user32.NewProc("RegisterWindowMessageW")
-	pCreatePopupMenu       = user32.NewProc("CreatePopupMenu")
-	pAppendMenu            = user32.NewProc("AppendMenuW")
-	pDestroyMenu           = user32.NewProc("DestroyMenu")
-	pSetMenuDefaultItem    = user32.NewProc("SetMenuDefaultItem")
-	pTrackPopupMenu        = user32.NewProc("TrackPopupMenu")
-	pGetCursorPos          = user32.NewProc("GetCursorPos")
-	pSetForegroundWindow   = user32.NewProc("SetForegroundWindow")
-	pLoadImage             = user32.NewProc("LoadImageW")
-	pDestroyIcon           = user32.NewProc("DestroyIcon")
-	pGetSystemMetrics      = user32.NewProc("GetSystemMetrics")
-	pSetTimer              = user32.NewProc("SetTimer")
-	pKillTimer             = user32.NewProc("KillTimer")
-	pShellNotifyIcon       = shell32.NewProc("Shell_NotifyIconW")
-	pGetModuleHandle       = kernel32.NewProc("GetModuleHandleW")
-)
-
 const (
 	wmDestroy           = 0x0002
-	wmClose             = 0x0010
 	wmCommand           = 0x0111
 	wmTimer             = 0x0113
 	wmLButtonDbl        = 0x0203
@@ -90,33 +58,6 @@ const (
 	// Close waits this long for the tray thread to finish before it gives up.
 	trayCloseWait = 1500 * time.Millisecond
 )
-
-type wndClassEx struct {
-	cbSize        uint32
-	style         uint32
-	lpfnWndProc   uintptr
-	cbClsExtra    int32
-	cbWndExtra    int32
-	hInstance     uintptr
-	hIcon         uintptr
-	hCursor       uintptr
-	hbrBackground uintptr
-	lpszMenuName  *uint16
-	lpszClassName *uint16
-	hIconSm       uintptr
-}
-
-type point struct{ x, y int32 }
-
-type msg struct {
-	hwnd    uintptr
-	message uint32
-	wParam  uintptr
-	lParam  uintptr
-	time    uint32
-	pt      point
-	_       uint32
-}
 
 type notifyIconData struct {
 	cbSize           uint32

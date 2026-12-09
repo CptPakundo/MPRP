@@ -10,18 +10,12 @@ import (
 	"unsafe"
 )
 
-var (
-	ntdll                      = syscall.NewLazyDLL("ntdll.dll")
-	pNtQueryInformationProcess = ntdll.NewProc("NtQueryInformationProcess")
-)
-
 const (
-	processTerminate               = 0x0001
-	processQueryLimitedInformation = 0x1000
-	processCommandLineInformation  = 60 // available since Windows 8.1
-	statusInfoLengthMismatch       = 0xC0000004
-	statusBufferTooSmall           = 0xC0000023
-	maxCommandLineBytes            = 1 << 20 // a command line longer than this is not read
+	processTerminate              = 0x0001
+	processCommandLineInformation = 60 // available since Windows 8.1
+	statusInfoLengthMismatch      = 0xC0000004
+	statusBufferTooSmall          = 0xC0000023
+	maxCommandLineBytes           = 1 << 20 // a command line longer than this is not read
 )
 
 // browserExes are the programs OpenWindow may start the settings window with.
