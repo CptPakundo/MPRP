@@ -170,3 +170,26 @@ func TestStreamLine(t *testing.T) {
 		}
 	}
 }
+
+// Where the status is or will be sent, the line names Discord's Share my activity switch (Discord takes the status and
+// shows nothing when it is off); where it is not sent, it does not.
+func TestDiscordLinesNameShareMyActivity(t *testing.T) {
+	const hint = "Share my activity (User Settings > Activity Privacy)"
+	for _, c := range []struct {
+		running bool
+		s       engine.Status
+		state   string
+		hint    bool
+	}{
+		{true, engine.Status{Running: true, Discord: "connected"}, "ok", true},
+		{true, engine.Status{Running: true, Discord: "standby"}, "ok", true},
+		{true, engine.Status{Running: true, Discord: "waiting"}, "problem", false},
+		{true, engine.Status{}, "ok", false},
+		{false, engine.Status{Running: true}, "problem", false},
+	} {
+		got := discordLines(c.running, c.s)
+		if len(got) != 1 || got[0].State != c.state || strings.Contains(got[0].Text, hint) != c.hint {
+			t.Errorf("running=%v %+v: %+v", c.running, c.s, got)
+		}
+	}
+}

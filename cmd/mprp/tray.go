@@ -49,7 +49,11 @@ func trayTooltip(s engine.Status) string {
 	case s.NowPlaying != nil:
 		t += *s.NowPlaying
 	case s.Discord == "connected" || s.Discord == "standby":
-		t += "Ready"
+		if s.PlayerAnswers {
+			t += "Nothing playing"
+		} else {
+			t += "No player found"
+		}
 	default:
 		t += "Waiting for Discord"
 	}
