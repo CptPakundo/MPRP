@@ -6,8 +6,10 @@ import (
 	"bytes"
 	"encoding/binary"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"unsafe"
@@ -82,6 +84,90 @@ func TestKeeperThreadRunsAndEnds(t *testing.T) {
 	}
 	if currentKeeper() != nil {
 		t.Error("a keeping is still current")
+	}
+}
+
+// keeperEndsWithin is how long a keeping's thread or loop may take to end in the tests.
+const keeperEndsWithin = 5 * time.Second
+
+// A keeping that starts after StopWindowIcon says so (nil) and ends at once: NameWindow does not wait for it for good.
+func TestKeeperThreadNotTakenAfterStop(t *testing.T) {
+	StopWindowIcon()
+	defer StopWindowIcon()
+	ready := make(chan *iconKeeper, 1)
+	go keepWindowIcons(filepath.Join(t.TempDir(), "window"), "", func(string, string) {}, iconGen.Load()-1, ready)
+	select {
+	case k := <-ready:
+		if k != nil {
+			t.Error("a keeping started after StopWindowIcon was taken")
+		}
+	case <-time.After(keeperEndsWithin):
+		t.Fatal("a keeping that was not taken never said so")
+	}
+	if currentKeeper() != nil {
+		t.Error("a keeping is current after StopWindowIcon")
+	}
+}
+
+// The loop ends when waiting for events fails, and says so.
+func TestIconKeeperLoopEndsWhenWaitingFails(t *testing.T) {
+	f, k := newFakeKeeper()
+	k.wait = func(uintptr) uintptr { return waitFailed }
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		var m msg
+		k.run(&m)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(keeperEndsWithin):
+		t.Fatal("the loop went on after waiting failed")
+	}
+	if len(f.logs) != 1 || f.logs[0] != "INFO The settings window's icon is no longer looked after: waiting for events failed." {
+		t.Errorf("log %q", f.logs)
+	}
+}
+
+// A window asked for makes the loop look at all windows at once, even without the shell hook (whose timed looks need
+// it), and wmQuit (StopWindowIcon) ends the loop, which says so. Runs on a real message queue, with a hidden window of
+// its own so that there is a window to look at.
+func TestIconKeeperLoopLooksWhenAWindowIsAsked(t *testing.T) {
+	f, k := newFakeKeeper()
+	f.deaf = true
+	var looked atomic.Int32
+	k.visible = func(uintptr) bool { looked.Add(1); return false }
+	k.wait = waitForMessages
+	cls := shellWindowClass()
+	if cls == nil {
+		t.Fatal("the hidden window's class could not be registered")
+	}
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		var m msg
+		pPeekMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmNoRemove) // makes the thread's message queue
+		inst, _, _ := pGetModuleHandle.Call(0)
+		if w, _, _ := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsPopup, 0, 0, 0, 0, 0, 0, inst, 0); w != 0 {
+			defer pDestroyWindow.Call(w)
+		}
+		tid, _, _ := pGetCurrentThread.Call()
+		pPostThreadMessage.Call(tid, wmWindowAsked, 0, 0)
+		pPostThreadMessage.Call(tid, wmQuit, 0, 0)
+		k.run(&m)
+	}()
+	select {
+	case <-ended:
+	case <-time.After(keeperEndsWithin):
+		t.Fatal("the loop did not end on wmQuit")
+	}
+	if looked.Load() == 0 {
+		t.Error("no window was looked at after a window was asked for")
+	}
+	if n := len(f.logs); n == 0 || f.logs[n-1] != "INFO The settings window's icon is no longer looked after: the program quits." {
+		t.Errorf("log %q", f.logs)
 	}
 }
 

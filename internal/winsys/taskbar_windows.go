@@ -218,6 +218,28 @@ func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen in
 	var m msg
 	pPeekMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmNoRemove) // makes the thread's message queue
 	tid, _, _ := pGetCurrentThread.Call()
+	k := newIconKeeper(profileDir, exe, log, tid)
+	defer close(k.done)
+	if cls := shellWindowClass(); cls != nil && shellHookMessage() != 0 {
+		inst, _, _ := pGetModuleHandle.Call(0)
+		k.hidden, _, _ = pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsPopup, 0, 0, 0, 0, 0, 0, inst, 0)
+	}
+	if k.hidden != 0 {
+		defer pDestroyWindow.Call(k.hidden)
+	}
+	if !startKeeper(k, gen) {
+		ready <- nil
+		return
+	}
+	defer endKeeper(k)
+	defer k.setListening(false)
+	ready <- k
+	k.run(&m)
+}
+
+// newIconKeeper makes the keeping for the window profile profileDir with Windows' own functions, for the thread tid
+// (its end posts wmQuit there). Its shell hook goes to its hidden window, which the thread makes.
+func newIconKeeper(profileDir, exe string, log func(level, msg string), tid uintptr) *iconKeeper {
 	// the identity is made for each window it names: the program may have renamed its file meanwhile (SetProgramFile)
 	identity := func() []windowString {
 		if p, err := executable(); err == nil {
@@ -238,28 +260,28 @@ func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen in
 		iconsLoaded: haveWindowIcons,
 		hook:        hookProcess,
 		unhook:      unhookProcess,
+		wait:        waitForMessages,
 		end:         func() { pPostThreadMessage.Call(tid, wmQuit, 0, 0) },
 		done:        make(chan struct{})}
-	defer close(k.done)
-	if cls := shellWindowClass(); cls != nil && shellHookMessage() != 0 {
-		inst, _, _ := pGetModuleHandle.Call(0)
-		k.hidden, _, _ = pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), 0, wsPopup, 0, 0, 0, 0, 0, 0, inst, 0)
-	}
 	k.listen = func() bool {
 		r, _, _ := pRegisterShellHook.Call(k.hidden)
 		return k.hidden != 0 && r != 0
 	}
 	k.unlisten = func() { pDeregisterShellHook.Call(k.hidden) }
-	if k.hidden != 0 {
-		defer pDestroyWindow.Call(k.hidden)
-	}
-	if !startKeeper(k, gen) {
-		ready <- nil
-		return
-	}
-	defer endKeeper(k)
-	defer k.setListening(false)
-	ready <- k
+	return k
+}
+
+// waitForMessages waits up to ms milliseconds (infinite: for good) for a message to this thread's queue, and returns
+// what MsgWaitForMultipleObjects does (waitTimeout, waitFailed, or that one came).
+func waitForMessages(ms uintptr) uintptr {
+	r, _, _ := pMsgWaitForObjects.Call(0, 0, 0, ms, qsAllInput)
+	return r
+}
+
+// run is the keeping's message loop, on the thread whose queue m is read from: it waits for the next message, or
+// until all windows are to be looked at again (keepWait), stops listening when there is nothing to listen for
+// (keepIdle), and returns when waiting fails or StopWindowIcon posts wmQuit.
+func (k *iconKeeper) run(m *msg) {
 	for {
 		now := time.Now()
 		if k.armed.Load() {
@@ -281,10 +303,9 @@ func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen in
 		if wait >= 0 {
 			ms = uintptr(wait / time.Millisecond)
 		}
-		r, _, _ := pMsgWaitForObjects.Call(0, 0, 0, ms, qsAllInput)
-		switch r {
+		switch k.wait(ms) {
 		case waitFailed:
-			log("INFO", "The settings window's icon is no longer looked after: waiting for events failed.")
+			k.log("INFO", "The settings window's icon is no longer looked after: waiting for events failed.")
 			return
 		case waitTimeout:
 			if k.armed.Load() {
@@ -293,19 +314,19 @@ func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen in
 			continue
 		}
 		for {
-			if got, _, _ := pPeekMessage.Call(uintptr(unsafe.Pointer(&m)), 0, 0, 0, pmRemove); got == 0 {
+			if got, _, _ := pPeekMessage.Call(uintptr(unsafe.Pointer(m)), 0, 0, 0, pmRemove); got == 0 {
 				break
 			}
 			switch {
 			case m.message == wmQuit: // StopWindowIcon
-				log("INFO", "The settings window's icon is no longer looked after: the program quits.")
+				k.log("INFO", "The settings window's icon is no longer looked after: the program quits.")
 				return
 			case m.hwnd == 0 && m.message == wmWindowAsked:
 				k.windowAsked(time.Now())
 				k.sweep(topWindowHandles())
 			default:
-				pTranslateMessage.Call(uintptr(unsafe.Pointer(&m)))
-				pDispatchMessage.Call(uintptr(unsafe.Pointer(&m)))
+				pTranslateMessage.Call(uintptr(unsafe.Pointer(m)))
+				pDispatchMessage.Call(uintptr(unsafe.Pointer(m)))
 			}
 		}
 	}

@@ -141,8 +141,9 @@ func (c *fixCount) add(now time.Time) bool {
 // window, ours tells whether a process uses the profile, name gives a window the identity and icons (false: the
 // identity was refused), check sets the icons again where the window has others, iconsLoaded tells whether the
 // program's icons could be read, hook and unhook follow one process's WinEvents, listen and unlisten register and
-// deregister the shell hook, end stops the hook thread (once, through stop). armed and done may be read by others
-// (done is closed when the thread has ended); everything else belongs to the hook thread.
+// deregister the shell hook, wait waits for the hook thread's next message (run), end stops the hook thread (once,
+// through stop). armed and done may be read by others (done is closed when the thread has ended); everything else
+// belongs to the hook thread.
 type iconKeeper struct {
 	profile     string
 	tid         uintptr
@@ -158,6 +159,7 @@ type iconKeeper struct {
 	unhook      func(hooks []uintptr)
 	listen      func() bool
 	unlisten    func()
+	wait        func(ms uintptr) uintptr
 	log         func(level, msg string)
 	end         func()
 	once        sync.Once
