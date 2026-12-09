@@ -10,6 +10,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 // The engine writes its log lines and calls back only once its lock is released (development.md, The engine's state,
@@ -74,7 +76,7 @@ func pauseSetupLogs(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
 // OnRest is called with the engine's lock released: it may ask the engine (the window's Status) without hanging.
 func TestOnRestMayAskTheEngine(t *testing.T) {
 	t.Parallel()
-	path := fakePath(sockDir(t)) // no Discord there: the engine rests
+	path := pipetest.Path(t) // no Discord there: the engine rests
 	cfg := core.DefaultConfig()
 	cfg.PollInterval, cfg.ShowArtwork = int(testPoll/time.Millisecond), false
 	var e *engine.Engine

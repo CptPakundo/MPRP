@@ -14,13 +14,27 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
+)
+
+// This test makes its own pipe: a one-instance pipe without buffers, which pipetest's listener does not offer.
+var (
+	k32               = syscall.NewLazyDLL("kernel32.dll")
+	pCreateNamedPipe  = k32.NewProc("CreateNamedPipeW")
+	pConnectNamedPipe = k32.NewProc("ConnectNamedPipe")
+)
+
+const (
+	pipeAccessDuplex   = 0x00000003
+	invalidHandleValue = ^uintptr(0)
 )
 
 // A Discord that answers the handshake and then stops reading, on an unbuffered pipe: our next write blocks inside
 // Windows, and closing the pipe would wait for it. Stopping (and so quitting) must still finish promptly.
 func TestStopDoesNotHangOnAStuckDiscord(t *testing.T) {
 	t.Parallel()
-	path := fakePath("")
+	path := pipetest.Path(t)
 	name, _ := syscall.UTF16PtrFromString(path)
 	h, _, err := pCreateNamedPipe.Call(uintptr(unsafe.Pointer(name)), pipeAccessDuplex, 0, 1, 0, 0, 0, 0) // no buffers
 	if h == invalidHandleValue {

@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 // fakeMpv is an mpv-style IPC endpoint (named pipe on Windows, Unix socket elsewhere) answering get_property.
@@ -39,8 +41,8 @@ func (f *fakeMpv) event(line string) {
 func (f *fakeMpv) watchers() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.subs) }
 
 func newFakeMpv(t *testing.T, values map[string]any) *fakeMpv {
-	f := &fakeMpv{path: fakePath(sockDir(t)), values: values}
-	ln, err := listenFake(f.path)
+	f := &fakeMpv{path: pipetest.Path(t), values: values}
+	ln, err := pipetest.Listen(f.path)
 	if err != nil {
 		t.Skip("cannot listen for the fake mpv: " + err.Error())
 	}
@@ -243,7 +245,7 @@ func TestMusicIsListening(t *testing.T) {
 
 func TestMissingPipesMeanNoPlayer(t *testing.T) {
 	t.Parallel()
-	e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"MPC-QT", fakePath(sockDir(t)) + "-none"}})
+	e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"MPC-QT", pipetest.Path(t) + "-none"}})
 	e.Start()
 	time.Sleep(700 * time.Millisecond)
 	if s := e.Status(); s.PlayerAnswers || s.Player != "" || s.NowPlaying != nil {

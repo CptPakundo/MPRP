@@ -4,19 +4,18 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"io"
-	"net"
 	"os"
-	"path/filepath"
-	"runtime"
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 // fakeDiscord is a tiny stand-in for the Discord desktop app.
 type fakeDiscord struct {
 	path string
-	ln   net.Listener
+	ln   pipetest.Listener
 	mu   sync.Mutex
 	got  []map[string]any
 	// behaviour
@@ -25,25 +24,14 @@ type fakeDiscord struct {
 	pingFirst      bool
 	closeHandshake bool // answer the handshake with a close frame (Discord refuses the client id)
 	closeFrame     bool // answer a command with a close frame
-	conns          []net.Conn
+	conns          []io.ReadWriteCloser
 }
 
 func newFake(t *testing.T) *fakeDiscord {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake Discord uses a Unix socket; the Windows named pipe is covered by the smoke test in CI")
-	}
-	dir := t.TempDir()
-	if runtime.GOOS == "darwin" { // a socket path may only be 104 bytes long there, and the temporary folder is long
-		var err error
-		if dir, err = os.MkdirTemp("/tmp", "dc"); err != nil {
-			t.Fatal(err)
-		}
-		t.Cleanup(func() { os.RemoveAll(dir) })
-	}
-	f := &fakeDiscord{path: filepath.Join(dir, "discord-ipc-0")}
-	ln, err := net.Listen("unix", f.path)
+	f := &fakeDiscord{path: pipetest.Path(t)}
+	ln, err := pipetest.Listen(f.path)
 	if err != nil {
-		t.Skip("no unix sockets:", err)
+		t.Fatal("no fake Discord endpoint:", err)
 	}
 	f.ln = ln
 	t.Cleanup(func() {
@@ -69,12 +57,12 @@ func newFake(t *testing.T) *fakeDiscord {
 	return f
 }
 
-func send(c net.Conn, op uint32, v any) {
+func send(c io.Writer, op uint32, v any) {
 	b, _ := encode(op, v)
 	c.Write(b)
 }
 
-func (f *fakeDiscord) serve(c net.Conn) {
+func (f *fakeDiscord) serve(c io.ReadWriteCloser) {
 	head := make([]byte, 8)
 	for {
 		if _, err := io.ReadFull(c, head); err != nil {
