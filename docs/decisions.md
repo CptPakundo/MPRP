@@ -52,11 +52,11 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   named by number, so without it a disc showed a number and no cover; the folder, the disc's own title or its label
   says what it is, with nothing to set.
 - **Fix a match offers a file-only fix, other catalogs' covers, an episode offset and an opt-in report** (2026-11-25;
-  [design](design/fix-a-match.md#decisions)). A fix applies to every file read as a title or only to one file; the
+  [design](how-it-works.md#fixing-a-match)). A fix applies to every file read as a title or only to one file; the
   cover step offers covers from the other enabled catalogs; a season and episode offset belongs to each fix; "Tell the
   project" prepares an editable report the user posts themselves. *Why:* a fix should be able to be exactly as wide as
   the mistake, and the program still sends nothing by itself.
-- **Text lines: choices plus Custom, with a film's cover text** (2026-11-25; [design](design/presence-templates.md#decisions)).
+- **Text lines: choices plus Custom, with a film's cover text** (2026-11-25; [design](config.md#textlines)).
   Standard, Short, Detailed and Custom; `[ ]` sections and dropped separators for missing values; today's marks on
   values. An episode's cover text stays fixed because it makes Discord's S1E2 badge. *Why:* most people want another
   look, not a language, and Standard stays today's code.

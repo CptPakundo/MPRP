@@ -91,6 +91,9 @@ typed, and each line is cut to 128 characters. `richInfo` off empties `{genres}`
 Never shaped: the name ("Watching Sample Show"), the pause line, an episode's cover text (Discord turns it into the
 S1E2 badge), the stream form, a song, a hidden title, and the lines with `titleAsName` off or the Playing style.
 
+Choosing `"custom"` starts from the lines of the choice that was on before while `customLines` is empty; lines written
+earlier are kept.
+
 ## Titles & art
 
 The title read from the file name is looked up online. In the window, **Fix a match** holds `matchFixes`, and **More**
