@@ -233,3 +233,39 @@ func TestLocalPath(t *testing.T) {
 		}
 	}
 }
+
+// With no file name in the status, the name comes from the local path in the playlist.
+func TestNameFromLocalPath(t *testing.T) {
+	st := `{"apiversion":3,"state":"playing","time":12,"length":0,"position":0,"rate":1,"currentplid":5,
+		"information":{"category":{"meta":{"title":"Sample Title"}}}}`
+	pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
+		{"type":"leaf","id":"5","name":"x","uri":"file:///C:/Sample/Folder/Sample%20Movie.mkv","current":"current","duration":-1}]}]}`
+	f := newFakeVLC(t, "pw", st, pl)
+	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in.File != "Sample Movie.mkv" {
+		t.Errorf("got %q, want the file's name from its path", in.File)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+// A call that ends while the playlist is read is an error, not an item without a path.
+func TestCancelledWhilePlaylistRead(t *testing.T) {
+	f := newFakeVLC(t, "pw", read(t, "vlc3-status-playing.json"), read(t, "vlc3-playlist.json"))
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	c := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(r.URL.Path, "playlist.json") {
+			cancel()
+		}
+		return http.DefaultTransport.RoundTrip(r)
+	})}
+	if _, err := (&Reader{Client: c}).Query(ctx, f.port(), "pw"); !errors.Is(err, context.Canceled) {
+		t.Fatalf("got %v, want the cancellation", err)
+	}
+}
