@@ -2,13 +2,17 @@ package engine
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
 	"runtime"
 	"strings"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/kodi"
 	"github.com/CptPakundo/MPRP/internal/potplayer"
+	"github.com/CptPakundo/MPRP/internal/vlchttp"
 )
 
 // A reader is one kind of player (or the signed-in accounts). The table readers below is the one list of them, in the
@@ -24,6 +28,9 @@ type reader struct {
 	probe func(e *Engine, ctx context.Context, cfg core.Config) []probeStep
 	// place names where this kind is looked for, for the log line; it leaves out what is not set.
 	place func(cfg core.Config) []string
+	// web is the web player this row is (webPlayer.row), nil for the other kinds: the engine keeps one asker and one
+	// problem for each (web.go).
+	web *webPlayer
 }
 
 // round is one check's look for a player: what the readers need, and what the MPC web interface found out for the
@@ -43,10 +50,10 @@ type probeStep func() []PlayerProbe
 var readers = []reader{
 	{on: always, ask: (*Engine).askMPCWeb, probe: (*Engine).probeMPCWeb, place: placeMPCWeb},
 	{on: always, ask: (*Engine).askPipes, probe: (*Engine).probePipes, place: placePipes}, // MPC-QT, mpv, IINA
-	{on: vlcOn, ask: (*Engine).askVLC, probe: (*Engine).probeVLC, place: placeVLC},
+	webPlayer{name: "VLC", on: vlcOn, place: placeVLC, newQuery: newVLCQuery}.row(),
 	{on: mprisOn, ask: (*Engine).askMPRIS, probe: (*Engine).probeMPRIS, place: placeMPRIS},
 	{on: potPlayerOn, ask: (*Engine).askPotPlayer, probe: (*Engine).probePotPlayer, place: placePotPlayer},
-	{on: kodiOn, ask: (*Engine).askKodi, probe: (*Engine).probeKodi, place: placeKodi},
+	webPlayer{name: "Kodi", on: kodiOn, place: placeKodi, newQuery: newKodiQuery}.row(),
 	{on: always, ask: (*Engine).askRemotes, probe: (*Engine).probeAccounts, place: placeAccounts}, // Plex, Stremio, Jellyfin/Emby
 }
 
@@ -67,7 +74,8 @@ func lookingOn(cfg core.Config) string {
 }
 
 // The rows of the readers table: when each kind is asked, how the check asks it and where the log line says it
-// looks. Run a check's side is in probe.go, the accounts' ask in remote.go, the players' own queries in players.go.
+// looks. Run a check's side is in probe.go, the accounts' ask in remote.go, the pipes' and the MPC web interface's queries
+// in players.go, and what the web players' rows share (their asker, their problem) in web.go.
 
 // pipeList is where the pipes come from: PlayerPipes, or the tests' Options.Pipes.
 func (e *Engine) pipeList() func(core.Config) []PlayerPipe {
@@ -115,12 +123,43 @@ func placePipes(cfg core.Config) []string {
 	return places
 }
 
-func vlcOn(cfg core.Config, _ *Options) bool { return cfg.VlcPassword != "" }
+// VLC's web interface: asked when its password is set.
 
-func (e *Engine) askVLC(r *round, offer func(*core.Info) bool) { offer(e.fetchVLC(r.ctx, r.cfg)) }
+func vlcOn(cfg core.Config) bool { return cfg.VlcPassword != "" }
 
 func placeVLC(cfg core.Config) []string {
 	return []string{fmt.Sprintf("VLC's web interface on port %d", cfg.VlcPort)}
+}
+
+// newVLCQuery is VLC's asker: its reader keeps the file VLC played between checks.
+func newVLCQuery(c *http.Client) webQuery {
+	r := &vlchttp.Reader{Client: c}
+	return func(ctx context.Context, cfg core.Config) (*core.Info, string, string) { return queryVLC(ctx, r, cfg) }
+}
+
+// queryVLC asks VLC's web interface through r (nil when it does not answer). A problem that needs the user (a wrong
+// password, a port taken by another program) comes back in two texts: short for Run a check, long for the log and the
+// window.
+func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core.Info, short, long string) {
+	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
+	defer cancel()
+	in, err := r.Query(ctx, cfg.VlcPort, cfg.VlcPassword)
+	switch {
+	case errors.Is(err, vlchttp.ErrPassword):
+		short = "VLC refused the password."
+		long = "VLC refused the password. It has to match the one in VLC (Preferences > All > Interface > Main interfaces > Lua); Set up the player connection fills it in."
+	case errors.Is(err, vlchttp.ErrNoPassword):
+		short = "VLC's web interface has no password, so VLC keeps it closed."
+		long = "VLC's web interface has no password, so VLC keeps it closed. Press Set up the player connection, then restart VLC."
+	case errors.Is(err, vlchttp.ErrNotVLC):
+		short = fmt.Sprintf("Port %d answers, but not as VLC.", cfg.VlcPort)
+		long = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > VLC web interface port).", cfg.VlcPort)
+	}
+	if err != nil {
+		return nil, short, long
+	}
+	in.Player = "VLC"
+	return in, short, long
 }
 
 func mprisOn(cfg core.Config, _ *Options) bool { return HasMPRIS && cfg.Mpris }
@@ -167,11 +206,37 @@ func (e *Engine) askPotPlayer(_ *round, offer func(*core.Info) bool) {
 
 func placePotPlayer(core.Config) []string { return []string{"PotPlayer"} }
 
-func kodiOn(cfg core.Config, _ *Options) bool { return cfg.KodiPassword != "" }
+// Kodi's web server: asked when its password is set.
 
-func (e *Engine) askKodi(r *round, offer func(*core.Info) bool) { offer(e.fetchKodi(r.ctx, r.cfg)) }
+func kodiOn(cfg core.Config) bool { return cfg.KodiPassword != "" }
 
 func placeKodi(core.Config) []string { return []string{"Kodi's web server"} }
+
+func newKodiQuery(c *http.Client) webQuery {
+	r := &kodi.Reader{Client: c}
+	return func(ctx context.Context, cfg core.Config) (*core.Info, string, string) { return queryKodi(ctx, r, cfg) }
+}
+
+// queryKodi asks Kodi's web server through r (nil when it does not answer). A problem (a refused password, another
+// program at the address) comes back in two texts: short for Run a check, long for the log and the window.
+func queryKodi(ctx context.Context, r *kodi.Reader, cfg core.Config) (in *core.Info, short, long string) {
+	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
+	defer cancel()
+	in, err := r.Query(ctx, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
+	switch {
+	case errors.Is(err, kodi.ErrPassword):
+		short = "Kodi refused the user name or password."
+		long = "Kodi refused the user name or password. They have to match the ones in Kodi (Settings > Services > Control)."
+	case errors.Is(err, kodi.ErrNotKodi):
+		short = "The Kodi address answers, but not as Kodi."
+		long = "The Kodi address answers, but not as Kodi. Check the address and port (Players > Kodi web server address)."
+	}
+	if err != nil {
+		return nil, short, long
+	}
+	in.Player = "Kodi"
+	return in, short, long
+}
 
 // placeAccounts names the accounts and servers the user signed in to.
 func placeAccounts(cfg core.Config) []string {

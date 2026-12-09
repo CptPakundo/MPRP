@@ -2,8 +2,6 @@ package engine
 
 import (
 	"context"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"runtime"
@@ -12,11 +10,10 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/dbus"
-	"github.com/CptPakundo/MPRP/internal/kodi"
 	"github.com/CptPakundo/MPRP/internal/mpris"
 	"github.com/CptPakundo/MPRP/internal/mpvipc"
 	"github.com/CptPakundo/MPRP/internal/pipe"
-	"github.com/CptPakundo/MPRP/internal/vlchttp"
+	httpremote "github.com/CptPakundo/MPRP/internal/remote"
 )
 
 // PlayerPipe is an mpv-style IPC endpoint and the name of the player behind it.
@@ -72,7 +69,7 @@ func (e *Engine) fetchMPC(ctx context.Context, port int) *core.Info {
 		return nil
 	}
 	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !httpremote.OK(res.StatusCode) {
 		return nil
 	}
 	body, err := io.ReadAll(io.LimitReader(res.Body, mpcPageMax))
@@ -84,44 +81,6 @@ func (e *Engine) fetchMPC(ctx context.Context, port int) *core.Info {
 		info.Player = core.PlayerOf(string(body))
 	}
 	return info
-}
-
-// queryVLC asks VLC's web interface through r (nil when it does not answer). A problem that needs the user (a wrong
-// password, a port taken by another program) comes back in two texts: short for Run a check, long for the log and the
-// window.
-func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core.Info, short, long string) {
-	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
-	defer cancel()
-	in, err := r.Query(ctx, cfg.VlcPort, cfg.VlcPassword)
-	switch {
-	case errors.Is(err, vlchttp.ErrPassword):
-		short = "VLC refused the password."
-		long = "VLC refused the password. It has to match the one in VLC (Preferences > All > Interface > Main interfaces > Lua); Set up the player connection fills it in."
-	case errors.Is(err, vlchttp.ErrNoPassword):
-		short = "VLC's web interface has no password, so VLC keeps it closed."
-		long = "VLC's web interface has no password, so VLC keeps it closed. Press Set up the player connection, then restart VLC."
-	case errors.Is(err, vlchttp.ErrNotVLC):
-		short = fmt.Sprintf("Port %d answers, but not as VLC.", cfg.VlcPort)
-		long = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > VLC web interface port).", cfg.VlcPort)
-	}
-	if err != nil {
-		return nil, short, long
-	}
-	in.Player = "VLC"
-	return in, short, long
-}
-
-// fetchVLC asks VLC's web interface for the check. Problems that need the user are logged once and kept for the
-// window.
-func (e *Engine) fetchVLC(ctx context.Context, cfg core.Config) *core.Info {
-	in, _, problem := queryVLC(ctx, e.vlc, cfg)
-	e.locked(func(out *pendingLog) {
-		if problem != e.vlcProblem && problem != "" {
-			out.add("WARN", problem)
-		}
-		e.vlcProblem = problem
-	})
-	return in
 }
 
 // askPipe asks one mpv-style IPC endpoint; nil when the player is not running or not set up.
@@ -249,37 +208,4 @@ func orJellyfin(product string) string {
 		return "Jellyfin"
 	}
 	return product
-}
-
-// queryKodi asks Kodi's web server through r (nil when it does not answer). A problem (a refused password, another
-// program at the address) comes back in two texts: short for Run a check, long for the log and the window.
-func queryKodi(ctx context.Context, r *kodi.Reader, cfg core.Config) (in *core.Info, short, long string) {
-	ctx, cancel := context.WithTimeout(ctx, webQueryTimeout)
-	defer cancel()
-	in, err := r.Query(ctx, cfg.KodiAddress, cfg.KodiUser, cfg.KodiPassword)
-	switch {
-	case errors.Is(err, kodi.ErrPassword):
-		short = "Kodi refused the user name or password."
-		long = "Kodi refused the user name or password. They have to match the ones in Kodi (Settings > Services > Control)."
-	case errors.Is(err, kodi.ErrNotKodi):
-		short = "The Kodi address answers, but not as Kodi."
-		long = "The Kodi address answers, but not as Kodi. Check the address and port (Players > Kodi web server address)."
-	}
-	if err != nil {
-		return nil, short, long
-	}
-	in.Player = "Kodi"
-	return in, short, long
-}
-
-// fetchKodi asks Kodi's web server for the check; a problem is logged once and shown in the window.
-func (e *Engine) fetchKodi(ctx context.Context, cfg core.Config) *core.Info {
-	in, _, problem := queryKodi(ctx, e.kodi, cfg)
-	e.locked(func(out *pendingLog) {
-		if problem != e.kodiProblem && problem != "" {
-			out.add("WARN", problem)
-		}
-		e.kodiProblem = problem
-	})
-	return in
 }
