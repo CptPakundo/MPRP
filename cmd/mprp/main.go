@@ -1,7 +1,6 @@
-// MPRP: shows what MPC-HC, MPC-BE, MPC-QT, mpv, VLC or PotPlayer (on macOS also IINA; on Linux any video player
-// that offers MPRIS), Kodi, or Plex, Jellyfin, Emby or Stremio once signed in, is playing as a Discord Rich Presence. Runs from
-// the tray on Windows and in the background on macOS and Linux; the settings are a small local web page opened in an
-// app-style window.
+// MPRP: shows what a video player (any of the players listed in the README) is playing as a Discord Rich Presence. Runs
+// from the tray on Windows and in the background on macOS and Linux; the settings are a small local web page opened in
+// an app-style window.
 //
 // Where things are: app.go starts and stops the program, api.go answers the settings window, update.go checks for
 // and installs new versions, tray.go is the tray / menu bar icon, accounts.go with plex.go, stremio.go and

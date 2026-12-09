@@ -44,7 +44,8 @@ Read the named sections, make the change, then run the tests named with it (and 
   [design/settings-window.md](docs/design/settings-window.md); run `go test ./internal/assets ./cmd/mprp`
   (`TestPageScriptParses` and `TestPageBehaviour` need Node.js).
 - **A new player:** [A new player](docs/development.md#a-new-player) and
-  [How players are read](docs/development.md#how-players-are-read); run `go test ./internal/engine ./cmd/mprp`.
+  [How players are read](docs/development.md#how-players-are-read); run
+  `go test ./internal/engine ./internal/core ./cmd/mprp`.
 - **A new setting:** [A new setting](docs/development.md#a-new-setting); run `go test ./internal/store ./cmd/mprp`
   (`TestEverySettingIsDocumented` fails until `docs/config.md` has its row).
 
