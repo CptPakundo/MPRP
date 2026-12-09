@@ -6,7 +6,7 @@ import "syscall"
 
 // Every Win32 function the package calls, and the few numbers and structures more than one file hands to Windows. A
 // number or structure that only one feature uses stays beside that feature (the tray icon's in tray_windows.go, the
-// taskbar's in taskbar_windows.go).
+// taskbar button's in taskbar_windows.go and windowicons_windows.go).
 
 var (
 	user32   = syscall.NewLazyDLL("user32.dll")
