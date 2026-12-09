@@ -1,6 +1,9 @@
 package core
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 // File-name forms the recorded parse data does not cover: an episode code in square brackets, an unpadded S2E5, an
 // episode range written E05-E06, and "Ep. 5" with a dot.
@@ -21,6 +24,7 @@ func TestParseEpisodeForms(t *testing.T) {
 		{"Sample Show - S01E05 - S01E06.mkv", "Sample Show", 1, 5, "Sample Show - S01E05E06"},
 		{"Sample Show - S01E05 - S01E06 - Two Parts.mkv", "Sample Show", 1, 5, "Sample Show - S01E05E06 - Two Parts"},
 		{"Sample Show - S01E05 - S02E01.mkv", "Sample Show", 1, 5, "Sample Show - S01E05 - S02E01"}, // not one double episode
+		{"Sample Show - S01E05 - S01E05.mkv", "Sample Show", 1, 5, "Sample Show - S01E05 - S01E05"}, // the same episode again
 		// A release revision glued to the episode ("06v2") is not part of it, in every form.
 		{"[Group] Sample Show S2 - 06v2 (1080p) [ABCD1234].mkv", "Sample Show", 2, 6, "Sample Show - S02E06"},
 		{"Sample Show S02 E05v2.mkv", "Sample Show", 2, 5, "Sample Show - S02E05"},
@@ -54,5 +58,14 @@ func TestParseEpisodeForms(t *testing.T) {
 	// Square brackets that are not an episode stay tags.
 	if m := ParseMedia("[Group] Sample Movie (2020) [1080p].mkv", &cfg, nil); m.IsEpisode || m.Title != "Sample Movie" {
 		t.Errorf("tags: %+v", m)
+	}
+}
+
+// A name far longer than a file name (a stream's signed address) is read only up to maxNameLen characters.
+func TestParseMediaCutsVeryLongName(t *testing.T) {
+	cfg := DefaultConfig()
+	m := ParseMedia(strings.Repeat("a", maxNameLen+500), &cfg, nil)
+	if got := len([]rune(m.Title)); got != maxNameLen {
+		t.Errorf("title of %d characters, want %d", got, maxNameLen)
 	}
 }
