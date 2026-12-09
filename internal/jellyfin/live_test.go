@@ -91,16 +91,14 @@ func TestLiveJellyfin(t *testing.T) {
 		if err := w.poll(ctx); err != nil {
 			t.Fatal(err)
 		}
-		if in := w.Now(); in != nil && in.State == 2 && strings.Contains(in.File, title) {
+		// The server can report the video before its library scan has read the file's length: wait for both.
+		if in := w.Now(); in != nil && in.State == 2 && strings.Contains(in.File, title) && in.Duration > 0 && in.Position > 0 {
 			t.Logf("playing: %q at %d of %d ms", in.File, in.Position, in.Duration)
 			t.Logf("the server gives the file path (for the Never show list): %v", len(in.Where) > 0)
-			if in.Duration <= 0 || in.Position <= 0 {
-				t.Fatalf("position and length: %+v", in)
-			}
 			break
 		}
 		if ctx.Err() != nil {
-			t.Fatalf("the stand-in player's video was not found: %+v", w.Now())
+			t.Fatalf("the stand-in player's video was not found with a position and length: %+v", w.Now())
 		}
 		time.Sleep(time.Second)
 	}
