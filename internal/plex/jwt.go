@@ -36,6 +36,9 @@ const keyIDBytes = 16
 // jwtLife is how long a signed request to plex.tv is valid.
 const jwtLife = time.Hour
 
+// jwtParts is the number of dot-separated parts of a JWT: header, payload, signature.
+const jwtParts = 3
+
 // NewDeviceKey makes a new key with a random id.
 func NewDeviceKey() (*DeviceKey, error) {
 	_, priv, err := ed25519.GenerateKey(rand.Reader)
@@ -99,7 +102,7 @@ func (k *DeviceKey) sign(clientID, nonce string, now time.Time) (string, error) 
 // token that is not a JWT (an older long-lived one) gives the zero time.
 func TokenExpiry(token string) time.Time {
 	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
+	if len(parts) != jwtParts {
 		return time.Time{}
 	}
 	b, err := base64.RawURLEncoding.DecodeString(parts[1])

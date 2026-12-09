@@ -24,6 +24,9 @@ type player struct {
 	always      bool     // switch the registry values on even when no install is found
 }
 
+// regKeyDepth is how many backslash-separated parts of a player's registry key make up its vendor key (HKCU, Software, Vendor).
+const regKeyDepth = 3
+
 var players = []player{
 	{
 		name: "MPC-HC", procs: []string{"mpc-hc", "mpc-hc64"},
@@ -85,8 +88,8 @@ func (p player) installed(running []string, inis []string) bool {
 			}
 		}
 	}
-	if parts := strings.Split(p.regKey, `\`); len(parts) >= 3 {
-		return proc.Run("reg", "query", strings.Join(parts[:3], `\`)).OK
+	if parts := strings.Split(p.regKey, `\`); len(parts) >= regKeyDepth {
+		return proc.Run("reg", "query", strings.Join(parts[:regKeyDepth], `\`)).OK
 	}
 	return false
 }

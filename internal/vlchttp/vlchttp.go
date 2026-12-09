@@ -15,10 +15,14 @@ import (
 	"sync"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/remote"
 )
 
 // maxReply is the most that is read of one page from the web interface.
 const maxReply = 4 << 20
+
+// drivePathLen is the length of a Windows drive path start ("/C:" in a file URL).
+const drivePathLen = 3
 
 var (
 	// ErrPassword means VLC answered but refused the password (401).
@@ -71,7 +75,7 @@ func (r *Reader) get(ctx context.Context, port int, password, page string) ([]by
 		return nil, ErrPassword
 	case res.StatusCode == http.StatusForbidden:
 		return nil, ErrNoPassword
-	case res.StatusCode < 200 || res.StatusCode > 299:
+	case !remote.OK(res.StatusCode):
 		return nil, ErrNotVLC
 	}
 	return io.ReadAll(io.LimitReader(res.Body, maxReply))
@@ -159,7 +163,7 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 	if !(rate > 0) {
 		rate = 1
 	}
-	return core.NewInfo(file, filePath, dir, state, int(pos*1000), int(dur*1000), rate), nil
+	return core.NewInfo(file, filePath, dir, state, int(pos*core.MsPerSecond), int(dur*core.MsPerSecond), rate), nil
 }
 
 // currentURI finds the URI of the item playing in playlist.json: a tree of nodes in VLC 3, a flat list in VLC 4.
@@ -215,7 +219,7 @@ func LocalPath(uri string) (string, bool) {
 	switch {
 	case u.Host != "" && u.Host != "localhost":
 		return `\\` + u.Host + strings.ReplaceAll(p, "/", `\`), true
-	case len(p) >= 3 && p[0] == '/' && p[2] == ':':
+	case len(p) >= drivePathLen && p[0] == '/' && p[2] == ':':
 		return strings.ReplaceAll(p[1:], "/", `\`), true
 	}
 	return p, true

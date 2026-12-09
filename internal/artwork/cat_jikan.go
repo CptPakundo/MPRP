@@ -52,7 +52,7 @@ func jikanSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, err
 		mins := 0
 		if h := reHr.Exec(dur); h != nil {
 			n, _ := strconv.Atoi(h.Str(1))
-			mins += n * 60
+			mins += n * minutesPerHour
 		}
 		if mm := reMin.Exec(dur); mm != nil {
 			n, _ := strconv.Atoi(mm.Str(1))
@@ -75,7 +75,7 @@ func jikanSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, err
 			info.Genres = info.Genres[:maxGenres]
 		}
 		if score > 0 {
-			info.Rating = jsRound(score*10) / 10
+			info.Rating = jsRound(score*ratingScale) / ratingScale
 		}
 		c := &Cand{Titles: titles, Year: year, URL: str(get(m, "url")), URLLabel: "MyAnimeList", Runtime: mins,
 			Alt: &core.ArtAlt{English: orStr(get(m, "title_english"), ""), Romaji: orStr(get(m, "title"), "")}, AniInfo: info}

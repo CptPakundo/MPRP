@@ -41,7 +41,7 @@ func blockedHostFilter(cfg *core.Config) func(host string) bool {
 func baseHost(base string) string {
 	s := base
 	if i := strings.Index(s, "://"); i >= 0 {
-		s = s[i+3:]
+		s = s[i+len("://"):]
 	}
 	if i := strings.IndexAny(s, "/?#"); i >= 0 {
 		s = s[:i]

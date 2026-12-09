@@ -115,6 +115,9 @@ func fullDirOf(filepath, filedir string) string {
 	return filedir
 }
 
+// maxDirs is how many folder names above the file dirOf keeps (the nearest ones).
+const maxDirs = 4
+
 // dirOf lists the folder names of the playing file, nearest first (["Season 1", "Show Name", "TV"]).
 func dirOf(filepath, filedir string) []string {
 	var out []string
@@ -126,8 +129,8 @@ func dirOf(filepath, filedir string) []string {
 	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
 		out[i], out[j] = out[j], out[i]
 	}
-	if len(out) > 4 {
-		out = out[:4]
+	if len(out) > maxDirs {
+		out = out[:maxDirs]
 	}
 	return out
 }
@@ -432,8 +435,11 @@ func findEpisode(tokens []string, cut int) *epMatch {
 	return nil
 }
 
+// padStart3Width is the width padStart3 pads to.
+const padStart3Width = 3
+
 func padStart3(s string) string {
-	for len(s) < 3 {
+	for len(s) < padStart3Width {
 		s = "0" + s
 	}
 	return s
@@ -447,6 +453,9 @@ var (
 	sceneShort = re(`^[A-Za-z]{1,2}$`, "")
 	reVersion  = re(`^v\d{1,2}$`, "i")
 )
+
+// minSceneHyphens is how many hyphens a name needs to be read as a scene name when no "1080-p" style group was glued.
+const minSceneHyphens = 3
 
 func sceneNormalize(base string) string {
 	hy := strings.Count(base, "-")
@@ -463,7 +472,7 @@ func sceneNormalize(base string) string {
 			parts = append(parts, p)
 		}
 	}
-	if !didGlue && hy < 3 {
+	if !didGlue && hy < minSceneHyphens {
 		return base
 	}
 	if didGlue && len(parts) > 2 && sceneShort.Test(parts[0]) {
@@ -718,6 +727,9 @@ func episodeMedia(tokens []string, cut int, ep *epMatch) *Media {
 	return o.finish()
 }
 
+// maxEditionTokens is the most words after a parenthesised year that still count as an edition note.
+const maxEditionTokens = 4
+
 // movieMedia builds the Media of a name without an episode marker.
 func movieMedia(tokens []string, cut int) *Media {
 	titleTokens := append([]string(nil), tokens[:cut]...)
@@ -740,7 +752,7 @@ func movieMedia(tokens []string, cut int) *Media {
 		} else {
 			// "Movie Title (1982) Final Cut": a parenthesised year ends the title; the words after it are an edition note.
 			for i := len(titleTokens) - 2; i >= 1; i-- {
-				if psParenYear.Test(titleTokens[i]) && isYear(titleTokens[i]) && len(titleTokens)-i <= 4 {
+				if psParenYear.Test(titleTokens[i]) && isYear(titleTokens[i]) && len(titleTokens)-i <= maxEditionTokens {
 					year = atoi(bare(titleTokens[i]))
 					tail := titleTokens[i+1:]
 					titleTokens = titleTokens[:i]
@@ -852,6 +864,17 @@ func DiscTitle(dirs []string) (string, bool) {
 	return name, true
 }
 
+// The capture groups of namelessRe: the ones that hold the episode number, the ones that hold a season ("S01E02",
+// "1x02", "Season 1 Episode 2"), and the bare "03" form.
+var namelessEpisodeGroups = []int{2, 4, 5, 6, 8, 9}
+
+const (
+	namelessSeasonSxE  = 1
+	namelessSeasonNxM  = 3
+	namelessSeasonLong = 7
+	namelessBare       = 9
+)
+
 // withFolder prepends the folder's show name to a nameless filename. Returns the new base name and true, or "", false.
 func withFolder(base string, dirs []string) (string, bool) {
 	m := namelessRe.Exec(reDotUnder.ReplaceStr(base, " "))
@@ -896,17 +919,17 @@ func withFolder(base string, dirs []string) (string, bool) {
 	}
 	rest := base
 	epv, epSet := "", false // the episode number group that took part (the first of them)
-	for _, g := range []int{2, 4, 5, 6, 8, 9} {
+	for _, g := range namelessEpisodeGroups {
 		if m.Has(g) {
 			epv, epSet = m.Str(g), true
 			break
 		}
 	}
-	if !m.Has(1) && !m.Has(3) && !m.Has(7) && has(season) && epSet {
+	if !m.Has(namelessSeasonSxE) && !m.Has(namelessSeasonNxM) && !m.Has(namelessSeasonLong) && has(season) && epSet {
 		rest = "S" + pad2n(season) + "E" + pad2n(atoi(epv)) + u16slice(base, markerLen(base, u16len(m.Str(0))), toEnd) // season comes from "Season 2/"
 	}
 	dash := ""
-	if m.Has(9) && rest == base {
+	if m.Has(namelessBare) && rest == base {
 		dash = " -"
 	}
 	return name + dash + " " + rest + year, true // "Show - 03" reads as an episode
@@ -1007,6 +1030,9 @@ func ParseMedia(file string, cfg *Config, dirs []string) *Media {
 	return media
 }
 
+// minFolderFiles is how many files of the same code prefix and season FolderEpisode needs.
+const minFolderFiles = 5
+
 // FolderEpisode: production-code episodes ("S18 - AB092") count on across seasons, while the season folder holds only
 // its own. The position inside the folder is what a season/episode badge should say: AB050 is the 1st file, AB092 the
 // 43rd. Needs a reasonably full folder (5+ files with the same code prefix and season) whose lowest code is not 1.
@@ -1024,7 +1050,7 @@ func FolderEpisode(media *Media, files []string) int {
 			nums = append(nums, m.Episode)
 		}
 	}
-	if len(nums) < 5 {
+	if len(nums) < minFolderFiles {
 		return NA
 	}
 	min := nums[0]

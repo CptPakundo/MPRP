@@ -28,6 +28,9 @@ type Input struct {
 	Log     []string
 }
 
+// ipv6Colons is the number of colons in an IPv6 address written in full (eight groups).
+const ipv6Colons = 7
+
 var (
 	// A web address keeps only its server: a user:password@ part, the path and the query go.
 	reURL    = regexp.MustCompile(`(https?://)(?:[^/\s"'@]*@)?([^/\s"']+)[^\s"']*`)
@@ -72,7 +75,7 @@ func Redact(line string) string {
 	line = reBracket6.ReplaceAllStringFunc(line, func(a string) string {
 		inner := a[1:strings.Index(a, "]")]
 		// "[12:34:56]" in a log line is a time; an address has "::" or all eight groups.
-		if !strings.Contains(inner, "::") && strings.Count(inner, ":") < 7 {
+		if !strings.Contains(inner, "::") && strings.Count(inner, ":") < ipv6Colons {
 			return a
 		}
 		if strings.HasPrefix(a, "[::1]") {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/remote"
 )
 
 const (
@@ -106,13 +107,13 @@ func (r *Resolver) bulbaList(page string) (*bulbaPage, error) {
 	if err != nil {
 		return nil, err
 	}
-	if status < 200 || status > 299 {
+	if !remote.OK(status) {
 		status, text, err = r.a.net.fetchText(cfg.BulbapediaBase+"/w/index.php?title="+encURI(page)+"&action=raw", headers, bulbaTimeout)
 		if err != nil {
 			return nil, err
 		}
 	}
-	if status < 200 || status > 299 {
+	if !remote.OK(status) {
 		return nil, &FetchError{Name: "Error", Msg: "HTTP " + strconv.Itoa(status), Status: status}
 	}
 	if j, perr := parseJSON(text); perr == nil {
@@ -171,7 +172,7 @@ func bulbapediaEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epC
 		n = media.CodeEpisode
 	}
 	ns := strconv.Itoa(n)
-	for len(ns) < 3 {
+	for len(ns) < episodeNumberWidth {
 		ns = "0" + ns
 	}
 	code := prefix + ns

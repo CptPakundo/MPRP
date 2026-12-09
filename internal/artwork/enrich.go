@@ -48,7 +48,7 @@ func minutesOf(v any) int {
 	total := 0
 	if h != nil {
 		n, _ := core.ParseIntPrefix(h.Str(1))
-		total += n * 60
+		total += n * minutesPerHour
 	}
 	if m != nil {
 		n, _ := core.ParseIntPrefix(m.Str(1))
@@ -161,7 +161,7 @@ func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
 	}
 	rating := core.ParseFloatPrefix(str(get(m, "imdbRating")))
 	if rating > 0 {
-		info.Rating = jsRound(rating*10) / 10
+		info.Rating = jsRound(rating*ratingScale) / ratingScale
 	}
 	if d := cleanList(get(m, "director")); len(d) > 0 {
 		info.Director = d[0]

@@ -74,7 +74,7 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 		}
 		media := core.ParseMedia(info.File, cfg, dirs)
 		if info.Duration > 0 {
-			media.DurationMin = int(math.Floor(float64(info.Duration)/60000 + 0.5))
+			media.DurationMin = int(math.Floor(float64(info.Duration)/float64(time.Minute/time.Millisecond) + 0.5))
 		}
 		if cfg.FolderEpisodeNumbers && media.Code != "" && info.FullDir != "" {
 			if n := core.FolderEpisode(media, folders.list(info.FullDir, info.File)); n != 0 && n != core.NA {

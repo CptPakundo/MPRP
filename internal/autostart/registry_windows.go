@@ -12,6 +12,9 @@ const runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
 // approvedKeyPath is startupApprovedKey below HKEY_CURRENT_USER.
 const approvedKeyPath = `Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run`
 
+// regReadTries is how often a value is read again when it grew between asking for its size and reading it.
+const regReadTries = 3
+
 // registryValue reads the value name of a key below HKEY_CURRENT_USER without starting a helper process. It gives the
 // value's type and raw bytes; ok is false when the key or the value is missing.
 func registryValue(keyPath, name string) (typ uint32, data []byte, ok bool) {
@@ -28,7 +31,7 @@ func registryValue(keyPath, name string) (typ uint32, data []byte, ok bool) {
 		return 0, nil, false
 	}
 	defer syscall.RegCloseKey(h)
-	for try := 0; try < 3; try++ { // the value may grow between asking for its size and reading it
+	for try := 0; try < regReadTries; try++ { // the value may grow between asking for its size and reading it
 		var size uint32
 		if syscall.RegQueryValueEx(h, value, nil, &typ, nil, &size) != nil {
 			return 0, nil, false

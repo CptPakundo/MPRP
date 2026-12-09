@@ -29,6 +29,9 @@ const checkWait = 5 * time.Second
 // checkTotalWait is how long the whole check gets (the player, catalog and update checks run side by side).
 const checkTotalWait = 2 * checkWait
 
+// parallelChecks is how many checks selfCheck runs side by side (players, catalogs, updates).
+const parallelChecks = 3
+
 // selfCheck is the window's "Run a check": what works and what does not, in plain lines. It looks at Discord's
 // connection point without connecting (Discord is only contacted once something plays), asks each player once, and
 // asks each catalog and the update server with a plain request that carries no title.
@@ -42,7 +45,7 @@ func (a *app) selfCheck(*jsonx.Obj) (any, error) {
 		covers  []checkItem
 		updates []checkItem
 	)
-	wg.Add(3)
+	wg.Add(parallelChecks)
 	engine.Go(a.log, "The player check", func() { defer wg.Done(); players = a.eng.Probe(ctx) })
 	engine.Go(a.log, "The catalog check", func() { defer wg.Done(); covers = coverLines(ctx, cfg) })
 	engine.Go(a.log, "The update check", func() { defer wg.Done(); updates = updateLines(ctx, set.CheckUpdates && set.UpdateRepo != "") })

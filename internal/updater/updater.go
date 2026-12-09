@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/remote"
 )
 
 // Asset is the file a release has to carry for this system to update itself ("" where it does not: on macOS the
@@ -112,8 +114,11 @@ type Info struct {
 	CanInstall bool `json:"canInstall"`
 }
 
+// versionParts is the number of numbers in a version: major.minor.patch.
+const versionParts = 3
+
 type version struct {
-	n   [3]int
+	n   [versionParts]int
 	pre string
 }
 
@@ -125,7 +130,7 @@ func parseVersion(v string) *version {
 		return nil
 	}
 	out := &version{pre: m[4]}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < versionParts; i++ {
 		out.n[i], _ = strconv.Atoi(m[i+1])
 	}
 	return out
@@ -137,7 +142,7 @@ func Compare(a, b string) int {
 	if x == nil || y == nil {
 		return 0
 	}
-	for i := 0; i < 3; i++ {
+	for i := 0; i < versionParts; i++ {
 		if x.n[i] != y.n[i] {
 			if x.n[i] < y.n[i] {
 				return -1
@@ -251,7 +256,7 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 		}
 		return nil, errors.New(msg + ".")
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !remote.OK(res.StatusCode) {
 		return nil, fmt.Errorf("GitHub answered HTTP %d", res.StatusCode)
 	}
 	var rel struct {
@@ -294,6 +299,9 @@ var reSHA256 = regexp.MustCompile(`^[0-9a-fA-F]{64}$`)
 // maxProgram is the most Download reads of a program file: the program is about 8 MB, so this is generous, and a
 // wrong or hostile address cannot fill the memory or the disk.
 var maxProgram int64 = 64 << 20
+
+// mibShift turns a byte count into MiB (a right shift by 20 divides by 1024*1024).
+const mibShift = 20
 
 // allowedHost says whether a release file may be fetched from u: an https address on GitHub (github.com, or a
 // *.githubusercontent.com host where release files are served from), or an address on the host of APIBase or WebBase
@@ -385,10 +393,10 @@ func Download(client *http.Client, info *Info, exe string) (string, error) {
 		return "", err
 	}
 	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !remote.OK(res.StatusCode) {
 		return "", fmt.Errorf("Download failed (HTTP %d)", res.StatusCode)
 	}
-	tooBig := fmt.Errorf("The download is larger than %d MiB, so it was not installed.", maxProgram>>20)
+	tooBig := fmt.Errorf("The download is larger than %d MiB, so it was not installed.", maxProgram>>mibShift)
 	if res.ContentLength > maxProgram {
 		return "", tooBig
 	}

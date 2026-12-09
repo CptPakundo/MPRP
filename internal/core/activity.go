@@ -65,6 +65,13 @@ const (
 	pauseSkewMs = 1000
 )
 
+// Unit conversions: MsPerSecond is exported for the readers, which turn a player's seconds into milliseconds.
+const (
+	MsPerSecond      = 1000
+	secondsPerMinute = 60
+	secondsPerHour   = 60 * secondsPerMinute
+)
+
 type Timestamps struct {
 	Start int64 `json:"start,omitempty"`
 	End   int64 `json:"end,omitempty"`
@@ -104,10 +111,10 @@ type Activity struct {
 func jsRound(x float64) float64 { return math.Floor(x + 0.5) }
 
 func fmtTime(ms int) string {
-	total := int(math.Max(0, math.Floor(float64(ms)/1000)))
-	h := total / 3600
-	mm := (total % 3600) / 60
-	ss := total % 60
+	total := int(math.Max(0, math.Floor(float64(ms)/MsPerSecond)))
+	h := total / secondsPerHour
+	mm := (total % secondsPerHour) / secondsPerMinute
+	ss := total % secondsPerMinute
 	if h > 0 {
 		return itoa(h) + ":" + pad2n(mm) + ":" + pad2n(ss)
 	}
@@ -141,6 +148,9 @@ func clip(s string) string {
 	return s
 }
 
+// oneDecimal scales a number so that rounding to a whole number rounds it to one decimal.
+const oneDecimal = 10
+
 // toFixed1 is Number.prototype.toFixed(1): exact value, ties round up.
 func toFixed1(x float64) string {
 	if x < 0 {
@@ -148,7 +158,7 @@ func toFixed1(x float64) string {
 	}
 	r := new(big.Rat)
 	r.SetFloat64(x)
-	r.Mul(r, big.NewRat(10, 1))
+	r.Mul(r, big.NewRat(oneDecimal, 1))
 	r.Add(r, big.NewRat(1, 2))
 	n := new(big.Int).Div(r.Num(), r.Denom()) // floor for positive numbers
 	s := n.String()
