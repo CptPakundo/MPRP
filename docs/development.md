@@ -119,7 +119,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 |---|---|
 | `main.go` | the command line (`startMode`), a running copy found and asked for its window, `var version` |
 | `app.go` | the `app` type: the start plan (`startPlan`) and the start's steps, the quit |
-| `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...); a handler reads the body the page sends into a request type (`decodeBody`), except `save` and Fix a match's `match-report`, whose keys vary |
+| `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...); a handler reads the body the page sends into a request type (`decodeBody`), except `save`, whose keys are the settings it changes, and Fix a match's `match-report`, which reads its nested `fix` |
 | `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`) |
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
 | `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |

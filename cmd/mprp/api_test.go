@@ -183,7 +183,7 @@ func TestPageBodiesReachTheHandlers(t *testing.T) {
 	if _, err := p.signIn(); err != nil {
 		t.Fatal(err)
 	}
-	waitFor(t, "signed in to Plex", func() bool { return p.state()["signedIn"] == true })
+	waitFor(t, "signed in to Plex", func() bool { s := p.state(); return s["signedIn"] == true && s["waiting"] == false })
 	h := (&app{plex: p}).handlers()
 	if _, err := h["plex-server"].Fn(parseObj(t, `{"id":"srv-b"}`)); err != nil || st.Config().PlexServer != "srv-b" {
 		t.Errorf("plex-server: %v, server %q", err, st.Config().PlexServer)
@@ -195,6 +195,7 @@ func TestPageBodiesReachTheHandlers(t *testing.T) {
 	if s, _ := out.(map[string]any); err != nil || s["code"] != "654321" {
 		t.Errorf("jellyfin-signin: %v %v", out, err)
 	}
+	j.stopWaiting()
 
 	emby := newFakeJellyfinServer(t, true)
 	e, est, _ := jellyfinTestAccount(t)
