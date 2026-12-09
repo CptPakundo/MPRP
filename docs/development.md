@@ -158,20 +158,33 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `updater` | GitHub release check, download, checksum, swap and restore of the program file |
 | `logo` | the program's icon (a play triangle over a progress bar), drawn in whole numbers so every system makes the same pixels: `tools/mkico` and the macOS menu bar (`Template`) use it |
 
-`internal/winsys`, by topic. The macOS and Linux parts live in untagged files where possible, so their logic is tested
-on every system.
+`internal/winsys`, by topic ([System-specific code](#system-specific-code) says which files are tagged and why).
 
 | File | Job |
 |---|---|
-| `tray.go` (`TrayOptions`), `tray_windows.go` | the tray (Windows) |
+| `tray.go` (`TrayOptions`, the menu bar icon's drawing), `tray_windows.go`, `tray_other.go` | the tray (Windows), the menu bar icon (macOS) and the stand-in for the other systems |
 | `win32_windows.go` | every Win32 function the package calls (the DLLs and their procs) and the numbers and structures more than one Windows file uses; a number only one feature uses stays in that feature's file |
 | `run.go` | helper commands without a console, the running players, system details for diagnostics |
 | `macapp_darwin.go` | macOS (cgo only): the menu bar icon, the settings window (WebKit) and the notifications (`UNUserNotificationCenter`, only as an app bundle) |
-| `window.go`, `browser*.go` | the window's browser, opening a URL or folder |
+| `window.go`, `browser.go`, `browser_windows.go` | the window's browser, opening a URL or folder |
+| `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
 | `taskbar_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed) |
 | `autostart*.go` | start at login: the registry's Run key, a LaunchAgent, XDG autostart (`autostart_unix.go`), carrying an entry of the former name over (`MigrateAutoStart`), and following the program file's rename (`FollowRename`) |
-| `single_*.go` | single instance (mutex, file lock) |
+| `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
 | `playersetup.go` (`SetUpPlayers`), `setup_unix.go`, `mpvconf.go`, `vlcconf.go` | **Set up the player connection** |
+
+### System-specific code
+1. **Choose by feature.** Something every system does has one untagged entry point that picks the system once, at its
+   top (`if !isWindows`, `runtime.GOOS == "darwin"`); the logic below takes `goos` as a parameter where a test needs
+   another system's branch. It stays untagged so that every CI system builds, vets, lints and tests it.
+2. **Build constraints only** for code that cannot compile elsewhere (Win32 through `syscall`, `Flock`, `Kill`, cgo) and
+   for a feature one system alone has (the tray, the taskbar icon and window focus on Windows; the Cocoa app). The other
+   systems get stand-ins for the exported entry points only.
+3. **Stand-ins:** one file per constraint and topic, named `*_other.go` for `!windows`. No `_unix` names (not a
+   constraint: such a file builds on Windows) and no name ending in `_<GOOS>` or `_<GOARCH>` that is not meant as one.
+4. **Every constrained file carries its `//go:build` line**, also when the name says the system, so
+   `grep -rn '^//go:build'` lists them all.
+5. **A package's Win32 procs live in one place** (winsys: `win32_windows.go`).
 
 ### Tools and docs
 | Path | Job |

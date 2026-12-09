@@ -1,3 +1,5 @@
+//go:build windows
+
 package winsys
 
 // asSecondCopy makes the next AcquireSingleInstance act as another copy of the program: this copy's mutexes stay held

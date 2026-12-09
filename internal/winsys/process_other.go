@@ -5,6 +5,7 @@ package winsys
 import (
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"syscall"
 )
 
@@ -36,3 +37,6 @@ func ReleaseSingleInstance() {
 		lockFile = nil
 	}
 }
+
+// TrimMemory hands the Go heap's free pages back to the system. Called when presence starts resting.
+func TrimMemory() { debug.FreeOSMemory() }

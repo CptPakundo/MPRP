@@ -13,3 +13,7 @@ func (t *Tray) Close() {}
 
 // Balloon shows a notification (Windows only; here it does nothing).
 func (t *Tray) Balloon(title, text string) bool { return false }
+
+// closeNativeWindow closes the macOS app's own window; there is none here. (Windows needs no stand-in: only the code
+// for the other systems calls it.)
+func closeNativeWindow() {}
