@@ -22,6 +22,9 @@ const (
 	objectPath  = "/org/mpris/MediaPlayer2"
 	playerIface = "org.mpris.MediaPlayer2.Player"
 	propsIface  = "org.freedesktop.DBus.Properties"
+
+	// microsPerMs converts MPRIS's microsecond position and length to milliseconds.
+	microsPerMs = float64(time.Millisecond / time.Microsecond)
 )
 
 // videoPlayers maps a part of a player's bus name to the name shown for it. A bus name matches when one of its
@@ -133,7 +136,7 @@ func ToInfo(props map[string]any) *core.Info {
 	if !ok || !(rate > 0) {
 		rate = 1
 	}
-	return core.NewInfo(file, filePath, dir, state, int(pos/1000), int(dur/1000), rate)
+	return core.NewInfo(file, filePath, dir, state, int(pos/microsPerMs), int(dur/microsPerMs), rate)
 }
 
 // number reads any D-Bus number (players disagree on the types of Position and mpris:length).

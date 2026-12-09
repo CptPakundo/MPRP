@@ -337,7 +337,7 @@ func aniInfoOf(m any) *core.ArtInfo {
 		info.Genres = info.Genres[:maxGenres]
 	}
 	if score > 0 {
-		info.Rating = jsRound(score) / 10
+		info.Rating = jsRound(score) / percentPerPoint
 	}
 	if dir != nil {
 		info.Director = orStr(get(dir, "node", "name", "full"), "")

@@ -11,8 +11,10 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/remote"
 )
 
 var (
@@ -60,7 +62,7 @@ func (r *Reader) call(ctx context.Context, base, user, password, method string, 
 	if res.StatusCode == http.StatusUnauthorized {
 		return ErrPassword
 	}
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !remote.OK(res.StatusCode) {
 		return ErrNotKodi
 	}
 	var reply struct {
@@ -99,7 +101,8 @@ type kodiTime struct {
 }
 
 func (t kodiTime) ms() int {
-	return ((t.Hours*60+t.Minutes)*60+t.Seconds)*1000 + t.Milliseconds
+	d := time.Duration(t.Hours)*time.Hour + time.Duration(t.Minutes)*time.Minute + time.Duration(t.Seconds)*time.Second
+	return int(d.Milliseconds()) + t.Milliseconds
 }
 
 // Query asks Kodi at address what it is playing. A reachable Kodi with nothing playing gives an Info with State 0.

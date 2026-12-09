@@ -115,7 +115,7 @@ const (
 	retryMissTTL = 5 * time.Minute
 )
 
-func unixDay() int { return int(time.Now().Unix() / 86400) }
+func unixDay() int { return int(time.Now().Unix() / int64(24*time.Hour/time.Second)) }
 
 // Close marks this finder as replaced (the settings changed and a new one took over). Lookups still running send
 // nothing more (the title may be hidden now, or a service switched off) and end quietly: they no longer write to the

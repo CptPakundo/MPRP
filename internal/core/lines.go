@@ -28,16 +28,19 @@ var linePresets = map[string][4]string{
 // CustomLineKeys are the keys of customLines.
 var CustomLineKeys = []string{"episodeDetails", "episodeState", "movieDetails", "movieState", "movieCover"}
 
+// lineSlots is how many text lines a layout fills: episode details and state, movie details and state.
+const lineSlots = 4
+
 // linesFor is the layout textLines asks for, or nil for Standard (and for a value this version does not know).
 func linesFor(cfg *Config, episode bool) *lineSet {
-	var l [4]string
+	var l [lineSlots]string
 	cover := DefaultCoverLine
 	switch cfg.TextLines {
 	case "short", "detailed":
 		l = linePresets[cfg.TextLines]
 	case "custom":
 		c := cfg.CustomLines
-		l = [4]string{c["episodeDetails"], c["episodeState"], c["movieDetails"], c["movieState"]}
+		l = [lineSlots]string{c["episodeDetails"], c["episodeState"], c["movieDetails"], c["movieState"]}
 		if strings.TrimSpace(c["movieCover"]) != "" {
 			cover = c["movieCover"]
 		}

@@ -117,7 +117,7 @@ func kitsuCand(d any) *Cand {
 		c.URL = "https://kitsu.io/anime/" + str(get(attrs, "slug"))
 	}
 	if score > 0 {
-		c.AniInfo = &core.ArtInfo{Genres: []string{}, Rating: jsRound(score) / 10}
+		c.AniInfo = &core.ArtInfo{Genres: []string{}, Rating: jsRound(score) / percentPerPoint}
 	}
 	return c
 }

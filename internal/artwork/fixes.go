@@ -203,6 +203,9 @@ type suggestEntry struct {
 // suggestTTL is how long the dialog's answers are kept: typing the same letters again asks nothing.
 const suggestTTL = 5 * time.Minute
 
+// maxSuggested is how many remembered answers the dialog keeps before the memory is emptied.
+const maxSuggested = 100
+
 // Limits of the dialog's searches.
 const (
 	// minSuggestQuery is the fewest characters of a search that asks the catalogs.
@@ -257,7 +260,7 @@ func (a *Artwork) cached(key string) (suggestEntry, bool) {
 func (a *Artwork) keep(key string, e suggestEntry) {
 	e.at = time.Now()
 	a.mu.Lock()
-	if len(a.suggested) >= 100 {
+	if len(a.suggested) >= maxSuggested {
 		clear(a.suggested)
 	}
 	a.suggested[key] = e

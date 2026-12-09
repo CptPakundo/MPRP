@@ -6,13 +6,25 @@ import "github.com/CptPakundo/MPRP/internal/core"
 const (
 	// animeSearchLimit is how many entries a Kitsu or Jikan anime search asks for.
 	animeSearchLimit = 15
+	// minutesPerHour turns the hours of a runtime into minutes.
+	minutesPerHour = 60
+	// ratingScale rounds a rating to one decimal (x10, round, /10); percentPerPoint turns a score out of 100 into one out of 10.
+	ratingScale     = 10
+	percentPerPoint = 10
+	// yearDigits is how many leading characters of a release date make up its year.
+	yearDigits = 4
+	// episodeNumberWidth is the width an episode number is zero-padded to in Bulbapedia's episode codes.
+	episodeNumberWidth = 3
+	// needWordsNoYear and needWordsWithYear are how many words a tail needs to be searched on its own (fewer when the media has a year).
+	needWordsNoYear   = 4
+	needWordsWithYear = 3
 )
 
 func yearOf(v any) int {
 	if !truthy(v) {
 		return 0
 	}
-	n, ok := core.ParseIntPrefix(u16head(str(v), 4))
+	n, ok := core.ParseIntPrefix(u16head(str(v), yearDigits))
 	if !ok {
 		return 0
 	}

@@ -16,6 +16,9 @@ import (
 // readBufSize is the size of the buffer a reply line is read through (watch.go reads its events through one as well).
 const readBufSize = 64 * 1024
 
+// drivePathLen is the length of a Windows drive path start ("C:\" or "C:/").
+const drivePathLen = 3
+
 // The properties asked for, by request id.
 var props = []string{"path", "filename", "pause", "time-pos", "duration", "speed", "idle-active", "media-title", "working-directory"}
 
@@ -88,7 +91,7 @@ func flag(got map[string]reply, k string) bool {
 
 func isAbs(p string) bool {
 	return strings.HasPrefix(p, "/") || strings.HasPrefix(p, `\\`) ||
-		(len(p) >= 3 && p[1] == ':' && (p[2] == '\\' || p[2] == '/'))
+		(len(p) >= drivePathLen && p[1] == ':' && (p[2] == '\\' || p[2] == '/'))
 }
 
 // toInfo turns the answers into the same Info the MPC web interface gives.
@@ -137,5 +140,5 @@ func toInfo(got map[string]reply) *core.Info {
 	if !ok || !(rate > 0) {
 		rate = 1
 	}
-	return core.NewInfo(file, filePath, dir, state, int(pos*1000), int(dur*1000), rate)
+	return core.NewInfo(file, filePath, dir, state, int(pos*core.MsPerSecond), int(dur*core.MsPerSecond), rate)
 }

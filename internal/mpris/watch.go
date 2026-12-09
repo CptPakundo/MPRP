@@ -7,6 +7,10 @@ import (
 )
 
 // changeProps are the player properties whose change is news: playing or paused, another file, another speed.
+// propsChangedArgs is how many arguments a PropertiesChanged signal carries: the interface, the changed values, the
+// names of the ones that changed without their value.
+const propsChangedArgs = 3
+
 var changeProps = []string{"PlaybackStatus", "Metadata", "Rate"}
 
 // Watch listens on c (a connection to the session bus) for MPRIS players that play, pause, stop, seek or change
@@ -36,7 +40,7 @@ func changed(m *dbus.Message) bool {
 				return true
 			}
 		}
-		if len(m.Body) >= 3 { // properties that changed without their value
+		if len(m.Body) >= propsChangedArgs { // properties that changed without their value
 			names, _ := m.Body[2].([]any)
 			for _, n := range names {
 				for _, p := range changeProps {

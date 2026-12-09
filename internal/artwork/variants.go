@@ -103,9 +103,9 @@ func titleVariants(media *core.Media, query string) []variant {
 		out = append(out, variant{query: headBase + " " + tail, contain: contain})
 	}
 	out = append(out, variant{query: tail, contain: contain})
-	need := 4
+	need := needWordsNoYear
 	if media.Year0() != 0 {
-		need = 3
+		need = needWordsWithYear
 	}
 	if shortOk || len(words(tail)) >= need {
 		out = append(out, variant{query: tail, first: indexed && media.Year0() != 0})

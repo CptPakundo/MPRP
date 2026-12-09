@@ -12,6 +12,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/remote"
 )
 
 // Every provider call goes through doRequest, which refuses a host switched off in the settings and sends the
@@ -81,7 +83,7 @@ func transient(err error) bool {
 		return false
 	}
 	return fe.Name == "TimeoutError" || (fe.Name == "TypeError" && fe.Msg == "fetch failed") || fe.Name == "AbortError" ||
-		fe.Status == 429 || fe.Status >= 500
+		fe.Status == http.StatusTooManyRequests || fe.Status >= http.StatusInternalServerError
 }
 
 type reqInit struct {
@@ -258,7 +260,7 @@ func (n *Net) fetchOnce(u string, in reqInit) (any, error) {
 		return nil, err
 	}
 	defer res.Body.Close()
-	if res.StatusCode < 200 || res.StatusCode > 299 {
+	if !remote.OK(res.StatusCode) {
 		ra, _ := strconv.Atoi(res.Header.Get("Retry-After"))
 		return nil, &FetchError{Name: "Error", Msg: fmt.Sprintf("HTTP %d", res.StatusCode), Status: res.StatusCode, RetryAfter: ra}
 	}
