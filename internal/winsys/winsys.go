@@ -2,6 +2,12 @@
 // and connections, the settings window and the tray icon. Windows is the main system; macOS and Linux have their own
 // versions of each part where there is one (a LaunchAgent or an autostart entry, mpv.conf, IINA's settings, the
 // default browser) and do without the rest (no registry; no tray icon on Linux).
+//
+// Where the code splits by system: something every system does has one untagged entry point that picks the system once
+// at its top, so every CI system builds, vets and tests it; a build constraint is only for code that cannot compile
+// elsewhere or a feature one system alone has, and every file with one carries its //go:build line. The other systems
+// get stand-ins for the exported entry points only, one file per constraint and topic, named *_other.go (never
+// *_unix.go: that is not a constraint). A package's Win32 procs live in one place, win32_windows.go.
 package winsys
 
 import (
