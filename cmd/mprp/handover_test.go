@@ -97,15 +97,15 @@ func TestHandOverLeavesOnceTheNewCopyIsUp(t *testing.T) {
 	if code != 0 || restarted != nil {
 		t.Fatalf("exit code %d, restarted with %v\n%s", code, restarted, logs())
 	}
-	if fileText(a.exe) != "new" || failedVersion(a.st.Dir) != "" {
-		t.Errorf("the new version must stay: program file %q, failed marker %q", fileText(a.exe), failedVersion(a.st.Dir))
+	if fileText(a.exe) != "new" || updater.FailedVersion(a.st.Dir) != "" {
+		t.Errorf("the new version must stay: program file %q, failed marker %q", fileText(a.exe), updater.FailedVersion(a.st.Dir))
 	}
 }
 
 // The new copy ends at once: the old program file is back and started again, and the version is remembered.
 func TestHandOverPutsTheOldVersionBackWhenTheNewOneEnds(t *testing.T) {
 	a, logs := handOverApp(t)
-	os.WriteFile(filepath.Join(a.st.Dir, autoMarker), []byte("0.9.0"), 0o644)
+	os.WriteFile(filepath.Join(a.st.Dir, updater.AutoMarker), []byte("0.9.0"), 0o644)
 	code, restarted := runHandOver(t, a, standIn(t, "exit", a.ipcFile), true, 20*time.Second)
 	if code != 0 || strings.Join(restarted, " ") != "--update-failed --background" {
 		t.Fatalf("exit code %d, restarted with %v\n%s", code, restarted, logs())
@@ -113,10 +113,10 @@ func TestHandOverPutsTheOldVersionBackWhenTheNewOneEnds(t *testing.T) {
 	if fileText(a.exe) != "old" || fileText(a.exe+".new") != "new" {
 		t.Errorf("the old program file must be back: %q, set aside: %q", fileText(a.exe), fileText(a.exe+".new"))
 	}
-	if failedVersion(a.st.Dir) != "9.9.9" || !strings.Contains(logs(), "9.9.9 did not start") {
-		t.Errorf("failed marker %q\n%s", failedVersion(a.st.Dir), logs())
+	if updater.FailedVersion(a.st.Dir) != "9.9.9" || !strings.Contains(logs(), "9.9.9 did not start") {
+		t.Errorf("failed marker %q\n%s", updater.FailedVersion(a.st.Dir), logs())
 	}
-	if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
+	if _, err := os.Stat(filepath.Join(a.st.Dir, updater.AutoMarker)); err == nil {
 		t.Error("the marker of the automatic update must go: the copy that comes back did not update itself")
 	}
 }
@@ -129,8 +129,8 @@ func TestHandOverPutsTheOldVersionBackWhenTheNewOneHangs(t *testing.T) {
 	if code != 0 || strings.Join(restarted, " ") != "--update-failed" {
 		t.Fatalf("exit code %d, restarted with %v\n%s", code, restarted, logs())
 	}
-	if fileText(a.exe) != "old" || failedVersion(a.st.Dir) != "9.9.9" {
-		t.Errorf("program file %q, failed marker %q", fileText(a.exe), failedVersion(a.st.Dir))
+	if fileText(a.exe) != "old" || updater.FailedVersion(a.st.Dir) != "9.9.9" {
+		t.Errorf("program file %q, failed marker %q", fileText(a.exe), updater.FailedVersion(a.st.Dir))
 	}
 }
 
@@ -138,7 +138,7 @@ func TestHandOverPutsTheOldVersionBackWhenTheNewOneHangs(t *testing.T) {
 func TestAutoInstallSkipsAVersionThatDidNotStart(t *testing.T) {
 	inBubble(t, func(t *testing.T) {
 		a, _ := autoApp(t)
-		os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte("9.9.9\n"), 0o644)
+		os.WriteFile(filepath.Join(a.st.Dir, updater.FailedMarker), []byte("9.9.9\n"), 0o644)
 		a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
 		if a.autoInstall() {
 			t.Fatal("9.9.9 did not start the last time: it must not install itself again")

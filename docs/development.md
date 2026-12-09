@@ -120,11 +120,11 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `main.go` | the command line (`startMode`), a running copy found and asked for its window, `var version` |
 | `app.go` | the `app` type: the start plan (`startPlan`) and the start's steps, the quit |
 | `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...); a handler reads the body the page sends into a request type (`decodeBody`), except `save`, whose keys are the settings it changes, and Fix a match's `match-report`, which reads its nested `fix` |
-| `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`) |
+| `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`); the policy it follows (quiet moment, schedule, markers) is in `internal/updater` |
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
 | `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |
 | `tray.go` | the tray / menu bar icon, tooltip and menu, the menu's switches, and the page icon (the logo as PNG) |
-| `accounts.go` | the `approval` helper the sign-ins share, the list of accounts with their common endpoints, and the shared sign-out |
+| `accounts.go` | the list of accounts with their common endpoints, and the shared sign-out (`signOutWith`; the sign-in waiting itself is `remote.Approval`) |
 | `plex.go`, `stremio.go`, `jellyfin.go` | the sign-ins |
 | `logger.go` | the log |
 | `launch_darwin.go` | macOS: started from the Finder, hands over to a detached `--serve` copy and leaves; gives a copy started at login a TMPDIR |
@@ -150,10 +150,10 @@ no reader.
 | `plex` | PIN sign-in and servers (`account.go`), the 7-day key sign-in (`jwt.go`, off by default), play notifications (`watcher.go`; the server and an address that answers in `server.go`, the event stream in `events.go`), metadata to a file-like name (`meta.go`) |
 | `stremio` | link-code sign-in and sign-out (`account.go`), the library as Stremio's player updates it (`watcher.go`) |
 | `jellyfin` | Jellyfin and Emby: server lookup, Quick Connect and password sign-in, sign-out (`account.go`), sessions (`watcher.go`), item to a file-like name (`meta.go`) |
-| `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules) and the playback position between reports (`Position`, Plex and Jellyfin) |
+| `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules), the playback position between reports (`Position`, Plex and Jellyfin) and the sign-in waiting the Plex, Stremio and Jellyfin sign-ins share (`Approval`: a sign-in that waits for the user's approval, checked in the background; a newer sign-in or a sign-out cancels it, and a finished one is saved under its lock) |
 | `capture` | whether Discord shares the screen (Windows, read-only; see [The stream title](#the-stream-title)) |
 | `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
-| `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error and its output |
+| `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error, its output and, when it did not, the cause (`Result.Err`) |
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the fields of the window's settings tabs and the field kinds (`schema.go`; the General and Help tabs are written in `ui.html`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
@@ -162,7 +162,7 @@ no reader.
 | `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`; the process names come from the player table): the only code that closes other programs and writes their settings |
 | `autostart` | **Start with Windows** (macOS and Linux: at login): `Get`, `Set` and `Refresh` in `autostart.go`, the registry's Run value and Windows' own switch for it read in `registry_windows.go` (written with `reg.exe`), a LaunchAgent (macOS) or XDG autostart entry (Linux) in `loginitem.go`; carrying an entry of the former name over (`Migrate`) and following the program file's rename (`FollowRename`). A copy with its own data folder gets an entry of its own (`core.CopyName`, also the single-instance lock's and the window's taskbar name): the only code that writes the Run key and the login items |
 | `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
-| `updater` | GitHub release check, download, checksum, swap and restore of the program file |
+| `updater` | GitHub release check, download, checksum, swap and restore of the program file (when an undo also fails, the error carries both causes) and the pure update policy: `AutoEnabled`, `QuietMoment`, the check schedule (`Schedule`, `TryCheck`) and the `auto-updated` and `update-failed` markers in the data folder |
 | `logo` | the program's icon (a play triangle over a progress bar), drawn in whole numbers so every system makes the same pixels: `tools/mkico` and the macOS menu bar (`Template`) use it |
 
 `internal/winsys`, by topic ([System-specific code](#system-specific-code) says which files are tagged and why).
@@ -425,8 +425,8 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 - **When:** as the program starts, then every six hours by the wall clock (`scheduleUpdateChecks`).
 - **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui.js`: Update now or Not now, once
   per version; the notice at the top brings it back).
-- **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `autoEnabled`): at a quiet
-  moment (`quietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
+- **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `updater.AutoEnabled`): at a quiet
+  moment (`updater.QuietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
   or after a window was asked for, `settle`). The new copy starts in the tray (`auto-updated` marker in the data
   folder) and says so once.
 - **Waits and system calls:** the waits (`settle`, `proofWait`, ...) and the starting and ending of a copy are

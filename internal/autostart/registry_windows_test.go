@@ -44,7 +44,7 @@ func TestAutostartRegistryRoundTrip(t *testing.T) {
 	if Get(exe) {
 		t.Fatal("on before it was set")
 	}
-	if !Set(true, exe) {
+	if Set(true, exe) != nil {
 		t.Fatal("could not set the Run value")
 	}
 	if !Get(exe) {
@@ -57,7 +57,7 @@ func TestAutostartRegistryRoundTrip(t *testing.T) {
 	if !ok || data != runCommand(exe, os.Getenv("MPRP_HOME")) {
 		t.Errorf("stored command %q, want %q", data, runCommand(exe, os.Getenv("MPRP_HOME")))
 	}
-	if !Set(false, exe) {
+	if Set(false, exe) != nil {
 		t.Error("removing the Run value reported a failure")
 	}
 	if Get(exe) {

@@ -7,6 +7,7 @@ package autostart
 
 import (
 	"encoding/hex"
+	"errors"
 	"os"
 	"runtime"
 	"strings"
@@ -83,12 +84,12 @@ func runEntryNames(command, exe string) bool {
 
 // writeRunValue makes the Run value name start exe. A value that is already right is left alone: no helper process
 // at every start of the program.
-func writeRunValue(name, exe string) bool {
+func writeRunValue(name, exe string) error {
 	want := runCommand(exe, os.Getenv("MPRP_HOME"))
 	if cur, found := registryRunValue(name); found && cur == want {
-		return true
+		return nil
 	}
-	return proc.Run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", want, "/f").OK
+	return proc.Run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", want, "/f").Err
 }
 
 // Refresh keeps the run-at-login entry pointing at this copy of the program, which may have been moved: the
@@ -97,31 +98,33 @@ func writeRunValue(name, exe string) bool {
 // window turns it back on.
 func Refresh(exe string) bool {
 	if !isWindows {
-		return setLoginItem(true, exe)
+		return setLoginItem(true, exe) == nil
 	}
-	return writeRunValue(runName(), exe)
+	return writeRunValue(runName(), exe) == nil
 }
 
-// Set adds or removes the registry entry (or the login item).
-func Set(enabled bool, exe string) bool {
+// Set adds or removes the registry entry (or the login item); the error says why the system refused (nil: done).
+func Set(enabled bool, exe string) error {
 	if !isWindows {
 		return setLoginItem(enabled, exe)
 	}
 	name := runName()
 	if enabled {
-		ok := writeRunValue(name, exe)
+		err := writeRunValue(name, exe)
 		// switched off in Task Manager: whoever turns the setting on here wants it on
 		if startupDisabled(approvedData(name)) {
 			proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f")
 		}
-		return ok
+		return err
 	}
 	proc.Run("reg", "delete", runKey, "/v", name, "/f")
 	if _, found := registryStartupApproved(name); found {
 		proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f") // nothing of ours is left behind
 	}
-	_, still := registryRunValue(name) // a delete that failed leaves the entry: the program would still start
-	return !still
+	if _, still := registryRunValue(name); still { // a delete that failed leaves the entry: the program would still start
+		return errors.New("the registry entry could not be removed")
+	}
+	return nil
 }
 
 // runRegistry is what the run-at-login migration needs of the registry: the Run values and Windows' own startup

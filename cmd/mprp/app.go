@@ -65,7 +65,7 @@ type app struct {
 
 // startFacts are what the start reads before it decides, each where run reads it.
 type startFacts struct {
-	marker   string // the automatic-update marker's version (takeAutoMarker removed it: "" none)
+	marker   string // the automatic-update marker's version (updater.TakeAutoMarker removed it: "" none)
 	failed   string // the version update-failed names (read only with --update-failed; "" none)
 	firstRun bool   // config.json did not exist (read right after store.New)
 }
@@ -158,9 +158,9 @@ func run(m startMode) error {
 	}
 	defer a.lg.close()
 	// read after the wait: a second start that hands over must not take the marker
-	f := startFacts{marker: takeAutoMarker(st.Dir), firstRun: firstRun}
+	f := startFacts{marker: updater.TakeAutoMarker(st.Dir), firstRun: firstRun}
 	if m.updateFailed {
-		f.failed = failedVersion(st.Dir)
+		f.failed = updater.FailedVersion(st.Dir)
 	}
 	a.plan = planStart(m, f)
 	a.logStart(moved)
@@ -327,7 +327,7 @@ func (a *app) waitForQuit() error {
 // one (followName).
 func (a *app) afterHandOver() {
 	updater.CleanupOld(a.exePath())
-	_ = os.Remove(filepath.Join(a.st.Dir, failedMarker))
+	_ = os.Remove(filepath.Join(a.st.Dir, updater.FailedMarker))
 	a.followName()
 }
 
@@ -455,7 +455,7 @@ func (a *app) quit() {
 			winsys.StopWindowIcon()
 			winsys.CloseWindowBrowser(a.browserProfile) // and no browser is left running for it
 			for _, acc := range a.accounts() {
-				acc.stopWaiting()
+				acc.StopWaiting()
 			}
 			a.eng.Stop()
 			a.getTray().Close()

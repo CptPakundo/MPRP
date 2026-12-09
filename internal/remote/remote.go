@@ -202,3 +202,139 @@ func Position(offset int, elapsed time.Duration, dur int) int {
 	}
 	return pos
 }
+
+// Approval is the part the Plex, Stremio and Jellyfin sign-ins share: a sign-in that waits until the user approves it
+// somewhere else (a page in their browser, or a code in a Jellyfin app), checked every few seconds in the background.
+// Each sign-in embeds one. Its exported fields are read and written by the embedding sign-in under Mu.
+type Approval struct {
+	Saving sync.Mutex // held while a finished sign-in is saved, so a sign-out cannot slip in between
+
+	Mu      sync.Mutex // guards the fields below (and the account's own state)
+	Waiting bool       // a sign-in waits for the user's approval
+	Shown   string     // what the window shows meanwhile: the page to approve it on, or the code
+	Problem string     // why the last sign-in did not work
+	cancel  context.CancelFunc
+	cur     context.Context // the sign-in that owns the state above (nil: none)
+}
+
+// approvalCheckEvery is how often a waiting sign-in asks whether it was approved, unless the account sets its own.
+const approvalCheckEvery = 2 * time.Second
+
+// Begin starts waiting for an approval of shown, for at most limit; a sign-in still waiting is replaced.
+func (a *Approval) Begin(limit time.Duration, shown string) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	a.Mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.cancel, a.cur, a.Waiting, a.Shown, a.Problem = cancel, ctx, true, shown, ""
+	a.Mu.Unlock()
+	return ctx, cancel
+}
+
+// During registers a sign-in that does not wait for an approval (a password sent to the server): like Begin it
+// replaces a sign-in that waits, and a sign-out or a newer sign-in cancels it, but the window shows no waiting.
+func (a *Approval) During(limit time.Duration) (context.Context, context.CancelFunc) {
+	ctx, cancel := context.WithTimeout(context.Background(), limit)
+	a.Mu.Lock()
+	if a.cancel != nil {
+		a.cancel()
+	}
+	a.cancel, a.cur, a.Waiting, a.Shown = cancel, ctx, false, ""
+	a.Mu.Unlock()
+	return ctx, cancel
+}
+
+// finish ends the wait with problem ("" when it worked), unless the sign-in was cancelled or replaced by a newer one,
+// which then owns the state.
+func (a *Approval) finish(ctx context.Context, problem string, log func(level slog.Level, msg string)) {
+	a.Mu.Lock()
+	defer a.Mu.Unlock()
+	// Not by the context's error: a sign-in whose time ran out is not "cancelled" by the newer one that replaces it,
+	// and would write its "not approved in time" over the newer one's state.
+	if a.cur != ctx {
+		return
+	}
+	a.cur = nil
+	a.Waiting, a.Shown, a.Problem = false, "", problem
+	if problem != "" {
+		log(slog.LevelWarn, problem)
+	}
+}
+
+// End stops a waiting sign-in (Mu held).
+func (a *Approval) End() {
+	if a.cancel != nil {
+		a.cancel()
+		a.cancel = nil
+	}
+	a.cur = nil
+	a.Waiting, a.Shown = false, ""
+}
+
+// StopWaiting cancels a sign-in that waits for approval.
+func (a *Approval) StopWaiting() {
+	a.Saving.Lock()
+	defer a.Saving.Unlock()
+	a.Mu.Lock()
+	a.End()
+	a.Mu.Unlock()
+}
+
+// ClearProblem forgets why the last sign-in did not work.
+func (a *Approval) ClearProblem() {
+	a.Mu.Lock()
+	a.Problem = ""
+	a.Mu.Unlock()
+}
+
+// Poll calls check every interval (two seconds when 0) until it reports done, the time limit passes (the window then
+// shows expired) or the sign-in is cancelled. check returns done with the problem to show ("" when it worked).
+func (a *Approval) Poll(ctx context.Context, cancel context.CancelFunc, every time.Duration, log func(level slog.Level, msg string),
+	expired string, check func() (done bool, problem string)) {
+	defer cancel() // ends this sign-in's time limit
+	if every <= 0 {
+		every = approvalCheckEvery
+	}
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+				a.finish(ctx, expired, log)
+			}
+			return
+		case <-t.C:
+		}
+		if done, problem := check(); done {
+			a.finish(ctx, problem, log)
+			return
+		}
+	}
+}
+
+// Forget is a sign-out's part under the saving lock: it ends a sign-in that still waits for approval, tells the
+// service (revoke) and forgets the saved keys (clear), so a sign-in or a renewal finishing at the same moment cannot
+// write its token after the sign-out.
+func (a *Approval) Forget(clear func() error, revoke func()) error {
+	a.Saving.Lock()
+	defer a.Saving.Unlock()
+	a.Mu.Lock()
+	a.End()
+	a.Problem = ""
+	a.Mu.Unlock()
+	revoke()
+	return clear()
+}
+
+// Save runs fn under the saving lock, unless the sign-in was cancelled meanwhile (signed out, or replaced by a newer
+// sign-in): then it reports false and fn does not run.
+func (a *Approval) Save(ctx context.Context, fn func() error) (bool, error) {
+	a.Saving.Lock()
+	defer a.Saving.Unlock()
+	if ctx.Err() != nil {
+		return false, nil
+	}
+	return true, fn()
+}

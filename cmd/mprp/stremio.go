@@ -16,7 +16,7 @@ import (
 // stremioAccount drives "Sign in to Stremio": a code the user approves on stremio.com in their browser, after which
 // the account's key is saved with the settings and the engine follows what the account watches.
 type stremioAccount struct {
-	approval
+	remote.Approval
 	st      *store.Store
 	eng     *engine.Engine
 	log     func(level slog.Level, msg string)
@@ -32,9 +32,9 @@ func (s *stremioAccount) client() *stremio.Client {
 // state is what the window shows. The key itself never leaves the program.
 func (s *stremioAccount) state() map[string]any {
 	cfg := s.st.Config()
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return map[string]any{"signedIn": cfg.StremioKey != "", "waiting": s.waiting, "url": s.shown, "problem": s.problem}
+	s.Mu.Lock()
+	defer s.Mu.Unlock()
+	return map[string]any{"signedIn": cfg.StremioKey != "", "waiting": s.Waiting, "url": s.Shown, "problem": s.Problem}
 }
 
 // signIn asks Stremio for a code, opens the page that approves it, and waits for the approval in the background.
@@ -48,9 +48,9 @@ func (s *stremioAccount) signIn() (map[string]any, error) {
 	} else if err != nil {
 		return nil, fmt.Errorf("Could not reach Stremio to sign in (%s).", remote.Reason(err))
 	}
-	wctx, wcancel := s.begin(stremioSignInLimit, l.URL)
+	wctx, wcancel := s.Begin(stremioSignInLimit, l.URL)
 	engine.Go(s.log, "The Stremio sign-in", func() {
-		s.poll(wctx, wcancel, s.every, s.log, "The Stremio sign-in was not approved in time. Press Sign in to Stremio to try again.",
+		s.Poll(wctx, wcancel, s.every, s.log, "The Stremio sign-in was not approved in time. Press Sign in to Stremio to try again.",
 			func() (bool, string) { return s.check(wctx, c, l) })
 	})
 	openPage(s.openURL, l.URL)
@@ -64,7 +64,7 @@ func (s *stremioAccount) check(ctx context.Context, c *stremio.Client, l *stremi
 	if err != nil || key == "" {
 		return false, "" // not approved yet (or Stremio did not answer this time)
 	}
-	saved, err := s.save(ctx, func() error { return s.st.SetHidden([]string{"stremioKey"}, map[string]any{"stremioKey": key}) })
+	saved, err := s.Save(ctx, func() error { return s.st.SetHidden([]string{"stremioKey"}, map[string]any{"stremioKey": key}) })
 	if !saved {
 		return true, ""
 	}
@@ -92,5 +92,5 @@ func (s *stremioAccount) revoke() {
 
 // signOut ends the session on Stremio's side (when it answers) and forgets the key.
 func (s *stremioAccount) signOut() error {
-	return s.signOutWith(s.st, s.eng, s.log, []string{"stremioKey"}, s.revoke, "Signed out of Stremio.")
+	return signOutWith(&s.Approval, s.st, s.eng, s.log, []string{"stremioKey"}, s.revoke, "Signed out of Stremio.")
 }

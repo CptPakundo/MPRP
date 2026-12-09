@@ -114,7 +114,7 @@ func TestSignOutAllTellsEveryService(t *testing.T) {
 	}
 	t.Cleanup(func() {
 		for _, acc := range a.accounts() {
-			acc.stopWaiting()
+			acc.StopWaiting()
 		}
 	})
 	f.mu.Lock()

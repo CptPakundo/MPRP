@@ -25,7 +25,7 @@ func TestLoginItemEntryPoints(t *testing.T) {
 	if Get(exe) {
 		t.Error("a login item before any was written")
 	}
-	if !Set(true, exe) || !Get(exe) {
+	if Set(true, exe) != nil || !Get(exe) {
 		t.Fatal("Set(true) did not write a login item that Get finds")
 	}
 	if b, err := os.ReadFile(item); err != nil || string(b) != loginItem(runtime.GOOS, exe, data) {
@@ -46,13 +46,13 @@ func TestLoginItemEntryPoints(t *testing.T) {
 		t.Error("the login item should start the new program now")
 	}
 
-	if !Set(false, newExe) || Get(newExe) {
+	if Set(false, newExe) != nil || Get(newExe) {
 		t.Error("Set(false) left the login item")
 	}
 	if _, err := os.Stat(item); !os.IsNotExist(err) {
 		t.Errorf("the login item is still there: %v", err)
 	}
-	if !Set(false, newExe) {
+	if Set(false, newExe) != nil {
 		t.Error("removing a login item that is not there is not a failure")
 	}
 }

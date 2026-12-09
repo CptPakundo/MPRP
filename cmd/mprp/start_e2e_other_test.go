@@ -11,6 +11,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
 // startCfg is the config.json of every start case: no window, nothing shown, no update check, nothing started at login.
@@ -107,8 +109,8 @@ func TestEndToEndStartModes(t *testing.T) {
 
 	t.Run("after an update", func(t *testing.T) {
 		const old = `"artworkAliases":{"sample movie":"Sample Film"},`
-		home, logText, a := startCase(t, exe, short(t), old, map[string]string{autoMarker: "0.9.0\n"}, "--after-update")
-		if fileExists(filepath.Join(home, autoMarker)) {
+		home, logText, a := startCase(t, exe, short(t), old, map[string]string{updater.AutoMarker: "0.9.0\n"}, "--after-update")
+		if fileExists(filepath.Join(home, updater.AutoMarker)) {
 			t.Error("the marker of the automatic update must be gone once it is read")
 		}
 		// the writes the start holds back until ipc.json shows this copy runs: they come right after it
@@ -130,8 +132,8 @@ func TestEndToEndStartModes(t *testing.T) {
 	})
 
 	t.Run("a stale marker without --after-update", func(t *testing.T) {
-		home, logText, a := startCase(t, exe, short(t), "", map[string]string{autoMarker: "0.9.0\n"})
-		if fileExists(filepath.Join(home, autoMarker)) {
+		home, logText, a := startCase(t, exe, short(t), "", map[string]string{updater.AutoMarker: "0.9.0\n"})
+		if fileExists(filepath.Join(home, updater.AutoMarker)) {
 			t.Error("a stale marker must go, so a later update by hand is not taken for an automatic one")
 		}
 		if l := logText(); !hasLogLine(l, slog.LevelInfo, "MPRP 3.0.0 starting.") || strings.Contains(l, "updating itself") {
@@ -142,7 +144,7 @@ func TestEndToEndStartModes(t *testing.T) {
 	})
 
 	t.Run("after an update that did not start", func(t *testing.T) {
-		home, logText, a := startCase(t, exe, short(t), "", map[string]string{failedMarker: "9.9.9\n"}, "--update-failed")
+		home, logText, a := startCase(t, exe, short(t), "", map[string]string{updater.FailedMarker: "9.9.9\n"}, "--update-failed")
 		want := "The update to 9.9.9 did not start, so 3.0.0 is back. That version is not installed by itself again; a newer one will be."
 		if l := logText(); !hasLogLine(l, slog.LevelWarn, want) {
 			t.Errorf("the log lacks the whole line %q:\n%s", want, l)

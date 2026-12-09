@@ -9,6 +9,7 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jellyfin"
+	"github.com/CptPakundo/MPRP/internal/remote"
 	"github.com/CptPakundo/MPRP/internal/store"
 )
 
@@ -18,15 +19,15 @@ var jellyfinSignIn = []string{"jellyfinAddress", "jellyfinToken", "jellyfinUser"
 
 // jellyfinAccount drives the Jellyfin / Emby sign-in: the user types their server's address, then approves a Quick
 // Connect code in a Jellyfin app they are signed in to, or (Emby, or Quick Connect off) types their user name and
-// password. Only the server's token is kept, never the password. While a code waits, approval.shown is the code.
+// password. Only the server's token is kept, never the password. While a code waits, Approval.Shown is the code.
 type jellyfinAccount struct {
-	approval
+	remote.Approval
 	st    *store.Store
 	eng   *engine.Engine
 	log   func(level slog.Level, msg string)
 	every time.Duration // how often a Quick Connect code is checked (0 = every two seconds)
 
-	// guarded by approval.mu
+	// guarded by Approval.Mu
 	password bool // the server wants a user name and password (no Quick Connect)
 	found    *jellyfin.Server
 	address  string // the address the sign-in is for (as found: Emby may need /emby)
@@ -35,11 +36,11 @@ type jellyfinAccount struct {
 // state is what the window shows. The token never leaves the program.
 func (j *jellyfinAccount) state() map[string]any {
 	cfg := j.st.Config()
-	j.mu.Lock()
-	defer j.mu.Unlock()
+	j.Mu.Lock()
+	defer j.Mu.Unlock()
 	s := map[string]any{"signedIn": cfg.JellyfinToken != "", "user": cfg.JellyfinUserName, "server": cfg.JellyfinServerName,
-		"product": cfg.JellyfinProduct, "address": cfg.JellyfinAddress, "waiting": j.waiting, "code": j.shown,
-		"password": j.password, "problem": j.problem}
+		"product": cfg.JellyfinProduct, "address": cfg.JellyfinAddress, "waiting": j.Waiting, "code": j.Shown,
+		"password": j.password, "problem": j.Problem}
 	if j.found != nil && cfg.JellyfinToken == "" {
 		s["server"], s["product"], s["address"] = j.found.Name, j.found.Product, j.address
 	}
@@ -57,7 +58,7 @@ func (j *jellyfinAccount) client(base string) (*jellyfin.Client, error) {
 // signIn finds the server at the address and starts a Quick Connect sign-in; a server without Quick Connect asks for
 // a user name and password instead (the state says so).
 func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
-	j.stopWaiting()
+	j.StopWaiting()
 	base, err := jellyfin.Address(address)
 	if err != nil {
 		return nil, err
@@ -75,26 +76,26 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 		}
 		return nil, fmt.Errorf("Could not reach a server at that address (%s). Check the address, and that the server is running.", jellyfin.Reason(err))
 	}
-	j.mu.Lock()
-	j.found, j.address, j.problem, j.password = srv, c.Base, "", srv.Product == "Emby"
-	j.mu.Unlock()
+	j.Mu.Lock()
+	j.found, j.address, j.Problem, j.password = srv, c.Base, "", srv.Product == "Emby"
+	j.Mu.Unlock()
 	if srv.Product == "Emby" {
 		return j.state(), nil
 	}
 	p, err := c.StartQuickConnect(ctx)
 	if err != nil {
-		j.mu.Lock()
+		j.Mu.Lock()
 		j.password = true // Quick Connect is off on this server
-		j.mu.Unlock()
+		j.Mu.Unlock()
 		if !errors.Is(err, jellyfin.ErrNoQuickConnect) {
 			j.log(slog.LevelWarn, "Jellyfin's Quick Connect did not answer ("+jellyfin.Reason(err)+"); asking for a password instead.")
 		}
 		return j.state(), nil
 	}
-	wctx, wcancel := j.begin(jellyfinSignInLimit, p.Code)
+	wctx, wcancel := j.Begin(jellyfinSignInLimit, p.Code)
 	incomplete := 0
 	engine.Go(j.log, "The Quick Connect sign-in", func() {
-		j.poll(wctx, wcancel, j.every, j.log, "The Quick Connect code was not approved in time. Press Sign in to try again.",
+		j.Poll(wctx, wcancel, j.every, j.log, "The Quick Connect code was not approved in time. Press Sign in to try again.",
 			func() (bool, string) { return j.check(wctx, c, p, &incomplete) })
 	})
 	j.log(slog.LevelInfo, "Waiting for the Jellyfin Quick Connect code to be approved.")
@@ -119,10 +120,10 @@ func (j *jellyfinAccount) check(ctx context.Context, c *jellyfin.Client, p *jell
 	if err != nil || a == nil {
 		return false, "" // not approved yet (or the server did not answer this time)
 	}
-	saved, err := j.save(ctx, func() error {
-		j.mu.Lock()
+	saved, err := j.Save(ctx, func() error {
+		j.Mu.Lock()
 		srv := j.found
-		j.mu.Unlock()
+		j.Mu.Unlock()
 		return j.keep(c, srv, a)
 	})
 	if saved && err != nil {
@@ -144,10 +145,10 @@ func (j *jellyfinAccount) signInPassword(address, user, password string) (map[st
 	if err != nil {
 		return nil, err
 	}
-	// Only a Quick Connect that is waiting ends here: stopWaiting would also forget the server found and the password
+	// Only a Quick Connect that is waiting ends here: StopWaiting would also forget the server found and the password
 	// form, and after a wrong password the box would fall back to the address form. This sign-in takes its place, so
 	// a sign-out, Cancel or a newer sign-in ends it too, and nothing of it is saved after that.
-	ctx, cancel := j.during(serviceRequestWait)
+	ctx, cancel := j.During(serviceRequestWait)
 	defer cancel()
 	srv, err := c.Find(ctx)
 	if err != nil {
@@ -159,12 +160,12 @@ func (j *jellyfinAccount) signInPassword(address, user, password string) (map[st
 	} else if err != nil {
 		return nil, fmt.Errorf("Could not sign in (%s).", jellyfin.Reason(err))
 	}
-	if saved, err := j.save(ctx, func() error { return j.keep(c, srv, a) }); err != nil {
+	if saved, err := j.Save(ctx, func() error { return j.keep(c, srv, a) }); err != nil {
 		return nil, errors.New("Could not save the sign-in: " + err.Error())
 	} else if !saved {
 		return nil, errors.New("The sign-in was cancelled.")
 	}
-	j.clearProblem()
+	j.ClearProblem()
 	return j.state(), nil
 }
 
@@ -176,22 +177,22 @@ func (j *jellyfinAccount) keep(c *jellyfin.Client, srv *jellyfin.Server, a *jell
 	if err != nil {
 		return err
 	}
-	j.mu.Lock()
+	j.Mu.Lock()
 	j.found, j.address, j.password = nil, "", false
-	j.mu.Unlock()
+	j.Mu.Unlock()
 	applySettings(j.st, j.eng)
 	j.log(slog.LevelInfo, "Signed in to "+srv.Product+".")
 	return nil
 }
 
-// stopWaiting cancels a sign-in that waits for approval, and forgets a server found for a sign-in.
-func (j *jellyfinAccount) stopWaiting() {
-	j.saving.Lock()
-	defer j.saving.Unlock()
-	j.mu.Lock()
-	j.end()
+// StopWaiting cancels a sign-in that waits for approval, and forgets a server found for a sign-in.
+func (j *jellyfinAccount) StopWaiting() {
+	j.Saving.Lock()
+	defer j.Saving.Unlock()
+	j.Mu.Lock()
+	j.End()
 	j.password, j.found, j.address = false, nil, ""
-	j.mu.Unlock()
+	j.Mu.Unlock()
 }
 
 // revoke ends the saved sign-in's session on the server, when there is one and the server answers (signing out, and
@@ -215,5 +216,5 @@ func (j *jellyfinAccount) signOut() error {
 	if product == "" {
 		product = "Jellyfin"
 	}
-	return j.signOutWith(j.st, j.eng, j.log, jellyfinSignIn, j.revoke, "Signed out of "+product+".")
+	return signOutWith(&j.Approval, j.st, j.eng, j.log, jellyfinSignIn, j.revoke, "Signed out of "+product+".")
 }

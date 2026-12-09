@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -340,6 +341,125 @@ func TestWhatsNew(t *testing.T) {
 	for _, plain := range []string{"test release", "Line one\nLine two", "### Only a section"} {
 		if got := whatsNew(plain); got != plain {
 			t.Errorf("%q became %q", plain, got)
+		}
+	}
+}
+
+// An automatic update only restarts the program when that interrupts nobody: nothing shown on Discord (a cleared
+// pause counts as nothing) and no settings window open.
+func TestQuietMoment(t *testing.T) {
+	for _, c := range []struct {
+		name                  string
+		windows               int32
+		playing, pauseCleared bool
+		want                  bool
+	}{
+		{"nothing shown", 0, false, false, true},
+		{"playing", 0, true, false, false},
+		{"paused", 0, true, false, false},
+		{"a pause that was cleared", 0, true, true, true},
+		{"a window is open", 1, false, false, false},
+	} {
+		if got := QuietMoment(c.windows, c.playing, c.pauseCleared); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// An update installs itself only with both switches on, a newer version the program can install, and not the version
+// that was installed and did not start.
+func TestAutoEnabled(t *testing.T) {
+	newer := &Info{Newer: true, CanInstall: true, Latest: "9.9.9"}
+	for _, c := range []struct {
+		name         string
+		checks, auto bool
+		i            *Info
+		failed       string
+		want         bool
+	}{
+		{"checks off", false, true, newer, "", false},
+		{"auto off", true, false, newer, "", false},
+		{"nothing newer", true, true, nil, "", false},
+		{"cannot install", true, true, &Info{Newer: true, Latest: "9.9.9"}, "", false},
+		{"the failed version", true, true, newer, "9.9.9", false},
+		{"an older failed version", true, true, newer, "9.9.8", true},
+		{"all on", true, true, newer, "", true},
+	} {
+		if got := AutoEnabled(c.checks, c.auto, c.i, c.failed); got != c.want {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+// The marker an automatic update leaves is read once.
+func TestAutoMarker(t *testing.T) {
+	dir := t.TempDir()
+	if from := TakeAutoMarker(dir); from != "" {
+		t.Fatalf("no marker: %q", from)
+	}
+	os.WriteFile(filepath.Join(dir, AutoMarker), []byte("0.9.1\n"), 0o644)
+	if from := TakeAutoMarker(dir); from != "0.9.1" {
+		t.Fatalf("marker: %q", from)
+	}
+	if from := TakeAutoMarker(dir); from != "" {
+		t.Fatalf("read twice: %q", from)
+	}
+}
+
+// The check by itself follows the wall clock: due at once when none went out yet, six hours after one that
+// answered, half an hour after one that failed, and at once when the clock was set far back.
+func TestCheckIsDueByTheWallClock(t *testing.T) {
+	var u Schedule
+	now := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	if !u.Due(now) {
+		t.Fatal("no check went out yet: due")
+	}
+	u.Checked(now, true)
+	for _, c := range []struct {
+		after time.Duration
+		want  bool
+	}{
+		{time.Minute, false},
+		{CheckEvery - time.Minute, false},
+		{CheckEvery, true},
+		{48 * time.Hour, true},            // the computer slept for two days
+		{-time.Hour, false},               // summer time ends, or a small correction
+		{-(CheckEvery + time.Hour), true}, // the clock was set back by more than a wait
+	} {
+		if got := u.Due(now.Add(c.after)); got != c.want {
+			t.Errorf("%v after a check that answered: due %v, want %v", c.after, got, c.want)
+		}
+	}
+	u.Checked(now, false)
+	if u.Due(now.Add(CheckRetry-time.Minute)) || !u.Due(now.Add(CheckRetry)) {
+		t.Fatal("a check that failed is tried again after CheckRetry, not sooner")
+	}
+}
+
+// The check at the start is tried again after each wait while it fails, and no more once it answers.
+func TestFirstCheckIsTriedAgain(t *testing.T) {
+	waits := []time.Duration{time.Second, time.Minute}
+	for _, c := range []struct {
+		fails     int // how many checks fail before one answers
+		wantCalls int
+		wantSlept time.Duration
+		wantErr   bool
+	}{
+		{0, 1, 0, false},
+		{1, 2, time.Second, false},
+		{2, 3, time.Second + time.Minute, false},
+		{9, 3, time.Second + time.Minute, true},
+	} {
+		calls, slept := 0, time.Duration(0)
+		err := TryCheck(func() error {
+			calls++
+			if calls <= c.fails {
+				return errors.New("no network")
+			}
+			return nil
+		}, waits, func(d time.Duration) { slept += d })
+		if calls != c.wantCalls || slept != c.wantSlept || (err != nil) != c.wantErr {
+			t.Errorf("%d failing: %d checks, slept %v, error %v", c.fails, calls, slept, err)
 		}
 	}
 }
