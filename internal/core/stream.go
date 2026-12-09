@@ -20,9 +20,18 @@ var (
 	// or "#" in a title stays.
 	reNameKey = regexp.MustCompile(`(?s)^([^?#]*\.[A-Za-z0-9]{2,5}|[^\s?#]*)[?#][A-Za-z0-9_.~%-]+=.*$`)
 	// rePathSignIn is the path of an IPTV server's stream, which holds the user's name and password as folders:
-	// /movie/<user>/<password>/<number>.mkv, or without the first part.
-	rePathSignIn = regexp.MustCompile(`^/(?:(?:live|movie|series|timeshift)/[^/]+/[^/]+/\d{4,}|[^/]+/[^/]+/\d{5,})(?:\.\w+)?$`)
+	// /movie/<user>/<password>/<number>.mkv, or a channel's without the first part, <number> or <number>.ts. A home
+	// server's /series/Sample Show/Season 1/02.mkv looks alike: there the last folder is a season (reSeasonDir).
+	rePathSignIn = regexp.MustCompile(`^/(?:(?:live|movie|series|timeshift)/[^/]+/([^/]+)/\d+(?:\.\w+)?|[^/]+/([^/]+)/\d+(?:\.(?:ts|m3u8))?)$`)
+	reSeasonDir  = regexp.MustCompile(`(?i)^(?:season|series|staffel|saison|temporada|s)?[ ._-]*\d{1,2}$`)
+	// reNetName is a name that is a network address itself, not a title with "://" in it.
+	reNetName = regexp.MustCompile(`(?i)^(?:https?|rtsps?|rtmps?|mms|ftps?|davs?|srt|udp|rtp)://`)
+	// reVideoName is a plain video file name, which is worth showing even at the end of a query.
+	reVideoName = regexp.MustCompile(`(?i)^[^?#&=]+\.(?:mkv|mp4|m4v|avi|ts|m2ts|webm|mov|wmv|mpe?g)$`)
 )
+
+// minBareKey is the length from which a query without a "=" counts as a key: "#1" in an address and in a title is none.
+const minBareKey = 8
 
 // isWebAddress reports whether s is an address with a scheme ("https://..."), other than a local file's.
 func isWebAddress(s string) bool {
@@ -32,8 +41,11 @@ func isWebAddress(s string) bool {
 // cutAddress takes a web address apart: the part up to the server ("https://"), the sign-in before the server
 // ("user:password@", or ""), the server with its path, and the query or fragment with its "?" or "#" (or "").
 func cutAddress(addr string) (scheme, signIn, rest, query string) {
-	i := strings.Index(addr, "://") + len("://")
-	scheme, rest = addr[:i], addr[i:]
+	rest = addr
+	for isWebAddress(rest) { // a player's own prefix may stand before the address: "lavf://https://..."
+		i := strings.Index(rest, "://") + len("://")
+		scheme, rest = scheme+rest[:i], rest[i:]
+	}
 	if q := strings.IndexAny(rest, "?#"); q >= 0 {
 		rest, query = rest[:q], rest[q:]
 	}
@@ -69,16 +81,21 @@ func StreamTail(addr string) string {
 }
 
 // StreamTitle is the name a player reports for the stream at addr (which may be unknown, ""). A name that the player
-// took from the address together with its query or sign-in is replaced by StreamTail; a real title stays.
+// took from the address together with its query or sign-in is replaced by StreamTail, and so is a name that is an
+// address itself; a real title stays.
 func StreamTitle(name, addr string) string {
-	if name == "" {
+	switch {
+	case name == "":
 		return ""
-	}
-	if !isWebAddress(addr) {
+	case reNetName.MatchString(name):
+		return StreamTail(name)
+	case !isWebAddress(addr):
 		return cutNameKey(name)
-	}
-	if fromSecret(name, addr) {
-		return StreamTail(addr)
+	case fromSecret(name, addr):
+		if tail := StreamTail(addr); tail != "" {
+			return tail
+		}
+		return StreamAddress(addr) // "dvd://": better than no name, which hides the status
 	}
 	if name = cutNameKey(name); name == "" {
 		return StreamTail(addr)
@@ -92,11 +109,18 @@ func StreamTitle(name, addr string) string {
 func fromSecret(name, addr string) bool {
 	scheme, signIn, rest, query := cutAddress(addr)
 	name = spaced(name)
-	holds := func(secret string) bool { return len(secret) > 1 && strings.Contains(name, spaced(secret)) }
+	key := query
+	if !strings.Contains(key, "=") && len(key) < minBareKey {
+		key = ""
+	}
+	holds := func(secret string) bool { return secret != "" && strings.Contains(name, spaced(secret)) }
 	for _, form := range []func(string) string{func(s string) string { return s }, unescapePercent} {
 		path, q := form(scheme+rest), form(query)
-		if name == spaced(path) || holds(q) || holds(form(signIn)) {
+		if name == spaced(path) || holds(form(key)) || holds(form(signIn)) {
 			return true
+		}
+		if len(name) < len(q) && reVideoName.MatchString(name) {
+			continue // "?path=/tv/Sample.mkv"
 		}
 		if before, ok := strings.CutSuffix(spaced(path+q), name); ok && (strings.HasSuffix(before, "/") || strings.HasSuffix(before, "\\")) {
 			return true
@@ -134,13 +158,21 @@ func unescapePercent(s string) string {
 	return b.String()
 }
 
+// pathSignIn reports whether the folders of a web address without its query are an IPTV sign-in (rePathSignIn).
+func pathSignIn(addr string) bool {
+	_, _, rest, _ := cutAddress(addr)
+	_, path, _ := strings.Cut(rest, "/")
+	m := rePathSignIn.FindStringSubmatch("/" + unescapePercent(path))
+	return m != nil && !reSeasonDir.MatchString(m[1]+m[2])
+}
+
 // streamVars takes the secrets out of the variables MPC reports for a stream: the name, the address and the folder. An
-// address whose folders are a sign-in (rePathSignIn) gives no folders at all. A local path is not touched.
+// address whose folders are a sign-in gives no folders at all. A local path is not touched.
 func streamVars(file, path, dir string) (string, string, string) {
 	switch {
 	case isWebAddress(path):
 		name, addr := StreamTitle(file, path), StreamAddress(path)
-		if _, _, rest, _ := cutAddress(addr); rePathSignIn.MatchString(rest[strings.IndexByte(rest+"/", '/'):]) {
+		if pathSignIn(addr) {
 			return name, "", ""
 		}
 		return name, addr, StreamAddress(dir)

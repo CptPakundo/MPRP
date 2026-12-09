@@ -43,6 +43,15 @@ func TestStreamTitle(t *testing.T) {
 		{"the address's clean last part", "Sample Show #1.mkv", "https://h/Sample%20Show%20%231.mkv?token=" + s, "Sample Show #1.mkv"},
 		{"the last part of an address with nothing to hide", "Sample.mkv", "https://h/a/Sample.mkv", "Sample.mkv"},
 		{"a title like an address", "Sample://Show", "https://h/a/Sample.mkv", "Sample://Show"},
+		{"a short fragment is no key", "Sample Show #1", "https://h/a/Sample.mkv#1", "Sample Show #1"},
+		{"a short fragment on a disc", "Sample Show #1", "dvd:///D:/#1", "Sample Show #1"},
+		{"a file name at the end of a query", "Sample.Show.S01E02.mkv", "https://h/download?path=/tv/Sample.Show.S01E02.mkv", "Sample.Show.S01E02.mkv"},
+		{"a key before a file name", s + "&f=Sample.mkv", "https://h/a/Show?sig=a/" + s + "&f=Sample.mkv", "Show"},
+		// a name that is an address itself
+		{"an address as the title, no address known", "https://me:" + s + "@h/a/Sample.mkv", "", "Sample.mkv"},
+		{"another address as the title", "HTTPS://h/a/Sample.mkv?" + s, "https://h2/b/Other.mkv", "Sample.mkv"},
+		{"behind the player's own prefix", "me:" + s + "@h:8080", "lavf://http://me:" + s + "@h:8080", "h:8080"},
+		{"an address with nothing in it", "dvd://", "dvd://", "dvd://"},
 		{"no name stays no name", "", "dvd:///D:/", ""},
 	} {
 		if got := StreamTitle(c.title, c.addr); got != c.want {
@@ -110,6 +119,10 @@ func TestParseVariablesCutsAStreamsSecrets(t *testing.T) {
 		{"an IPTV server's folders are the sign-in", "12345.mkv", "http://media.example:8080/series/me/" + secret + "/12345.mkv",
 			"http://media.example:8080/series/me/" + secret, "12345.mkv", ""},
 		{"the same without the first folder", "12345", "http://media.example:8080/me/" + secret + "/12345", "", "12345", ""},
+		{"an IPTV server's short number", "87.mkv", "http://media.example/movie/me/" + secret + "/87.mkv", "", "87.mkv", ""},
+		{"an IPTV channel's short number", "45.ts", "http://media.example/me/" + secret + "/45.ts", "", "45.ts", ""},
+		{"an escaped season folder", "02.mkv", "http://media.example/series/Sample%20Show/Season%201/02.mkv", "",
+			"02.mkv", "http://media.example/series/Sample%20Show/Season%201"},
 		{"folders of a home server stay", "02.mkv", "http://media.example/series/Sample Show/Season 1/02.mkv", "",
 			"02.mkv", "http://media.example/series/Sample Show/Season 1"},
 		// local paths: nothing is cut

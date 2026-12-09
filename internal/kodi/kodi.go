@@ -152,7 +152,7 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 }
 
 // reShare is a file on a network share or in an archive, whose name Kodi keeps as it is (a web address is encoded).
-var reShare = regexp.MustCompile(`(?i)^(?:smb|nfs|afp|sftp|ftps?|file|special|zip|rar)://`)
+var reShare = regexp.MustCompile(`(?i)^(?:smb|nfs|afp|sftp|ftps?|file|special|archive|zip|rar)://`)
 
 // info writes a library item the way a well-named file would be called ("Sample Show - S01E02 - Title", "Sample
 // Movie (2020)"), so the usual parsing and lookups apply; a file outside the library is read like any local file.

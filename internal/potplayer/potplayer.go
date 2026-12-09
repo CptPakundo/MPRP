@@ -53,7 +53,7 @@ func info(status, pos, dur, speed int, path, title string) *core.Info {
 		if name == "" || name == "PotPlayer" {
 			return core.NewInfo("", "", "", state, pos, dur, rate)
 		}
-		return core.NewInfo(name, "", "", state, pos, dur, rate)
+		return core.NewInfo(core.StreamTitle(name, ""), "", "", state, pos, dur, rate)
 	}
 	if strings.Contains(path, "://") { // a stream: named by its address, no folder
 		return core.NewInfo(core.StreamTail(path), "", "", state, pos, dur, rate)
