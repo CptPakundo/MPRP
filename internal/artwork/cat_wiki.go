@@ -18,7 +18,7 @@ const (
 
 // catWikipedia: the last resort, the article's lead image. Exact page titles only; Hebrew titles use he.wikipedia.
 var catWikipedia = &Catalog{
-	ID: core.SrcWikipedia, Label: core.NameWikipedia, Types: []string{"movie", "series"}, ExactOnly: true,
+	ID: core.SrcWikipedia, Label: core.NameWikipedia, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries}, ExactOnly: true,
 	Search: wikiSearch,
 }
 
@@ -29,7 +29,7 @@ var (
 )
 
 // wikiSearch finds articles by exact title, on he.wikipedia too for a Hebrew title (the cover side).
-func wikiSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func wikiSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	langs := []string{"en"}
 	if reHebrew.Test(query) {
 		langs = []string{"he", "en"}

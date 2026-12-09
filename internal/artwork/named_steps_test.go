@@ -90,7 +90,7 @@ func TestCacheAnswer(t *testing.T) {
 	}
 	delete(a.misses, j.key)
 	art := core.NewArt()
-	art.Name, art.Type, art.Source = "Sample Movie", "movie", "Test"
+	art.Name, art.Type, art.Source = "Sample Movie", core.MediaMovie, "Test"
 	a.put(j.key, &diskEntry{art: art})
 	res, done := j.cacheAnswer()
 	a.mu.Unlock()

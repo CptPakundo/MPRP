@@ -100,7 +100,7 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 		e.clearWebProblems()
 		e.startPlayerWatch(r)
 	}
-	if (old.StreamTitle == "auto") != (cfg.StreamTitle == "auto") {
+	if (old.StreamTitle == core.StreamAuto) != (cfg.StreamTitle == core.StreamAuto) {
 		e.startShareWatch(r, cfg)
 	}
 	if need&reachDiscord != 0 {

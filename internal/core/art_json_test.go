@@ -8,7 +8,7 @@ import (
 // TestArtMarshalJSON pins the saved shape of an answer: a full one with every field set, and one with the "unknown"
 // numbers, which leaves their keys out.
 func TestArtMarshalJSON(t *testing.T) {
-	full := Art{Type: "series", Name: "Sample Show", Source: "sample", Split: true, Shift: 3, SeasonName: "Sample Season", SeasonNo: 2,
+	full := Art{Type: MediaSeries, Name: "Sample Show", Source: "sample", Split: true, Shift: 3, SeasonName: "Sample Season", SeasonNo: 2,
 		Poster: "https://example.com/p.jpg", URL: "https://example.com/s", URLLabel: "Sample", Letterboxd: "https://example.com/lb",
 		Year: 2020, Alt: &ArtAlt{English: "Sample Show", Romaji: "Sampuru"}, Info: &ArtInfo{Genres: []string{"Drama"}, Rating: 7.5},
 		AniInfo: &ArtInfo{}, Episode: &ArtEpisode{Title: "Sample Episode", Season: 2, Number: 5, Source: "sample"},

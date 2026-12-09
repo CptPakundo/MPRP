@@ -62,8 +62,8 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 		// a song: shown as it is named, as "Listening to"; never sent to the movie and TV catalogs
 		media := core.MusicMedia(info.File)
 		c := *cfg
-		c.StreamTitle = "off"    // a song stays "Listening to": the stream title is for videos
-		c.TextLines = "standard" // and its lines stay as they are: text lines are for videos
+		c.StreamTitle = core.StreamOff       // a song stays "Listening to": the stream title is for videos
+		c.TextLines = core.TextLinesStandard // and its lines stay as they are: text lines are for videos
 		b.activity = core.BuildActivity(info, &c, at.UnixMilli(), media, nil)
 		core.Listening(b.activity)
 		b.display = media.Display
@@ -107,7 +107,7 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 // streamBar is the stream form's progress text as it is now ("" when the status is not in that form): when it
 // differs from what was sent (barShown), the status is sent again.
 func streamBar(info *core.Info, cfg *core.Config) string {
-	if cfg.StreamTitle != "always" || cfg.HideTitle || core.IsAudioFile(info.File) {
+	if cfg.StreamTitle != core.StreamAlways || cfg.HideTitle || core.IsAudioFile(info.File) {
 		return ""
 	}
 	return core.StreamProgress(info, cfg)
@@ -147,6 +147,6 @@ func (e *Engine) MatchSearch(query string) (list []artwork.Suggestion, catalogs 
 }
 
 // MatchCovers are the other catalogs' covers of a title pinned in the dialog (artwork.Covers).
-func (e *Engine) MatchCovers(name string, year int, kind, except string) []artwork.Cover {
+func (e *Engine) MatchCovers(name string, year int, kind core.MediaKind, except string) []artwork.Cover {
 	return e.matchFinder().Covers(name, year, kind, except)
 }

@@ -117,7 +117,7 @@ func (r *Resolver) Find(media *core.Media, hit *core.Art, query string, warn fun
 	if !cfg.EpisodeTitles || media == nil || !media.IsEpisode || media.Episode == core.NA || (media.EpTitle != "" && media.EpTitleBase == "") {
 		return nil
 	}
-	if hit != nil && hit.Type == "movie" {
+	if hit != nil && hit.Type == core.MediaMovie {
 		return nil
 	}
 	fc := newFindCtx(r, media, hit, query, warn)

@@ -20,9 +20,9 @@ type lineSet struct{ details, state, cover string }
 const DefaultCoverLine = "{title}[ ({year})]"
 
 // linePresets are Short and Detailed: episode first and second line, film first and second line.
-var linePresets = map[string][4]string{
-	"short":    {"{code}" + LineSep + "{episodeTitle}", "", "{year}", "{director}"},
-	"detailed": {"{code}" + LineSep + "{episodeTitle}", "{genres}" + LineSep + "{rating}" + LineSep + "[on {player}]", "{year}" + LineSep + "{genres}" + LineSep + "{length}", "{rating}" + LineSep + "{director}" + LineSep + "[on {player}]"},
+var linePresets = map[TextLines][4]string{
+	TextLinesShort:    {"{code}" + LineSep + "{episodeTitle}", "", "{year}", "{director}"},
+	TextLinesDetailed: {"{code}" + LineSep + "{episodeTitle}", "{genres}" + LineSep + "{rating}" + LineSep + "[on {player}]", "{year}" + LineSep + "{genres}" + LineSep + "{length}", "{rating}" + LineSep + "{director}" + LineSep + "[on {player}]"},
 }
 
 // CustomLineKeys are the keys of customLines.
@@ -36,9 +36,9 @@ func linesFor(cfg *Config, episode bool) *lineSet {
 	var l [lineSlots]string
 	cover := DefaultCoverLine
 	switch cfg.TextLines {
-	case "short", "detailed":
+	case TextLinesShort, TextLinesDetailed:
 		l = linePresets[cfg.TextLines]
-	case "custom":
+	case TextLinesCustom:
 		c := cfg.CustomLines
 		l = [lineSlots]string{c["episodeDetails"], c["episodeState"], c["movieDetails"], c["movieState"]}
 		if strings.TrimSpace(c["movieCover"]) != "" {

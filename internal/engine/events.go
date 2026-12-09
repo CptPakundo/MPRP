@@ -124,12 +124,8 @@ func (e *Engine) kodiEvents(cfg core.Config) string {
 	if cfg.KodiPassword == "" {
 		return ""
 	}
-	switch e.opts.KodiEvents {
-	case "":
-	case "none":
-		return ""
-	default:
-		return e.opts.KodiEvents
+	if e.opts.KodiEvents != nil {
+		return e.opts.KodiEvents()
 	}
 	return kodi.EventAddress(cfg.KodiAddress)
 }

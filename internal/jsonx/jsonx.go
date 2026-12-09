@@ -5,6 +5,7 @@ package jsonx
 import (
 	"errors"
 	"math"
+	"reflect"
 	"sort"
 	"strconv"
 	"strings"
@@ -394,7 +395,8 @@ func (o *Obj) Delete(k string) {
 }
 
 // Stringify is JSON.stringify(v, null, indent) for nil, bool, float64, int, string, []any, []string, *Obj and
-// map[string]any (keys sorted). indent 0 gives the compact form.
+// map[string]any (keys sorted); a named string or bool type (core.StreamMode, say) is written as the plain string or
+// bool it holds, and any other type as null. indent 0 gives the compact form.
 func Stringify(v any, indent int) string {
 	var b strings.Builder
 	write(&b, v, indent, 0)
@@ -488,6 +490,14 @@ func write(b *strings.Builder, v any, indent, depth int) {
 		}
 		write(b, m, indent, depth)
 	default:
-		b.WriteString("null")
+		// a named string or bool type is its plain value (not null, which would lose a typed setting)
+		switch rv := reflect.ValueOf(v); rv.Kind() {
+		case reflect.String:
+			write(b, rv.String(), indent, depth)
+		case reflect.Bool:
+			write(b, rv.Bool(), indent, depth)
+		default:
+			b.WriteString("null")
+		}
 	}
 }

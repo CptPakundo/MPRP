@@ -56,7 +56,7 @@ func (j *lookupJob) letterboxd(base *core.Art) {
 	if imdb != "" {
 		paths = append(paths, "/imdb/"+imdb+"/")
 	}
-	if m := reTmdbMovie.FindStringSubmatch(base.URL); m != nil && base.Type == "movie" {
+	if m := reTmdbMovie.FindStringSubmatch(base.URL); m != nil && base.Type == core.MediaMovie {
 		paths = append(paths, "/tmdb/"+m[1]+"/") // TMDB's show ids are another numbering: films only
 	}
 	failed := false

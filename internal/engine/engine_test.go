@@ -245,6 +245,9 @@ func noMPRIS(time.Duration) []*core.Info { return nil }
 // noPotPlayer keeps a PotPlayer that happens to run on this computer out of the tests.
 func noPotPlayer() []*core.Info { return nil }
 
+// noKodiEvents is no Kodi notification address: the tests read none.
+func noKodiEvents() string { return "" }
+
 // testMod adjusts the settings and options of a test engine before it is made.
 type testMod func(*core.Config, *engine.Options)
 
@@ -262,7 +265,7 @@ func newTestEngine(t *testing.T, mods ...testMod) (*engine.Engine, *disc, *logs)
 	cfg.PollInterval = int(testPoll / time.Millisecond)
 	cfg.ShowArtwork = false
 	l := &logs{}
-	opts := engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
+	opts := engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: noKodiEvents, Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
 	for _, mod := range mods {
 		mod(&cfg, &opts)
 	}
@@ -471,7 +474,7 @@ func TestApplySettingsAppliesWithoutARestart(t *testing.T) {
 		e.Start()
 		eventually(t, "sent", func() bool { return len(d.list()) >= 1 })
 		cfg := e.Config()
-		cfg.ActivityType = "playing"
+		cfg.ActivityType = core.ActivityPlaying
 		e.ApplySettings(cfg)
 		eventually(t, "sent again", func() bool { return len(d.list()) >= 2 })
 		last := d.list()[len(d.list())-1]["activity"].(map[string]any)

@@ -123,7 +123,7 @@ func (j *lookupJob) merge(base *core.Art, ep *core.ArtEpisode) *core.Art {
 // asSpecial marks a cached show as found through a named special when it is that special's show: entries cached
 // before Art.Special existed get the special's name too. It never changes b itself.
 func (j *lookupJob) asSpecial(b *core.Art) *core.Art {
-	if b == nil || b.Special || j.special == nil || b.Type != "series" || normTitle(b.Name) != normTitle(j.special.Title) {
+	if b == nil || b.Special || j.special == nil || b.Type != core.MediaSeries || normTitle(b.Name) != normTitle(j.special.Title) {
 		return b
 	}
 	cp := *b
@@ -160,7 +160,7 @@ func (j *lookupJob) needInfo(b *core.Art) bool {
 func (j *lookupJob) needAlt(b *core.Art) bool {
 	cfg := j.a.cfg
 	// the other names come from AniList (altNames): a match found there brought its own
-	return b != nil && cfg.AnimeTitles != "file" && cfg.SourceOn(core.SrcAniList) && b.Source != core.NameAniList && b.Source != core.NameOverride && b.Alt == nil && !b.AltChecked &&
+	return b != nil && cfg.AnimeTitles != core.AnimeTitlesFile && cfg.SourceOn(core.SrcAniList) && b.Source != core.NameAniList && b.Source != core.NameOverride && b.Alt == nil && !b.AltChecked &&
 		b.Info != nil && slices.Contains(b.Info.Genres, "Animation") && !j.a.missed(j.aniKey)
 }
 
@@ -381,9 +381,9 @@ func (j *lookupJob) episodeMedia(base *core.Art) *core.Media {
 			cp.Episode, cp.CodeEpisode = n, media.Episode
 			epMedia = &cp
 		}
-	} else if base != nil && base.Type == "series" && base.Special && j.special != nil {
+	} else if base != nil && base.Type == core.MediaSeries && base.Special && j.special != nil {
 		epMedia = j.special
-	} else if base != nil && base.Type == "series" && media.Index != core.NA {
+	} else if base != nil && base.Type == core.MediaSeries && media.Index != core.NA {
 		cp := *media
 		cp.IsEpisode, cp.Episode = true, media.Index
 		epMedia = &cp

@@ -18,7 +18,7 @@ const tmdbBase = "https://api.themoviedb.org/3"
 // catTMDB: the official API, the best data. It needs a free key (tmdbApiKey) and is skipped without one (the key rule
 // is core.Sources' Usable). Episode titles of shows whose season is known.
 var catTMDB = &Catalog{
-	ID: core.SrcTMDB, Label: core.NameTMDB, Types: []string{"movie", "series"},
+	ID: core.SrcTMDB, Label: core.NameTMDB, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries},
 	Search: tmdbSearch, Season: tmdbSeason, Episodes: tmdbEpisodes, page: tmdbPage, ids: tmdbIDs,
 }
 
@@ -48,9 +48,9 @@ func posterIf(path string) string {
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // tmdbSearch finds movies or shows by name (the cover side).
-func tmdbSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func tmdbSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	kind := "movie"
-	if typ == "series" {
+	if typ == core.MediaSeries {
 		kind = "tv"
 	}
 	q := params{{"query", query}}
@@ -128,12 +128,12 @@ func tmdbSeason(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error) 
 }
 
 // tmdbPage reads a pinned TMDB page; its kind comes from the page's address.
-func tmdbPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+func tmdbPage(a *Artwork, e core.Entry) (core.MediaKind, *Cand, error) {
 	if e.Catalog != core.SrcTMDB {
 		return "", nil, nil
 	}
 	kind := "movie"
-	if e.Kind == "series" {
+	if e.Kind == core.MediaSeries {
 		kind = "tv"
 	}
 	j, err := a.tmdbGet("/"+kind+"/"+e.ID, nil)

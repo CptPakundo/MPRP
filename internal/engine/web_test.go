@@ -159,7 +159,7 @@ func TestWebProblemClearsWhileResting(t *testing.T) {
 			cfg := core.DefaultConfig()
 			cfg.Port, cfg.PollInterval, cfg.ShowArtwork = deadPort(t), 250, false
 			set(&cfg)
-			e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none",
+			e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: noKodiEvents,
 				DiscordPaths: []string{pipetest.Path(t)}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MayRest: mayRest.Load})
 			t.Cleanup(e.Stop)
 			e.Start()

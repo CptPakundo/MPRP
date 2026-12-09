@@ -18,7 +18,7 @@ func TestExplain(t *testing.T) {
 	join := func(l []string) string { return strings.Join(l, "\n") }
 
 	hit := core.NewArt()
-	hit.Type, hit.Name, hit.Source, hit.Year = "movie", "Sample Film", "Cinemeta", 2020
+	hit.Type, hit.Name, hit.Source, hit.Year = core.MediaMovie, "Sample Film", "Cinemeta", 2020
 	hit.Info = &core.ArtInfo{Genres: []string{"Drama"}}
 	got := join(a.Explain(movie, hit))
 	for _, want := range []string{`Searched as "Sample Film"`, `Matched by Cinemeta: "Sample Film" (2020, a movie).`, "Genres and rating from Cinemeta."} {
@@ -28,7 +28,7 @@ func TestExplain(t *testing.T) {
 	}
 
 	sh := core.NewArt()
-	sh.Type, sh.Name, sh.Source, sh.ViaRank = "series", "Sample Show", "TVmaze", true
+	sh.Type, sh.Name, sh.Source, sh.ViaRank = core.MediaSeries, "Sample Show", "TVmaze", true
 	sh.Episode = &core.ArtEpisode{Title: "Pilot", Source: "TVmaze", Via: "Sample Show"}
 	got = join(a.Explain(show, sh))
 	if !strings.Contains(got, `Matched by TVmaze: "Sample Show" (a show), the best known of that name`) ||
@@ -81,7 +81,7 @@ func TestExplainNamesTheSourceOfGenresAndRating(t *testing.T) {
 	a := New(&cfg, Options{})
 	show := core.ParseMedia("Sample Show - S01E02.mkv", &cfg, nil)
 	ani := core.NewArt()
-	ani.Type, ani.Name, ani.Source = "series", "Sample Show", "AniList"
+	ani.Type, ani.Name, ani.Source = core.MediaSeries, "Sample Show", "AniList"
 	ani.AniInfo = &core.ArtInfo{Genres: []string{"Action"}, Rating: 7.5}
 	ani.Info = ani.AniInfo
 	lines := func(art *core.Art) string { return strings.Join(a.Explain(show, art), "\n") }

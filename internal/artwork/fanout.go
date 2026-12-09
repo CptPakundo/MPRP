@@ -51,7 +51,7 @@ func (a *Artwork) providerOrder(media *core.Media) []*Catalog {
 
 type provResult struct {
 	p     *Catalog
-	typ   string
+	typ   core.MediaKind
 	names []string
 	cands []*Cand
 	cand  *Cand
@@ -92,7 +92,7 @@ func (a *Artwork) idsOf(p *Catalog, c *Cand) *core.ArtIDs {
 	return ids
 }
 
-func (a *Artwork) hitOf(p *Catalog, typ string, c *Cand) *core.Art {
+func (a *Artwork) hitOf(p *Catalog, typ core.MediaKind, c *Cand) *core.Art {
 	art := core.NewArt()
 	art.Poster, art.URL, art.URLLabel = c.Poster, c.URL, c.URLLabel
 	if len(c.Titles) > 0 {
@@ -109,7 +109,7 @@ func (a *Artwork) hitOf(p *Catalog, typ string, c *Cand) *core.Art {
 	return art
 }
 
-func (a *Artwork) runProvider(p *Catalog, typ, query string, media *core.Media, contain []string) *provResult {
+func (a *Artwork) runProvider(p *Catalog, typ core.MediaKind, query string, media *core.Media, contain []string) *provResult {
 	all, err := p.Search(a, typ, query, media)
 	if err != nil {
 		if unavailable(err) {
@@ -131,7 +131,7 @@ func (a *Artwork) runProvider(p *Catalog, typ, query string, media *core.Media, 
 	if p.Ranked && media.Year0() == 0 && media.DurationMin >= minRuntimeLookupMin {
 		a.attachRuntimes(usable, query, typ)
 	}
-	c := pickMatch(usable, query, media.Year0(), typ == "movie", PickOpts{Earliest: p.Earliest, ExactOnly: p.ExactOnly, TrustAlias: p.TrustAlias, Ranked: p.Ranked, Runtime: media.DurationMin, Contain: contain})
+	c := pickMatch(usable, query, media.Year0(), typ == core.MediaMovie, PickOpts{Earliest: p.Earliest, ExactOnly: p.ExactOnly, TrustAlias: p.TrustAlias, Ranked: p.Ranked, Runtime: media.DurationMin, Contain: contain})
 	r := &provResult{p: p, typ: typ, names: names, cands: usable, cand: c}
 	if c != nil {
 		r.hit = a.hitOf(p, typ, c)

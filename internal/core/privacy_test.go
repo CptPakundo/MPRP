@@ -152,7 +152,7 @@ func TestHiddenActivityIsTheSameForEveryTitle(t *testing.T) {
 	cfg := DefaultConfig()
 	cfg.ShowArtwork, cfg.RichInfo, cfg.LinkButton, cfg.TitleAsName = true, true, true, true
 	cfg.EpisodeInDetails, cfg.CatalogTitle, cfg.ShowRemainingTime = true, true, true
-	cfg.StreamTitle, cfg.TextLines = "always", "custom"
+	cfg.StreamTitle, cfg.TextLines = StreamAlways, TextLinesCustom
 	const now = 1_700_000_000_000
 	for _, state := range []int{StatePlaying, StatePaused} {
 		mk := func(file string, dir []string) *Info {

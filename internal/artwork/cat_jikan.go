@@ -18,7 +18,7 @@ const (
 // simply number 1100, without seasons to count through: asked first for anime. Only asked for anime; a later season
 // ("S02") is an entry of its own there, so it is left to the other sources.
 var catJikan = &Catalog{
-	ID: core.SrcJikan, Label: core.NameJikan, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	ID: core.SrcJikan, Label: core.NameJikan, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries}, Earliest: true, anime: true,
 	Search: jikanSearch, Episodes: jikanEpisodes, animeFirst: true,
 }
 
@@ -38,7 +38,7 @@ func jikanYear(m any) int {
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // jikanSearch finds anime by name (the cover side).
-func jikanSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func jikanSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	j, err := a.net.getJSON(a.cfg.JikanBase+"/anime?q="+encURI(query)+"&limit="+strconv.Itoa(animeSearchLimit), reqInit{NoRetryOnTimeout: true})
 	if err != nil {
 		return nil, err

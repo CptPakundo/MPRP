@@ -73,7 +73,7 @@ func SecondLink(cfg *Config, art *Art) (url, site string) {
 	if art.IDs != nil && art.IDs.Tvmaze != "" && reDigits.MatchString(art.IDs.Tvmaze) {
 		pages = append(pages, page{"https://www.tvmaze.com/shows/" + art.IDs.Tvmaze, "TVmaze"})
 	}
-	if art.IDs != nil && art.IDs.Tmdb != "" && reDigits.MatchString(art.IDs.Tmdb) && art.Type == "series" {
+	if art.IDs != nil && art.IDs.Tmdb != "" && reDigits.MatchString(art.IDs.Tmdb) && art.Type == MediaSeries {
 		pages = append(pages, page{"https://www.themoviedb.org/tv/" + art.IDs.Tmdb, "TMDB"})
 	}
 	for _, p := range pages {

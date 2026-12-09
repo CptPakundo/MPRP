@@ -15,7 +15,7 @@ const (
 
 // catAniList: anime, keyless GraphQL. It matches romaji, English and native titles plus synonyms.
 var catAniList = &Catalog{
-	ID: core.SrcAniList, Label: core.NameAniList, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	ID: core.SrcAniList, Label: core.NameAniList, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries}, Earliest: true, anime: true,
 	Search: anilistSearch, page: anilistPage,
 }
 
@@ -24,7 +24,7 @@ const anilistFields = "siteUrl format episodes duration genres averageScore star
 	"staff(perPage: 8, sort: RELEVANCE) { edges { role node { name { full } } } }"
 
 // anilistSearch finds anime by name (the cover side; AniList has no episode side).
-func anilistSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func anilistSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	gql := "query ($s: String!) { Page(perPage: " + strconv.Itoa(anilistPerPage) + ") { media(search: $s, type: ANIME, sort: SEARCH_MATCH) { " + anilistFields + " } } }"
 	body := jsonString(struct {
 		Query     string            `json:"query"`
@@ -45,7 +45,7 @@ func anilistSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, e
 }
 
 // anilistPage reads a pinned AniList page by the entry's id.
-func anilistPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+func anilistPage(a *Artwork, e core.Entry) (core.MediaKind, *Cand, error) {
 	if e.Catalog != core.SrcAniList {
 		return "", nil, nil
 	}
@@ -59,9 +59,9 @@ func anilistPage(a *Artwork, e core.Entry) (string, *Cand, error) {
 		return "", nil, err
 	}
 	if m := get(j, "data", "Media"); truthy(get(m, "siteUrl")) {
-		typ := "series"
+		typ := core.MediaSeries
 		if get(m, "format") == "MOVIE" {
-			typ = "movie"
+			typ = core.MediaMovie
 		}
 		return typ, anilistCand(m), nil
 	}

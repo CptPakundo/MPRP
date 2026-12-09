@@ -43,7 +43,7 @@ func TestSpecialsFromCinemeta(t *testing.T) {
 	cfg.EpisodeSources = []string{"cinemeta"}
 	a := New(&cfg, Options{CacheFile: filepath.Join(t.TempDir(), "c.json"), Client: &http.Client{Transport: fakeSpecials{}}})
 	r := newResolver(a)
-	hit := &core.Art{Name: "Sample Show", Type: "series", Source: "IMDb", Year: 2010, SeasonNo: core.NA, IDs: &core.ArtIDs{}}
+	hit := &core.Art{Name: "Sample Show", Type: core.MediaSeries, Source: "IMDb", Year: 2010, SeasonNo: core.NA, IDs: &core.ArtIDs{}}
 	find := func(file string) *core.ArtEpisode {
 		t.Helper()
 		m := core.ParseMedia(file, &cfg, nil)
@@ -105,7 +105,7 @@ func TestNamedSpecialFallback(t *testing.T) {
 	a = New(&cfg, Options{CacheFile: filepath.Join(t.TempDir(), "c.json"), Client: &http.Client{Transport: fakeSpecials{}}})
 	m := core.ParseMedia("Sample Show - Special 02.mkv", &cfg, nil)
 	old := core.NewArt()
-	old.Type, old.Name, old.Source, old.Year = "series", "Sample Show", "Cinemeta", 2010
+	old.Type, old.Name, old.Source, old.Year = core.MediaSeries, "Sample Show", "Cinemeta", 2010
 	old.Poster, old.URL = "https://images.example/show.jpg", "https://www.imdb.com/title/tt0000555/"
 	a.mu.Lock()
 	a.put(a.newLookupJob(m).key, &diskEntry{art: old})

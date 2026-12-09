@@ -25,3 +25,21 @@ func TestConfigGroupsStayFlat(t *testing.T) {
 		t.Errorf("a setting of a group was not loaded: %+v", cfg)
 	}
 }
+
+// The typed values are what config.json and the cover cache store: an install's saved settings and covers read back
+// only while each constant keeps its stored text.
+func TestTypedValuesKeepTheirStoredText(t *testing.T) {
+	for _, c := range [][2]string{
+		{string(StreamAuto), "auto"}, {string(StreamAlways), "always"}, {string(StreamOff), "off"},
+		{string(ActivityWatching), "watching"}, {string(ActivityPlaying), "playing"},
+		{string(TextLinesStandard), "standard"}, {string(TextLinesShort), "short"},
+		{string(TextLinesDetailed), "detailed"}, {string(TextLinesCustom), "custom"},
+		{string(AnimeTitlesAuto), "auto"}, {string(AnimeTitlesEnglish), "english"},
+		{string(AnimeTitlesRomaji), "romaji"}, {string(AnimeTitlesFile), "file"},
+		{string(MediaMovie), "movie"}, {string(MediaSeries), "series"},
+	} {
+		if c[0] != c[1] {
+			t.Errorf("a typed value reads %q, but installs store %q", c[0], c[1])
+		}
+	}
+}

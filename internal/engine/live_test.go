@@ -43,7 +43,7 @@ func TestLivePlayer(t *testing.T) {
 		port = atoiOr(p, port)
 	}
 	e, d, l := newTestEngine(t, withPort(port), withPipes(nil), shortPause, realNetwork)
-	e.EditOptions(func(o *engine.Options) { o.Pipes, o.MPRIS, o.PotPlayer, o.KodiEvents = nil, nil, nil, "" }) // the real ones: MPC-QT's, mpv's, IINA's (macOS), MPRIS (Linux), PotPlayer (Windows)
+	e.EditOptions(func(o *engine.Options) { o.Pipes, o.MPRIS, o.PotPlayer, o.KodiEvents = nil, nil, nil, nil }) // the real ones: MPC-QT's, mpv's, IINA's (macOS), MPRIS (Linux), PotPlayer (Windows)
 	cfg := e.Config()
 	if p := os.Getenv("MPRP_LIVE_MPV_PIPE"); p != "" {
 		cfg.MpvPipe = p

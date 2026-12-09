@@ -26,14 +26,14 @@ type seasonJob struct {
 func (a *Artwork) seasonJobs(media *core.Media, query string, contain []string) []seasonJob {
 	provs := a.providerOrder(media)
 	var jobs []seasonJob
-	for _, typ := range []string{"series", "movie"} { // movies too: "Third Stage" is a film
+	for _, typ := range []core.MediaKind{core.MediaSeries, core.MediaMovie} { // movies too: "Third Stage" is a film
 		for pi, p := range provs {
 			if !p.handles(typ) {
 				continue
 			}
 			p, typ := p, typ
 			rank := pi * 2
-			if typ != "series" {
+			if typ != core.MediaSeries {
 				rank++
 			}
 			jobs = append(jobs, seasonJob{rank, a.async(func() *provResult { return a.runProvider(p, typ, query, media, contain) })})
@@ -90,7 +90,7 @@ func (a *Artwork) seasonAsTitle(media *core.Media, query string, jobs []seasonJo
 // seasonOfShow (b): one show with numbered seasons that have their own poster and name.
 func (a *Artwork) seasonOfShow(media *core.Media, results []*provResult) *core.Art {
 	for _, r := range results {
-		if r.typ != "series" || r.hit == nil || r.p.Season == nil {
+		if r.typ != core.MediaSeries || r.hit == nil || r.p.Season == nil {
 			continue
 		}
 		se, err := r.p.Season(a, r.cand, media)
@@ -119,7 +119,7 @@ func (a *Artwork) seasonOfShow(media *core.Media, results []*provResult) *core.A
 // wholeShow (c): the show as a whole.
 func (a *Artwork) wholeShow(media *core.Media, results []*provResult) *core.Art {
 	for _, r := range results {
-		if r.typ == "series" && r.hit != nil {
+		if r.typ == core.MediaSeries && r.hit != nil {
 			a.logHit(media, false, r.hit)
 			return r.hit
 		}
@@ -128,13 +128,13 @@ func (a *Artwork) wholeShow(media *core.Media, results []*provResult) *core.Art 
 }
 
 // searchTypes is the kinds of title a search asks for, in order.
-func searchTypes(media *core.Media) []string {
+func searchTypes(media *core.Media) []core.MediaKind {
 	// A leading list number ("14. Show Name") points at a series episode: series first.
-	types := []string{"movie", "series"}
+	types := []core.MediaKind{core.MediaMovie, core.MediaSeries}
 	if media.IsEpisode {
-		types = []string{"series"}
+		types = []core.MediaKind{core.MediaSeries}
 	} else if media.Index != core.NA {
-		types = []string{"series", "movie"}
+		types = []core.MediaKind{core.MediaSeries, core.MediaMovie}
 	}
 	return types
 }
@@ -146,8 +146,8 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 	var seen []string
 	types := searchTypes(media)
 	memo := map[string]*future{}
-	run := func(p *Catalog, typ string) *future {
-		k := p.Label + "|" + typ
+	run := func(p *Catalog, typ core.MediaKind) *future {
+		k := p.Label + "|" + string(typ)
 		if memo[k] == nil {
 			memo[k] = a.async(func() *provResult { return a.runProvider(p, typ, query, media, contain) })
 		}
@@ -190,7 +190,7 @@ func (a *Artwork) searchWith(media *core.Media, query string, contain []string) 
 }
 
 // aniListFirst asks AniList alone, for each kind of title in turn: its hit, or nil and the names it saw.
-func (a *Artwork) aniListFirst(media *core.Media, types []string, run func(p *Catalog, typ string) *future) (*core.Art, []string) {
+func (a *Artwork) aniListFirst(media *core.Media, types []core.MediaKind, run func(p *Catalog, typ core.MediaKind) *future) (*core.Art, []string) {
 	var seen []string
 	var ani *Catalog
 	for _, p := range a.providerOrder(media) {
@@ -303,7 +303,7 @@ func (a *Artwork) search(media *core.Media) *core.Art {
 	// "Sample Show - Special 03" or "Sample Show OVA 2", not found as a title of its own: the show's special (S00E03).
 	if sp := core.NamedSpecial(media); sp != nil && query == media.Title {
 		r := a.searchWith(sp, sp.Title, nil)
-		if r.hit != nil && r.hit.Type == "series" {
+		if r.hit != nil && r.hit.Type == core.MediaSeries {
 			h := *r.hit
 			h.Special = true
 			return &h
@@ -323,7 +323,7 @@ func (a *Artwork) variantHit(media *core.Media, v variant, hit *core.Art) *core.
 		return &h
 	}
 	// a catalog that answers "Sample Show - Special 03" with the show itself found the special's show
-	if sp := core.NamedSpecial(media); sp != nil && hit.Type == "series" && normTitle(hit.Name) == normTitle(sp.Title) {
+	if sp := core.NamedSpecial(media); sp != nil && hit.Type == core.MediaSeries && normTitle(hit.Name) == normTitle(sp.Title) {
 		h := *hit
 		h.Special = true
 		return &h

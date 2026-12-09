@@ -117,7 +117,7 @@ func atoiOr0(s string) int {
 
 // sagaHit is the cover match AniList gives for the anime: the whole show, first aired in 1999.
 func sagaHit() *core.Art {
-	return &core.Art{Name: "Sample Saga", Type: "series", Source: "AniList", Year: 1999, SeasonNo: core.NA,
+	return &core.Art{Name: "Sample Saga", Type: core.MediaSeries, Source: "AniList", Year: 1999, SeasonNo: core.NA,
 		Alt: &core.ArtAlt{English: "Sample Saga", Romaji: "Sample Saga"}, IDs: &core.ArtIDs{}}
 }
 
@@ -195,7 +195,7 @@ func TestAnimeEpisodeTitleFromTheRightTVmazeShow(t *testing.T) {
 	// a year in the file name still decides
 	m := sagaEpisode(3)
 	m.Year = 2023
-	if ep := r.Find(m, &core.Art{Name: "Sample Saga", Type: "series", Source: "IMDb", Year: 2023, SeasonNo: core.NA, IDs: &core.ArtIDs{}}, "Sample Saga", func(string, string) {}); ep == nil || ep.Title != "Live-action episode 3" {
+	if ep := r.Find(m, &core.Art{Name: "Sample Saga", Type: core.MediaSeries, Source: "IMDb", Year: 2023, SeasonNo: core.NA, IDs: &core.ArtIDs{}}, "Sample Saga", func(string, string) {}); ep == nil || ep.Title != "Live-action episode 3" {
 		t.Errorf("the file's own year: %+v", ep)
 	}
 }

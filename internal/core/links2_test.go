@@ -21,9 +21,9 @@ func TestSecondButton(t *testing.T) {
 			[]string{"View on Letterboxd", "View on IMDb"}},
 		{"AniList with an IMDb id", &Art{URL: "https://anilist.co/anime/1", URLLabel: "AniList", IDs: &ArtIDs{Imdb: "tt0000002"}}, false,
 			[]string{"View on AniList", "View on IMDb"}},
-		{"TVmaze show with an IMDb id", &Art{URL: "https://www.tvmaze.com/shows/7", URLLabel: "TVmaze", Type: "series", IDs: &ArtIDs{Imdb: "tt0000003", Tvmaze: "7"}}, false,
+		{"TVmaze show with an IMDb id", &Art{URL: "https://www.tvmaze.com/shows/7", URLLabel: "TVmaze", Type: MediaSeries, IDs: &ArtIDs{Imdb: "tt0000003", Tvmaze: "7"}}, false,
 			[]string{"View on TVmaze", "View on IMDb"}},
-		{"IMDb show with a TVmaze id", &Art{URL: imdb, URLLabel: "IMDb", Type: "series", IDs: &ArtIDs{Imdb: "tt0000001", Tvmaze: "7"}}, false,
+		{"IMDb show with a TVmaze id", &Art{URL: imdb, URLLabel: "IMDb", Type: MediaSeries, IDs: &ArtIDs{Imdb: "tt0000001", Tvmaze: "7"}}, false,
 			[]string{"View on IMDb", "View on TVmaze"}},
 	}
 	for _, c := range cases {

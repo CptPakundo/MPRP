@@ -32,7 +32,7 @@ func TestSettingsChangeKeepsTheDiscordConnection(t *testing.T) {
 			name string
 			f    func(*core.Config)
 		}{
-			{"the look (check)", func(c *core.Config) { c.ActivityType = "playing" }},
+			{"the look (check)", func(c *core.Config) { c.ActivityType = core.ActivityPlaying }},
 			{"the lookups", func(c *core.Config) { c.ArtworkWaitMs++ }},
 			{"a test hook (lookups)", func(c *core.Config) { c.CinemetaBase = "http://127.0.0.1:9" }},
 			{"the players", func(c *core.Config) { c.MpvPipe = "" }},

@@ -197,7 +197,7 @@ func TestCleanTextLines(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := s.Config()
-	if cfg.TextLines != "custom" || !reflect.DeepEqual(cfg.CustomLines, map[string]string{"episodeDetails": "{code} · {episodeTitle}"}) {
+	if cfg.TextLines != core.TextLinesCustom || !reflect.DeepEqual(cfg.CustomLines, map[string]string{"episodeDetails": "{code} · {episodeTitle}"}) {
 		t.Errorf("got %q %+v", cfg.TextLines, cfg.CustomLines)
 	}
 	if v := s.Values()["customLines"]; !reflect.DeepEqual(v, map[string]any{"episodeDetails": "{code} · {episodeTitle}"}) {
@@ -214,7 +214,7 @@ func TestCleanTextLines(t *testing.T) {
 			t.Errorf("%v was taken", bad)
 		}
 	}
-	if d := core.DefaultConfig(); d.TextLines != "standard" || len(d.CustomLines) != 0 || d.MatchFixes != nil {
+	if d := core.DefaultConfig(); d.TextLines != core.TextLinesStandard || len(d.CustomLines) != 0 || d.MatchFixes != nil {
 		t.Errorf("the defaults must change nothing: %q %v %v", d.TextLines, d.CustomLines, d.MatchFixes)
 	}
 }

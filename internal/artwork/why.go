@@ -78,9 +78,9 @@ func (a *Artwork) explainMatch(found *core.Art, fx *core.MatchFix) []string {
 			bits = append(bits, strconv.Itoa(found.Year))
 		}
 		switch found.Type {
-		case "movie":
+		case core.MediaMovie:
 			bits = append(bits, "a movie")
-		case "series":
+		case core.MediaSeries:
 			bits = append(bits, "a show")
 		}
 		if len(bits) > 0 {
@@ -93,7 +93,7 @@ func (a *Artwork) explainMatch(found *core.Art, fx *core.MatchFix) []string {
 			m += `, season "` + found.SeasonName + `"`
 		}
 		add(m + ".")
-		if found.Alt != nil && found.Source != core.NameAniList && cfg.AnimeTitles != "file" {
+		if found.Alt != nil && found.Source != core.NameAniList && cfg.AnimeTitles != core.AnimeTitlesFile {
 			add("Its anime names come from AniList.")
 		}
 	}

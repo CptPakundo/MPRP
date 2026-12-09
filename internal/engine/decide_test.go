@@ -126,10 +126,10 @@ func TestDecide(t *testing.T) {
 		{name: "due after the backoff: sends", s: with(up, func(s *checkState) { s.resend = true }), w: world{shown: true, ready: true, retryAt: t0},
 			o: see(playing(70_000), ten, core.Config{}), step: stepSend, change: func(n *checkState) { n.resend = false }, visible: true},
 		{name: "the stream bar moved: sends", s: with(up, func(s *checkState) { s.barShown = "an older bar" }), w: shown,
-			o: see(playing(70_000), ten, core.Config{StreamTitle: "always"}), step: stepSend, visible: true},
+			o: see(playing(70_000), ten, core.Config{StreamTitle: core.StreamAlways}), step: stepSend, visible: true},
 		{name: "the stream bar did not move: nothing", s: with(up, func(s *checkState) {
-			s.barShown = streamBar(playing(70_000), &core.Config{StreamTitle: "always"})
-		}), w: shown, o: see(playing(70_000), ten, core.Config{StreamTitle: "always"}), step: stepNothing, visible: true},
+			s.barShown = streamBar(playing(70_000), &core.Config{StreamTitle: core.StreamAlways})
+		}), w: shown, o: see(playing(70_000), ten, core.Config{StreamTitle: core.StreamAlways}), step: stepNothing, visible: true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

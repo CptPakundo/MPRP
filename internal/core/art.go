@@ -116,9 +116,18 @@ func (i *ArtIDs) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// MediaKind is what a catalog title is: a film or a series (an episode, a season or a whole show). The values are the
+// ones the cover cache stores and the catalogs are asked with.
+type MediaKind string
+
+const (
+	MediaMovie  MediaKind = "movie"
+	MediaSeries MediaKind = "series"
+)
+
 // Art is what the artwork lookup knows about the playing title.
 type Art struct {
-	Type       string // "movie" | "series"
+	Type       MediaKind
 	Name       string
 	Source     string
 	Split      bool
@@ -184,7 +193,7 @@ func jsNumStr(x float64) string {
 }
 
 type artJSON struct {
-	Type       string          `json:"type"`
+	Type       MediaKind       `json:"type"`
 	Name       string          `json:"name"`
 	Source     string          `json:"source"`
 	Split      bool            `json:"split"`
@@ -278,7 +287,7 @@ func (a Art) MarshalJSON() ([]byte, error) {
 // addTitleFields adds the type, year, season and entry fields that are set.
 func (a Art) addTitleFields(m map[string]any) {
 	if a.Type != "" {
-		m["type"] = a.Type
+		m["type"] = string(a.Type)
 	}
 	if a.Year != NA && a.Year != 0 {
 		m["year"] = a.Year

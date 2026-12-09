@@ -58,7 +58,7 @@ func yearNum(v any) int {
 }
 
 // wrongKind reports a catalog entry of the other kind than the one searched for (movie against series).
-func wrongKind(typ string, isMovie bool) bool { return (typ == "movie") != isMovie }
+func wrongKind(typ core.MediaKind, isMovie bool) bool { return (typ == core.MediaMovie) != isMovie }
 
 func firstTruthy(vs ...any) any {
 	for _, v := range vs {
