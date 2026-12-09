@@ -154,6 +154,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `store`, `jsonx` | `config.json`, the window's layout and the field kinds (`schema.go`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
+| `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`): the only code that closes other programs and writes their settings |
 | `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
 | `updater` | GitHub release check, download, checksum, swap and restore of the program file |
 | `logo` | the program's icon (a play triangle over a progress bar), drawn in whole numbers so every system makes the same pixels: `tools/mkico` and the macOS menu bar (`Template`) use it |
@@ -164,14 +165,13 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 |---|---|
 | `tray.go` (`TrayOptions`, the menu bar icon's drawing), `tray_windows.go`, `tray_other.go` | the tray (Windows), the menu bar icon (macOS) and the stand-in for the other systems |
 | `win32_windows.go` | every Win32 function the package calls (the DLLs and their procs) and the numbers and structures more than one Windows file uses; a number only one feature uses stays in that feature's file |
-| `run.go` | the running players and system details for diagnostics |
+| `system.go` | system details for diagnostics |
 | `macapp_darwin.go` | macOS (cgo only): the menu bar icon, the settings window (WebKit) and the notifications (`UNUserNotificationCenter`, only as an app bundle) |
 | `window.go`, `browser.go`, `browser_windows.go` | the window's browser, opening a URL or folder |
 | `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
 | `taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed). `taskbar_windows.go` is the hook thread and its message loop, `iconkeeper_windows.go` what the keeping does with each event (every Windows call given to it, so tests use fakes), `windowicons_windows.go` the identity and the icons it sets |
 | `autostart*.go` | start at login: the registry's Run key, a LaunchAgent, XDG autostart (`autostart_unix.go`), carrying an entry of the former name over (`MigrateAutoStart`), and following the program file's rename (`FollowRename`) |
 | `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
-| `playersetup.go` (`SetUp`), `setup_unix.go`, `mpvconf.go`, `vlcconf.go` | **Set up the player connection** |
 
 ### System-specific code
 1. **Choose by feature.** Something every system does has one untagged entry point that picks the system once, at its
@@ -309,7 +309,7 @@ reads what plays.
   2026-11-21) and the new one none; the player logos, the MPC family's too, are fetched from `docs/players` (below).
 
 ### Set up the player connection
-`winsys.SetUp`:
+`playersetup.SetUp`:
 - **MPC-HC, MPC-BE:** web interface on (registry and ini; they are closed and reopened after the user confirms), and
   this-PC-only when the button switches it on.
 - **mpv:** `input-ipc-server` in the `mpv.conf` it reads (a name the user set is kept and adopted).
@@ -318,7 +318,7 @@ reads what plays.
   exit.
 - **MPC-QT** needs nothing.
 
-On macOS and Linux (`winsys.setUpUnix`):
+On macOS and Linux (`playersetup.setUpUnix`):
 - **mpv:** the full socket path in `~/.config/mpv/mpv.conf`.
 - **IINA:** `enableAdvancedSettings` and an `input-ipc-server` row in `userOptions` through
   `defaults write com.colliderli.iina` (an existing row is kept and adopted; IINA is not closed, the user reopens it).
@@ -450,9 +450,9 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
    including player order.
 3. Its row in `players` (`core/icons.go`): the logo file in `docs/players` (credited in `THIRD-PARTY-NOTICES.md`),
    its site and its Discord application name.
-4. Setup support in `winsys` if the player needs switching on.
+4. Setup support in `playersetup` if the player needs switching on.
 5. A live run in `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its
-   bus-name part in `mpris.videoPlayers`, its process name in `winsys.unixPlayers`, and the lists below.
+   bus-name part in `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the lists below.
 6. Every place that lists players: `ui.html` and `ui.js` (welcome card, "No player is answering" card, "Nothing
    playing" hint, Privacy "What else leaves this PC"; the macOS and Linux texts are in `OS_TEXT`), the README (tagline,
    What you get, Getting started, the Players table, Help), `docs/how-it-works.md` (Players in detail),

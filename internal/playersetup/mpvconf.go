@@ -1,4 +1,4 @@
-package winsys
+package playersetup
 
 import (
 	"os"
@@ -40,7 +40,7 @@ func addMpvConfLine(text, key, value string) string {
 		bom, text = "\ufeff", text[len("\ufeff"):]
 	}
 	eol := "\n"
-	if strings.Contains(text, "\r\n") || (text == "" && IsWindows) {
+	if strings.Contains(text, "\r\n") || (text == "" && isWindows) {
 		eol = "\r\n"
 	}
 	return bom + "# added by MPRP, so it can see what mpv plays" + eol + key + "=" + value + eol + text
@@ -49,7 +49,7 @@ func addMpvConfLine(text, key, value string) string {
 // mpvConfPaths lists where mpv reads its settings, most specific first: portable_config next to a known mpv.exe,
 // then the user's mpv folder. present tells whether mpv seems to be on this PC at all.
 func mpvConfPaths(exeDirs []string) (paths []string, present bool) {
-	if !IsWindows {
+	if !isWindows {
 		home, _ := os.UserHomeDir()
 		return mpvConfPathsUnix(home)
 	}
@@ -99,7 +99,7 @@ func enableMpvIPC(name string, exeDirs []string) mpvResult {
 		return mpvResult{Message: "mpv: could not create " + filepath.Dir(file) + "."}
 	}
 	value := name
-	if !IsWindows {
+	if !isWindows {
 		value = pipe.Path(name) // a bare name would be a file in whatever folder mpv was started from
 	}
 	if err := writeFileAtomic(file, []byte(addMpvConfLine(string(b), mpvIPCKey, value))); err != nil {

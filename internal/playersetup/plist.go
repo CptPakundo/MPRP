@@ -1,4 +1,4 @@
-package winsys
+package playersetup
 
 import (
 	"encoding/xml"

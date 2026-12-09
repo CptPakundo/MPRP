@@ -14,6 +14,7 @@ import (
 	"github.com/CptPakundo/MPRP/internal/diag"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
+	"github.com/CptPakundo/MPRP/internal/playersetup"
 	"github.com/CptPakundo/MPRP/internal/server"
 	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/updater"
@@ -44,7 +45,7 @@ func (a *app) handlers() map[string]server.Handler {
 		"log":    {Get: true, Fn: fn(func() any { return map[string]any{"lines": a.lg.last(logLinesForLogView)} })},
 		"diagnostics": {Get: true, Fn: fn(func() any {
 			return map[string]any{"text": diag.Report(diag.Input{
-				Version: version, System: winsys.SystemInfo(), Players: winsys.RunningNames(),
+				Version: version, System: winsys.SystemInfo(), Players: playersetup.RunningNames(),
 				Config: eng.Config(), App: a.st.App(), Status: eng.Status(), Log: a.lg.last(logLinesForState),
 			})}
 		})},
@@ -184,8 +185,8 @@ func (a *app) reset() (any, error) {
 func (a *app) setUpPlayers(body *jsonx.Obj) (any, error) {
 	mayClose, _ := body.M["closePlayers"].(bool)
 	cfg := a.eng.Config()
-	r := winsys.SetUp(winsys.Request{Port: cfg.Port, MayClose: mayClose, MpvPipe: cfg.MpvPipe, VlcPort: cfg.VlcPort,
-		VlcPassword: cfg.VlcPassword, IinaPipe: cfg.IinaPipe})
+	r := playersetup.SetUp(playersetup.Request{Port: cfg.Port, MayClose: mayClose, MpvPipe: cfg.MpvPipe,
+		VlcPort: cfg.VlcPort, VlcPassword: cfg.VlcPassword, IinaPipe: cfg.IinaPipe})
 	take := map[string]any{}
 	var adopted []string
 	if r.MpvPipe != "" && r.MpvPipe != cfg.MpvPipe {

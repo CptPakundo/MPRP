@@ -1,6 +1,6 @@
 //go:build linux
 
-package winsys
+package playersetup
 
 import (
 	"os"

@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
@@ -114,4 +115,37 @@ func OpenURL(u string) bool {
 		return start(proc.Detach(exec.Command("open", u)))
 	}
 	return start(proc.Detach(exec.Command("xdg-open", u)))
+}
+
+// findBrowserUnix finds a browser that can show the settings as an app window (Chrome, Edge, Brave, Vivaldi,
+// Chromium). Firefox cannot, and a Snap-packaged browser may not use a profile in a hidden folder, so those are left
+// to the default browser.
+func findBrowserUnix() string {
+	if runtime.GOOS == "darwin" {
+		home, _ := os.UserHomeDir()
+		for _, app := range []string{"Google Chrome", "Microsoft Edge", "Brave Browser", "Vivaldi", "Chromium"} {
+			for _, base := range []string{"/Applications", filepath.Join(home, "Applications")} {
+				p := filepath.Join(base, app+".app", "Contents", "MacOS", app)
+				if _, err := os.Stat(p); err == nil {
+					return p
+				}
+			}
+		}
+		return ""
+	}
+	for _, name := range []string{"google-chrome-stable", "google-chrome", "microsoft-edge-stable", "microsoft-edge",
+		"brave-browser", "vivaldi-stable", "vivaldi", "chromium", "chromium-browser"} {
+		p, err := exec.LookPath(name)
+		if err != nil {
+			continue
+		}
+		if real, err := filepath.EvalSymlinks(p); err == nil {
+			p = real
+		}
+		if strings.HasPrefix(p, "/snap/") {
+			continue
+		}
+		return p
+	}
+	return ""
 }

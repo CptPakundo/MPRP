@@ -1,7 +1,8 @@
-// Package winsys is everything that touches the operating system: run-at-login, the players' web-interface switch
-// and connections, the settings window and the tray icon. Windows is the main system; macOS and Linux have their own
-// versions of each part where there is one (a LaunchAgent or an autostart entry, mpv.conf, IINA's settings, the
-// default browser) and do without the rest (no registry; no tray icon on Linux).
+// Package winsys is the program's own place in the operating system: run-at-login, the settings window, the tray icon,
+// this process (one copy at a time, handing memory back) and the system details for diagnostics. Windows is the main
+// system; macOS and Linux have their own versions of each part where there is one (a LaunchAgent or an autostart
+// entry, the default browser) and do without the rest (no registry; no tray icon on Linux). Setting up the players is
+// internal/playersetup.
 //
 // Where the code splits by system: something every system does has one untagged entry point that picks the system once
 // at its top, so every CI system builds, vets and tests it; a build constraint is only for code that cannot compile
