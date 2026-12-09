@@ -13,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -236,7 +237,13 @@ func canonJSON(raw []byte) any {
 	return normalise(v)
 }
 
-func TestReplayLookups(t *testing.T) {
+// TestReplayLookups runs in a testing/synctest bubble: the lookup waits ArtworkWaitMs (800 ms for most instances) for its
+// answer and then returns nothing, and the recorded requests answer after their recorded delays, so on the real clock a
+// stall of the test process (a loaded machine) made a lookup give up before the replay answered. On the fake clock the
+// order of those timers is exact: it moves only when every goroutine is blocked.
+func TestReplayLookups(t *testing.T) { synctest.Test(t, replayLookups) }
+
+func replayLookups(t *testing.T) {
 	tr := loadTranscripts(t)
 	bad, total, missing := 0, 0, 0
 	for _, inst := range tr.Instances {
