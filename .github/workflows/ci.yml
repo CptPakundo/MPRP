@@ -29,9 +29,12 @@ concurrency:
   group: ci-${{ github.ref }}-${{ github.event.action || github.event_name }}
   cancel-in-progress: true
 # The macOS jobs run on Apple silicon (macos-latest) first. GitHub has run short of those machines for hours, and a job
-# that gets none fails after a quarter of an hour; so every re-run of a macOS job (retry.yml's or by hand) runs on an
-# Intel Mac instead (macos-26-intel, the same macOS from another pool of machines). The app is one program for both
-# (package-macos.sh), so a re-run tests its other half. When GitHub retires its Intel Macs, drop the fallback.
+# that gets none fails after a quarter of an hour; so every re-run of the macOS jobs `test` and `unix` (retry.yml's or
+# by hand) runs on an Intel Mac instead (macos-26-intel, the same macOS from another pool of machines). The app is one
+# program for both (package-macos.sh), so a re-run tests its other half. `players` is not part of this: it installs mpv,
+# ffmpeg and IINA with Homebrew, which builds no Intel bottles any more, so an updated formula compiles from source
+# there (openssl alone took ten minutes) and the install can pass its limit; its re-runs stay on macos-latest. When
+# GitHub retires its Intel Macs, drop the fallback.
 jobs:
   test:
     # A pull request from this repository is already tested by the push of its branch; only pull requests from forks
@@ -195,7 +198,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-26-intel' || matrix.os }} # see "jobs:"
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
