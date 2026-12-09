@@ -20,12 +20,6 @@ import (
 // System.AppUserModel properties: a name, an icon and the command that starts it again), and Windows accepts them
 // from another process, so the program gives its window its own.
 var (
-	// shell32 is declared in tray_windows.go
-	ole32                        = syscall.NewLazyDLL("ole32.dll")
-	pSHGetPropertyStoreForWindow = shell32.NewProc("SHGetPropertyStoreForWindow")
-	pCoInitializeEx              = ole32.NewProc("CoInitializeEx")
-	pCoUninitialize              = ole32.NewProc("CoUninitialize")
-
 	iidPropertyStore = syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
 	appUserModel     = syscall.GUID{Data1: 0x9F4C2855, Data2: 0x9F79, Data3: 0x4B39, Data4: [8]byte{0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}
 )
@@ -156,17 +150,6 @@ func processUsesProfile(pid uint32, profileDir string) bool {
 }
 
 var (
-	pSetWinEventHook   = user32.NewProc("SetWinEventHook")
-	pUnhookWinEvent    = user32.NewProc("UnhookWinEvent")
-	pPeekMessage       = user32.NewProc("PeekMessageW")
-	pPostThreadMessage = user32.NewProc("PostThreadMessageW")
-	pGetCurrentThread  = kernel32.NewProc("GetCurrentThreadId")
-	pMsgWaitForObjects = user32.NewProc("MsgWaitForMultipleObjects")
-
-	pRegisterShellHook   = user32.NewProc("RegisterShellHookWindow")
-	pDeregisterShellHook = user32.NewProc("DeregisterShellHookWindow")
-	pSendMessageTimeout  = user32.NewProc("SendMessageTimeoutW")
-
 	// made once: callbacks are never freed (onWinEvent and the shell window's procedure find the keeping they are for
 	// in iconKeeperNow)
 	winEventCallback = sync.OnceValue(func() uintptr { return syscall.NewCallback(onWinEvent) })
@@ -794,9 +777,6 @@ func setWindowStrings(hwnd uintptr, values []windowString) bool {
 }
 
 var (
-	pPrivateExtractIcons      = user32.NewProc("PrivateExtractIconsW")
-	pCreateIconFromResourceEx = user32.NewProc("CreateIconFromResourceEx")
-
 	// the program's icons for the window, read once (loadWindowIcons): a window only keeps their handles, so they are
 	// kept for the program's life
 	windowIconMu sync.Mutex
