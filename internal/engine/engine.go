@@ -15,8 +15,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/capture"
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
-	"github.com/CptPakundo/MPRP/internal/kodi"
-	"github.com/CptPakundo/MPRP/internal/vlchttp"
 )
 
 // Options are the engine's collaborators; all of them are optional.
@@ -155,9 +153,8 @@ type Engine struct {
 	clearedAt  time.Time // when the status was last cleared: while nothing plays it is cleared again now and then
 	clearStuck bool      // the last clear failed (logged once until one works)
 	art        *artwork.Artwork
-	chk        checkState // what the check decides on and changes (decide.go)
-	vlc        *vlchttp.Reader
-	vlcProblem string             // why VLC's web interface did not answer (logged once; the window shows it)
+	chk        checkState         // what the check decides on and changes (decide.go)
+	webs       []*webState        // the web players (web.go): fixed in New; only a problem is under e.mu
 	remotes    []remote           // the Plex, Stremio and Jellyfin/Emby watchers of the run, in the order they are asked
 	stopRemote context.CancelFunc // ends the remotes (they stop while resting)
 	stopWatch  context.CancelFunc // ends the player watch (watchPlayers); a settings change for the players starts another
@@ -171,9 +168,6 @@ type Engine struct {
 	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set)
 	preview    *core.Preview
 	lastError  *string
-
-	kodi        *kodi.Reader
-	kodiProblem string // why Kodi did not answer (logged once; the window shows it)
 
 	hidden bool // the playing file is on the user's "don't show" list
 
@@ -209,7 +203,7 @@ func New(cfg core.Config, opts Options) *Engine {
 		unit = time.Minute
 	}
 	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery, recheckAfter: opts.RecheckAfter},
-		vlc: &vlchttp.Reader{Client: opts.HTTPClient}, kodi: &kodi.Reader{Client: opts.HTTPClient}, wake: make(chan struct{}, 1)}
+		webs: newWebStates(opts.HTTPClient), wake: make(chan struct{}, 1)}
 	if e.pace.minPoll <= 0 {
 		e.pace.minPoll = minPoll
 	}
@@ -324,7 +318,8 @@ func (e *Engine) startLocked() (*run, core.Config) {
 	e.mode, e.backoff = linkMode{}, sendBackoff{}
 	e.chk.prev, e.shown, e.disc.warned, e.chk.player = nil, false, false, ""
 	e.chk.pause.since, e.chk.pause.cleared, e.preview, e.hidden = time.Time{}, false, nil, false // paused: stop left it false
-	e.vlcProblem, e.kodiProblem, e.disc.refused = "", "", false
+	e.clearWebProblems()
+	e.disc.refused = false
 	e.lastError, e.nowPlaying, e.why = nil, nil, nil
 	e.chk.resend, e.chk.live, e.chk.missed = false, false, false
 	e.clearStuck, e.clearedAt = false, time.Time{}
@@ -463,13 +458,7 @@ func (e *Engine) Status() Status {
 		s.PauseCleared = e.chk.pause.cleared
 		s.Hidden = e.hidden
 		s.Preview = e.preview
-		var hints []string
-		if e.vlcProblem != "" {
-			hints = append(hints, e.vlcProblem)
-		}
-		if e.kodiProblem != "" {
-			hints = append(hints, e.kodiProblem)
-		}
+		hints := e.webHints()
 		for _, r := range e.remotes {
 			if p := r.w.Problem(); p != "" {
 				hints = append(hints, p)

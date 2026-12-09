@@ -101,7 +101,8 @@ func (e *Engine) restLocked() context.CancelFunc {
 	e.resting = true
 	stop := e.stopRemote
 	e.stopRemote, e.remotes = nil, nil
-	e.chk.player, e.vlcProblem, e.kodiProblem = "", "", ""
+	e.chk.player = ""
+	e.clearWebProblems()
 	e.shown, e.chk.prev, e.nowPlaying, e.preview = false, nil, nil, nil
 	e.chk.pause, e.hidden = pauseState{}, false
 	e.statTick = time.Time{}

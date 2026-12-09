@@ -97,7 +97,7 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 			e.stopRemote()
 		}
 		e.remotes, e.stopRemote = nil, nil // the next check starts them with the new sign-ins (unless it rests)
-		e.vlcProblem, e.kodiProblem = "", ""
+		e.clearWebProblems()
 		e.startPlayerWatch(r)
 	}
 	if (old.StreamTitle == "auto") != (cfg.StreamTitle == "auto") {

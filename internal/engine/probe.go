@@ -6,8 +6,6 @@ import (
 	"sync"
 
 	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/kodi"
-	"github.com/CptPakundo/MPRP/internal/vlchttp"
 )
 
 // Probe states of a player that answers.
@@ -82,8 +80,8 @@ func probeRow(name string, in *core.Info, problem string) []PlayerProbe {
 	return []PlayerProbe{{Name: name, Answers: true, State: stateOf(in)}}
 }
 
-// The rows of the readers table (readers.go) for Run a check. They never touch the check's own readers and problems
-// (e.vlc, e.kodi): VLC and Kodi are asked through readers of their own.
+// The rows of the readers table (readers.go) for Run a check. They never touch the check's own askers and problems
+// (e.webs): the web players' rows (web.go) ask through askers of their own.
 
 func (e *Engine) probeMPCWeb(ctx context.Context, cfg core.Config) []probeStep {
 	return []probeStep{func() []PlayerProbe {
@@ -98,13 +96,6 @@ func (e *Engine) probePipes(_ context.Context, cfg core.Config) []probeStep {
 		steps = append(steps, func() []PlayerProbe { return probeRow(p.Name, askPipe(p), "") })
 	}
 	return steps
-}
-
-func (e *Engine) probeVLC(ctx context.Context, cfg core.Config) []probeStep {
-	return []probeStep{func() []PlayerProbe {
-		in, problem, _ := queryVLC(ctx, &vlchttp.Reader{Client: e.opts.HTTPClient}, cfg)
-		return probeRow("VLC", in, problem)
-	}}
 }
 
 func (e *Engine) probeMPRIS(context.Context, core.Config) []probeStep {
@@ -131,13 +122,6 @@ func (e *Engine) probePotPlayer(context.Context, core.Config) []probeStep {
 			out = probeRow("PotPlayer", nil, "")
 		}
 		return out
-	}}
-}
-
-func (e *Engine) probeKodi(ctx context.Context, cfg core.Config) []probeStep {
-	return []probeStep{func() []PlayerProbe {
-		in, problem, _ := queryKodi(ctx, &kodi.Reader{Client: e.opts.HTTPClient}, cfg)
-		return probeRow("Kodi", in, problem)
 	}}
 }
 
