@@ -3,6 +3,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"sort"
 	"strings"
 
@@ -354,7 +355,7 @@ func (a *Artwork) logNoMatch(media *core.Media, seen []string) {
 		a.closest[normTitle(media.Title)] = uniq // for Explain
 		a.mu.Unlock()
 	}
-	a.log("INFO", `No artwork match for "`+media.Title+`".`+extra+` You can fix it with "Wrong title or cover?" under the preview, or in Titles & art > Fix a match.`)
+	a.log(slog.LevelInfo, `No artwork match for "`+media.Title+`".`+extra+` You can fix it with "Wrong title or cover?" under the preview, or in Titles & art > Fix a match.`)
 }
 
 var (

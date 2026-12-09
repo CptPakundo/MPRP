@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -62,11 +63,11 @@ func TestStartWritesAppliesWhenNoOldLineIsKept(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	eng := engine.New(st.Config(), engine.Options{Log: func(string, string) {}})
+	eng := engine.New(st.Config(), engine.Options{Log: func(slog.Level, string) {}})
 	if c0 := eng.Config(); len(c0.Fixes()) != 1 {
 		t.Fatalf("before: the engine has the fixes %+v, want the old line", c0.Fixes())
 	}
-	a := &app{st: st, eng: eng, log: func(string, string) {}}
+	a := &app{st: st, eng: eng, log: func(slog.Level, string) {}}
 	a.startWrites(false)
 	if c1 := eng.Config(); len(c1.Fixes()) != 0 {
 		t.Errorf("after: the engine still has the fixes %+v", c1.Fixes())
@@ -87,7 +88,7 @@ func TestStartWritesWaitForIPCAfterAnUpdate(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		a := &app{st: st, log: func(string, string) {}, ipcFile: st.IPCPath(), token: "t", plan: startPlan{mode: startMode{afterUpdate: updating}}}
+		a := &app{st: st, log: func(slog.Level, string) {}, ipcFile: st.IPCPath(), token: "t", plan: startPlan{mode: startMode{afterUpdate: updating}}}
 		written := func() bool {
 			b, _ := os.ReadFile(st.File)
 			return string(b) != old
@@ -121,7 +122,7 @@ func TestAnnounceReleasesHeldWrites(t *testing.T) {
 		t.Fatal(err)
 	}
 	var lines []string
-	a := &app{st: st, log: func(l, m string) { lines = append(lines, l+" "+m) }, ipcFile: st.IPCPath(), token: "t",
+	a := &app{st: st, log: func(l slog.Level, m string) { lines = append(lines, l.String()+" "+m) }, ipcFile: st.IPCPath(), token: "t",
 		plan: startPlan{mode: startMode{afterUpdate: true}}}
 	st.HoldWrites()
 

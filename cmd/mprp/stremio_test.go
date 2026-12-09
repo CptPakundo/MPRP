@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -62,7 +63,7 @@ func TestStremioSignInFlow(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var logs []string
-	lg := func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	opened := ""
 	s := &stremioAccount{st: st, eng: eng, log: lg, api: f.URL, every: 10 * time.Millisecond, openURL: func(u string) bool { opened = u; return true }}
@@ -114,7 +115,7 @@ func TestStremioSignInRefusesOtherPages(t *testing.T) {
 		t.Fatal(err)
 	}
 	opened := false
-	s := &stremioAccount{st: st, eng: engine.New(st.Config(), engine.Options{}), log: func(string, string) {}, api: f.URL,
+	s := &stremioAccount{st: st, eng: engine.New(st.Config(), engine.Options{}), log: func(slog.Level, string) {}, api: f.URL,
 		openURL: func(string) bool { opened = true; return true }}
 	if _, err := s.signIn(); err == nil || !strings.Contains(err.Error(), "not on stremio.com") || opened {
 		t.Fatalf("err %v, opened %v", err, opened)

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -32,7 +33,7 @@ func checkApp(t *testing.T, edit func(*core.Config)) *app {
 		PotPlayer:    func() []*core.Info { return nil },
 		DiscordPaths: []string{t.TempDir() + "/no-discord"},
 	}
-	return &app{st: st, log: func(string, string) {}, eng: engine.New(cfg, opts)}
+	return &app{st: st, log: func(slog.Level, string) {}, eng: engine.New(cfg, opts)}
 }
 
 func runCheck(t *testing.T, a *app) []checkItem {

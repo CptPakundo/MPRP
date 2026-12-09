@@ -3,6 +3,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/artwork"
@@ -128,7 +129,7 @@ func (e *Engine) loop(r *run) {
 		func() {
 			defer func() {
 				if p := recover(); p != nil {
-					e.log("ERROR", fmt.Sprintf("%v", p))
+					e.log(slog.LevelError, fmt.Sprintf("%v", p))
 				}
 			}()
 			e.tick(r)

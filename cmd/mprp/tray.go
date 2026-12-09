@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"image/png"
+	"log/slog"
 	"runtime"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
@@ -100,7 +101,7 @@ func streamTitleOn(mode core.StreamMode) bool {
 // setStreamTitle switches "Show the title on my streams" from the menu, between the two values this system's window
 // offers: by itself while Discord shares the screen and never, where that can be told; all the time and never (which
 // "auto" is there) elsewhere.
-func setStreamTitle(st *store.Store, eng *engine.Engine, log func(level, msg string), on bool) {
+func setStreamTitle(st *store.Store, eng *engine.Engine, log func(level slog.Level, msg string), on bool) {
 	supported := capture.Supported()
 	mode := core.StreamAuto // by itself where the program can tell; never where it cannot
 	switch {
@@ -110,28 +111,28 @@ func setStreamTitle(st *store.Store, eng *engine.Engine, log func(level, msg str
 		mode = core.StreamOff
 	}
 	if err := st.SetSettings(map[string]any{"streamTitle": string(mode)}); err != nil {
-		log("ERROR", "Could not save Show the title on my streams: "+err.Error())
+		log(slog.LevelError, "Could not save Show the title on my streams: "+err.Error())
 		return
 	}
 	applySettings(st, eng)
 	if on {
-		log("INFO", "Show the title on my streams turned on from the menu.")
+		log(slog.LevelInfo, "Show the title on my streams turned on from the menu.")
 	} else {
-		log("INFO", "Show the title on my streams turned off from the menu.")
+		log(slog.LevelInfo, "Show the title on my streams turned off from the menu.")
 	}
 }
 
 // setHideTitle switches "Hide what I'm watching" from the tray or the menu bar, saved like a switch in the window.
-func setHideTitle(st *store.Store, eng *engine.Engine, log func(level, msg string), on bool) {
+func setHideTitle(st *store.Store, eng *engine.Engine, log func(level slog.Level, msg string), on bool) {
 	if err := st.SetSettings(map[string]any{"hideTitle": on}); err != nil {
-		log("ERROR", "Could not save Hide what I'm watching: "+err.Error())
+		log(slog.LevelError, "Could not save Hide what I'm watching: "+err.Error())
 		return
 	}
 	applySettings(st, eng)
 	if on {
-		log("INFO", "Hide what I'm watching turned on from the menu.")
+		log(slog.LevelInfo, "Hide what I'm watching turned on from the menu.")
 	} else {
-		log("INFO", "Hide what I'm watching turned off from the menu.")
+		log(slog.LevelInfo, "Hide what I'm watching turned off from the menu.")
 	}
 }
 

@@ -2,6 +2,7 @@ package artwork
 
 import (
 	"errors"
+	"log/slog"
 	"sort"
 	"strconv"
 	"strings"
@@ -121,7 +122,7 @@ func (a *Artwork) pinned(fx *core.MatchFix, media *core.Media) (art *core.Art, s
 			hit.SeasonNo = se.Number
 		}
 	}
-	a.log("INFO", `Artwork for "`+media.Title+`": `+describe(hit)+` (pinned in Fix a match).`)
+	a.log(slog.LevelInfo, `Artwork for "`+media.Title+`": `+describe(hit)+` (pinned in Fix a match).`)
 	return hit, false
 }
 

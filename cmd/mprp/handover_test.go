@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -62,7 +63,7 @@ func handOverApp(t *testing.T) (a *app, logs func() string) {
 	}
 	var mu sync.Mutex
 	var lines []string
-	lg := func(l, m string) { mu.Lock(); lines = append(lines, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); lines = append(lines, l.String()+" "+m); mu.Unlock() }
 	a = &app{st: st, log: lg, exe: exe, ipcFile: st.IPCPath()}
 	return a, func() string { mu.Lock(); defer mu.Unlock(); return strings.Join(lines, "\n") }
 }

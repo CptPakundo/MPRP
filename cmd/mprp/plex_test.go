@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -67,7 +68,7 @@ func plexTestAccount(t *testing.T, tv *fakePlexTV) (*plexAccount, *store.Store, 
 	}
 	var mu sync.Mutex
 	var logs []string
-	lg := func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	opened := ""
 	p := &plexAccount{st: st, eng: eng, log: lg, tv: tv.URL, every: 10 * time.Millisecond, openURL: func(u string) bool { opened = u; return true }}

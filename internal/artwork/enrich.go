@@ -3,6 +3,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"strings"
 	"sync"
 
@@ -306,7 +307,7 @@ func (j *lookupJob) richInfo(base *core.Art) {
 	}
 	if base.Source == core.NameAniList && hasInfoData(base.AniInfo) {
 		base.Info = base.AniInfo // AniList answered with genres and a score already: no second catalog needed
-		a.log("INFO", `Info for "`+media.Title+`" from AniList: `+infoSummary(base.Info)+`.`)
+		a.log(slog.LevelInfo, `Info for "`+media.Title+`" from AniList: `+infoSummary(base.Info)+`.`)
 		return
 	}
 	if !a.cfg.SourceOn(core.SrcCinemeta) {
@@ -370,13 +371,13 @@ func (j *lookupJob) saveInfo(base *core.Art, inf *core.ArtInfo, why string) {
 		if s == "" {
 			s = "none"
 		}
-		a.log("INFO", `Info for "`+media.Title+`": `+s+`.`)
+		a.log(slog.LevelInfo, `Info for "`+media.Title+`": `+s+`.`)
 	} else if hasInfoData(base.AniInfo) {
 		base.Info = base.AniInfo // IMDb/Cinemeta didn't answer: AniList's own data will do
-		a.log("WARN", `No IMDb info for "`+media.Title+`" (`+why+`); using AniList's genres and score.`)
+		a.log(slog.LevelWarn, `No IMDb info for "`+media.Title+`" (`+why+`); using AniList's genres and score.`)
 	} else {
 		j.miss(j.infoKey, retryMissTTL)
-		a.log("WARN", `No genres/rating for "`+media.Title+`" (`+why+`); will retry in 5 minutes. Set richInfo: false to hide this line.`)
+		a.log(slog.LevelWarn, `No genres/rating for "`+media.Title+`" (`+why+`); will retry in 5 minutes. Set richInfo: false to hide this line.`)
 	}
 }
 
@@ -394,7 +395,7 @@ func (j *lookupJob) altNames(base *core.Art) {
 		j.miss(j.aniKey, retryMissTTL)
 	} else if alt != nil {
 		base.Alt = alt
-		a.log("INFO", `AniList names for "`+base.Name+`": `+joinNonEmpty(" / ", alt.English, alt.Romaji)+`.`)
+		a.log(slog.LevelInfo, `AniList names for "`+base.Name+`": `+joinNonEmpty(" / ", alt.English, alt.Romaji)+`.`)
 	} else {
 		base.AltChecked = true // checked, no AniList entry
 	}

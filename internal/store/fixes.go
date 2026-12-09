@@ -2,6 +2,7 @@ package store
 
 import (
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
 
@@ -239,7 +240,7 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 	}
 	list, changed, skipped := fitLegacyFixes(order, fixes)
 	if changed+skipped > 0 {
-		s.logf("WARN", fmt.Sprintf("Fix a match: %d of the old artworkAliases and artworkOverrides titles were changed to fit the rules "+
+		s.logf(slog.LevelWarn, fmt.Sprintf("Fix a match: %d of the old artworkAliases and artworkOverrides titles were changed to fit the rules "+
 			"(a cover that is not an http(s) address left out, text over its limit shortened) and %d were left out.", changed, skipped))
 	}
 	// an empty list is written too: the old lines, which the window could not save, are then no longer read

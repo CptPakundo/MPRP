@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,7 +83,7 @@ func jellyfinTestAccount(t *testing.T) (*jellyfinAccount, *store.Store, *[]strin
 	}
 	var mu sync.Mutex
 	var logs []string
-	lg := func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	j := &jellyfinAccount{st: st, eng: eng, log: lg, every: 10 * time.Millisecond}
 	t.Cleanup(j.stopWaiting)

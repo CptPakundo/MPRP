@@ -3,6 +3,7 @@
 package winsys
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -101,7 +102,7 @@ func utf16Ptr(s string) *uint16 { p, _ := syscall.UTF16PtrFromString(s); return 
 // working and can still be reached by starting it again.
 func StartTray(o TrayOptions) *Tray {
 	if o.Log == nil {
-		o.Log = func(string, string) {}
+		o.Log = func(slog.Level, string) {}
 	}
 	t := &Tray{o: o, ready: make(chan struct{}), done: make(chan struct{})}
 	go t.loop()
@@ -127,12 +128,12 @@ func (t *Tray) loop() {
 	wc := wndClassEx{lpfnWndProc: syscall.NewCallback(wndProc), hInstance: hinst, lpszClassName: cls}
 	wc.cbSize = uint32(unsafe.Sizeof(wc))
 	if r, _, err := pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc))); r == 0 {
-		t.o.Log("WARN", "Tray icon could not start (RegisterClass: "+err.Error()+"). Open the app again to reach the settings.")
+		t.o.Log(slog.LevelWarn, "Tray icon could not start (RegisterClass: "+err.Error()+"). Open the app again to reach the settings.")
 		return
 	}
 	hwnd, _, err := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(utf16Ptr("MPRP"))), 0, 0, 0, 0, 0, 0, 0, hinst, 0)
 	if hwnd == 0 {
-		t.o.Log("WARN", "Tray icon could not start (CreateWindow: "+err.Error()+"). Open the app again to reach the settings.")
+		t.o.Log(slog.LevelWarn, "Tray icon could not start (CreateWindow: "+err.Error()+"). Open the app again to reach the settings.")
 		return
 	}
 	t.hwnd = hwnd
@@ -143,9 +144,9 @@ func (t *Tray) loop() {
 	t.badge = t.o.Badge != nil && t.o.Badge()
 	t.tip = t.tooltip()
 	if t.added = t.notify(nimAdd); !t.added {
-		t.o.Log("WARN", "Tray icon could not be added yet (is the taskbar running?). It will be added when the taskbar appears.")
+		t.o.Log(slog.LevelWarn, "Tray icon could not be added yet (is the taskbar running?). It will be added when the taskbar appears.")
 	} else {
-		t.o.Log("INFO", "Tray icon ready.")
+		t.o.Log(slog.LevelInfo, "Tray icon ready.")
 	}
 	pSetTimer.Call(hwnd, timerID, trayTimerMs, 0)
 	signal()
@@ -320,7 +321,7 @@ func wndProc(hwnd, m, wParam, lParam uintptr) uintptr {
 				if t.notify(nimAdd) || t.notify(nimModify) {
 					t.added = true
 					t.ticks = 0
-					t.o.Log("INFO", "Tray icon ready.")
+					t.o.Log(slog.LevelInfo, "Tray icon ready.")
 				}
 			} else {
 				tip := t.tooltip()

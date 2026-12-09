@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/discord"
@@ -86,13 +87,13 @@ func (e *Engine) loginResult(r *run, gen uint64, client *discord.Client, err err
 		e.lastError = nil
 		e.backoff = sendBackoff{} // a new connection starts without the last one's waits
 		connected = true
-		out.add("INFO", "Connected to Discord.")
+		out.add(slog.LevelInfo, "Connected to Discord.")
 	})
 	if drop {
 		client.Close()
 	}
 	if warn {
-		e.log("WARN", fmt.Sprintf("Could not reach Discord (is the desktop app running?). Retrying in the background. [%s]", err.Error()))
+		e.log(slog.LevelWarn, fmt.Sprintf("Could not reach Discord (is the desktop app running?). Retrying in the background. [%s]", err.Error()))
 	}
 	return connected
 }
@@ -110,7 +111,7 @@ func (e *Engine) watchConnection(r *run, client *discord.Client) {
 			return
 		}
 		e.disc.ready, e.disc.rpc, e.shown, e.preview = false, nil, false, nil
-		out.add("WARN", "Lost connection to Discord. Will reconnect when needed.")
+		out.add(slog.LevelWarn, "Lost connection to Discord. Will reconnect when needed.")
 	})
 }
 
@@ -141,7 +142,7 @@ func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Act
 			return a, err
 		}
 		if core.HasLinks(a) {
-			e.log("WARN", fmt.Sprintf("Discord rejected the clickable title and cover (%s). Sending them without links.", err.Error()))
+			e.log(slog.LevelWarn, fmt.Sprintf("Discord rejected the clickable title and cover (%s). Sending them without links.", err.Error()))
 			plain := core.WithoutLinks(a)
 			err = rpc.SetActivity(plain)
 			if err == nil {
@@ -158,7 +159,7 @@ func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Act
 			bare := *a
 			bare.Buttons = nil
 			if err = rpc.SetActivity(&bare); err == nil {
-				e.log("WARN", "Discord rejected the button; sent this title without it.")
+				e.log(slog.LevelWarn, "Discord rejected the button; sent this title without it.")
 				return &bare, nil
 			}
 			a = &bare
@@ -166,7 +167,7 @@ func (e *Engine) sendActivity(rpc *discord.Client, cfg *core.Config, a *core.Act
 				return a, err
 			}
 		}
-		e.log("WARN", fmt.Sprintf("Discord rejected the Watching activity (%s). Falling back to basic mode.", err.Error()))
+		e.log(slog.LevelWarn, fmt.Sprintf("Discord rejected the Watching activity (%s). Falling back to basic mode.", err.Error()))
 	}
 	l := core.LegacyActivity(a, cfg)
 	err := rpc.SetActivity(l)

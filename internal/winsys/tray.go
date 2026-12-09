@@ -3,6 +3,7 @@ package winsys
 import (
 	"bytes"
 	"image/png"
+	"log/slog"
 
 	"github.com/CptPakundo/MPRP/internal/logo"
 )
@@ -22,7 +23,7 @@ type TrayOptions struct {
 	Streams  func() bool // whether "Show the title on my streams" is on (its menu item is ticked)
 	OnStream func()      // switches "Show the title on my streams" over
 	OnQuit   func()
-	Log      func(level, msg string)
+	Log      func(level slog.Level, msg string)
 }
 
 // menuBarIcon draws the icon for the macOS menu bar at n x n pixels (18 points on a Retina screen): the program's logo

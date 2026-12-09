@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -51,7 +52,7 @@ func TestMatchEndpoints(t *testing.T) {
 	cfg := core.DefaultConfig()
 	cfg.RequestGapMs = map[string]int{}
 	stub := &catalogStub{}
-	a := &app{eng: engine.New(cfg, engine.Options{HTTPClient: &http.Client{Transport: stub}, Log: func(string, string) {}})}
+	a := &app{eng: engine.New(cfg, engine.Options{HTTPClient: &http.Client{Transport: stub}, Log: func(slog.Level, string) {}})}
 	h := a.handlers()
 	out, err := h["match-search"].Fn(parseObj(t, `{"q":"Sample Show","n":7}`))
 	if err != nil {

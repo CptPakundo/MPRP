@@ -5,6 +5,7 @@ package winsys
 import (
 	"bytes"
 	"encoding/binary"
+	"log/slog"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -30,10 +31,10 @@ func TestKeeperThreadRunsAndEnds(t *testing.T) {
 	profile := filepath.Join(t.TempDir(), "window")
 	var logMu sync.Mutex
 	var logs []string
-	log := func(level, msg string) {
+	log := func(level slog.Level, msg string) {
 		logMu.Lock()
 		defer logMu.Unlock()
-		logs = append(logs, level+" "+msg)
+		logs = append(logs, level.String()+" "+msg)
 	}
 	if !NameWindow(profile, log) {
 		t.Fatal("the keeping did not start")
@@ -95,7 +96,7 @@ func TestKeeperThreadNotTakenAfterStop(t *testing.T) {
 	StopWindowIcon()
 	defer StopWindowIcon()
 	ready := make(chan *iconKeeper, 1)
-	go keepWindowIcons(filepath.Join(t.TempDir(), "window"), "", func(string, string) {}, iconGen.Load()-1, ready)
+	go keepWindowIcons(filepath.Join(t.TempDir(), "window"), "", func(slog.Level, string) {}, iconGen.Load()-1, ready)
 	select {
 	case k := <-ready:
 		if k != nil {
@@ -361,7 +362,7 @@ func newFakeKeeper() (*fakeKeeper, *iconKeeper) {
 		},
 		unhook:      func(hooks []uintptr) { f.unhooked[uint32(hooks[0])]++ },
 		iconsLoaded: func() bool { return !f.noIcons },
-		log:         func(level, msg string) { f.logs = append(f.logs, level+" "+msg) },
+		log:         func(level slog.Level, msg string) { f.logs = append(f.logs, level.String()+" "+msg) },
 		end:         func() { f.ended++ }}
 	return f, k
 }

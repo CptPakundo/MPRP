@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
@@ -86,7 +87,11 @@ func newBench(t *testing.T, w *Watcher, answer func(n int, r *http.Request) (*ht
 			b.mu.Unlock()
 			return answer(n, r)
 		})}}
-	w.Log = func(level, msg string) { b.mu.Lock(); b.logs = append(b.logs, level+" "+msg); b.mu.Unlock() }
+	w.Log = func(level slog.Level, msg string) {
+		b.mu.Lock()
+		b.logs = append(b.logs, level.String()+" "+msg)
+		b.mu.Unlock()
+	}
 	return b
 }
 

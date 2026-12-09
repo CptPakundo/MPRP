@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,7 +35,7 @@ type Store struct {
 	retryWait time.Duration                // the pause between tries to read a file that fails
 
 	// Log, when set, writes a line to the program's log (a sign-in that cannot be decrypted, see secrets.go).
-	Log func(level, msg string)
+	Log func(level slog.Level, msg string)
 
 	sealer     sealer            // encrypts the sign-ins' secrets (nil: they stay plain text)
 	plainOf    map[string]string // encrypted text -> plain, for the values read or written so far
@@ -130,7 +131,7 @@ func (s *Store) parse(b []byte) *jsonx.Obj {
 				if errors.As(err, &pe) {
 					reason = pe.Err
 				}
-				s.logf("WARN", "Could not keep a copy of the unreadable config.json as "+filepath.Base(name)+" ("+reason.Error()+").")
+				s.logf(slog.LevelWarn, "Could not keep a copy of the unreadable config.json as "+filepath.Base(name)+" ("+reason.Error()+").")
 			}
 			s.broken = b
 		}

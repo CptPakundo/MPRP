@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -74,7 +75,7 @@ func (e *Engine) rest(r *run) bool {
 		default:
 			rests = false
 			if e.resting {
-				out.add("INFO", "Resting ended: looking for a player again.")
+				out.add(slog.LevelInfo, "Resting ended: looking for a player again.")
 			}
 			e.resting = false
 			if e.stopRemote == nil {
@@ -88,7 +89,7 @@ func (e *Engine) rest(r *run) bool {
 	if stop != nil {
 		stop()
 	}
-	e.log("INFO", "Discord is not running: resting until it starts (no player is asked meanwhile).")
+	e.log(slog.LevelInfo, "Discord is not running: resting until it starts (no player is asked meanwhile).")
 	if e.opts.OnRest != nil {
 		e.opts.OnRest()
 	}

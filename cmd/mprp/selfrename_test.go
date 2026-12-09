@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -95,7 +96,7 @@ func TestRenameProgramFile(t *testing.T) {
 	t.Run("renamed", func(t *testing.T) {
 		dir := setup(t, map[string]string{former: "program"})
 		now, level, msg := renameProgramFile(runtime.GOOS, runtime.GOARCH, filepath.Join(dir, former))
-		if now != filepath.Join(dir, current) || level != "INFO" || !strings.Contains(msg, "renamed to "+current) {
+		if now != filepath.Join(dir, current) || level != slog.LevelInfo || !strings.Contains(msg, "renamed to "+current) {
 			t.Fatalf("now %q, %s %q", now, level, msg)
 		}
 		if fileText(now) != "program" || exists(filepath.Join(dir, former)) {
@@ -112,7 +113,7 @@ func TestRenameProgramFile(t *testing.T) {
 	t.Run("a second copy of the same file is moved aside", func(t *testing.T) {
 		dir := setup(t, map[string]string{former: "program", current: "program"})
 		now, level, msg := renameProgramFile(runtime.GOOS, runtime.GOARCH, filepath.Join(dir, former))
-		if now != filepath.Join(dir, current) || level != "INFO" || !strings.Contains(msg, "second copy") {
+		if now != filepath.Join(dir, current) || level != slog.LevelInfo || !strings.Contains(msg, "second copy") {
 			t.Fatalf("now %q, %s %q", now, level, msg)
 		}
 		if exists(filepath.Join(dir, former)) || fileText(now) != "program" {
@@ -128,7 +129,7 @@ func TestRenameProgramFile(t *testing.T) {
 		dir := setup(t, map[string]string{former: "program", current: "another program"})
 		exe := filepath.Join(dir, former)
 		now, level, msg := renameProgramFile(runtime.GOOS, runtime.GOARCH, exe)
-		if now != exe || level != "INFO" || !strings.Contains(msg, "keeps its former name") {
+		if now != exe || level != slog.LevelInfo || !strings.Contains(msg, "keeps its former name") {
 			t.Fatalf("now %q, %s %q", now, level, msg)
 		}
 		if fileText(exe) != "program" || fileText(filepath.Join(dir, current)) != "another program" {
@@ -148,7 +149,7 @@ func TestRenameProgramFile(t *testing.T) {
 			t.Skip("the folder is writable all the same")
 		}
 		now, level, msg := renameProgramFile(runtime.GOOS, runtime.GOARCH, exe)
-		if now != exe || level != "WARN" || !strings.Contains(msg, "keeps working") || !exists(exe) {
+		if now != exe || level != slog.LevelWarn || !strings.Contains(msg, "keeps working") || !exists(exe) {
 			t.Errorf("now %q, %s %q", now, level, msg)
 		}
 	})

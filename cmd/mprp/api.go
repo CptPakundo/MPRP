@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"runtime"
 	"strconv"
 	"strings"
@@ -56,10 +57,10 @@ func (a *app) handlers() map[string]server.Handler {
 		"open":         {Fn: fn(func() any { a.openWindow(); return nil })},
 		"quit":         {Fn: fn(func() any { time.AfterFunc(quitDelay, a.quit); return nil })},
 		"open-folder":  {Fn: fn(func() any { winsys.OpenFolder(a.st.Dir); return nil })},
-		"clear-cache":  {Fn: fn(func() any { eng.ClearArtworkCache(); log("INFO", "Cover cache cleared."); return nil })},
+		"clear-cache":  {Fn: fn(func() any { eng.ClearArtworkCache(); log(slog.LevelInfo, "Cover cache cleared."); return nil })},
 		"stats":        {Get: true, Fn: fn(func() any { return eng.Stats() })},
 		"connections":  {Get: true, Fn: fn(func() any { return map[string]any{"hosts": conns.List()} })},
-		"stats-reset":  {Fn: fn(func() any { eng.ResetStats(); log("INFO", "Stats reset."); return eng.Stats() })},
+		"stats-reset":  {Fn: fn(func() any { eng.ResetStats(); log(slog.LevelInfo, "Stats reset."); return eng.Stats() })},
 		"save":         {Fn: a.save},
 		"reset":        {Fn: func(*jsonx.Obj) (any, error) { return a.reset() }},
 		"player-setup": {Fn: a.setUpPlayers},
@@ -148,13 +149,13 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 			// matching the system
 			undo, _ := jsonx.Parse(`{"app":{"autoStart":` + strconv.FormatBool(!after.AutoStart) + `}}`)
 			if err := a.st.Update(undo.(*jsonx.Obj)); err != nil {
-				a.log("WARN", "Could not set the saved value back ("+err.Error()+").")
+				a.log(slog.LevelWarn, "Could not set the saved value back ("+err.Error()+").")
 			}
 			name := "Start at login"
 			if winsys.IsWindows {
 				name = "Start with Windows"
 			}
-			a.log("WARN", "Could not change "+name+".")
+			a.log(slog.LevelWarn, "Could not change "+name+".")
 			return nil, errors.New("Could not change " + name + ": the system refused it.")
 		}
 	}
@@ -165,7 +166,7 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 		// switched on: look now, not at the next turn of the clock
 		engine.Go(a.log, "The update check", func() { _, _ = a.checkUpdates(false) })
 	}
-	a.log("INFO", "Settings saved.")
+	a.log(slog.LevelInfo, "Settings saved.")
 	return a.fullState(), nil
 }
 
@@ -178,7 +179,7 @@ func (a *app) reset() (any, error) {
 	applySettings(a.st, a.eng)
 	autostart.Set(a.st.App().AutoStart, a.exePath())
 	a.upd.set(nil)
-	a.log("INFO", "Settings restored to their defaults.")
+	a.log(slog.LevelInfo, "Settings restored to their defaults.")
 	return a.fullState(), nil
 }
 
@@ -207,7 +208,7 @@ func (a *app) setUpPlayers(body *jsonx.Obj) (any, error) {
 		applySettings(a.st, a.eng)
 		r.SettingsChanged = true
 		for _, m := range adopted {
-			a.log("INFO", m)
+			a.log(slog.LevelInfo, m)
 		}
 	}
 	return r, nil

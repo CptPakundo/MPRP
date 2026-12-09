@@ -3,6 +3,7 @@
 package winsys
 
 import (
+	"log/slog"
 	"os"
 	"runtime"
 	"sync"
@@ -20,13 +21,13 @@ import (
 // it appears, whenever that is and whichever process it is in, and keeps the program's icon on it (the browser puts
 // its own back now and then), until StopWindowIcon. log gets a line when the window first has the program's icon,
 // when something fails, and when the keeping ends. It reports whether the keeping runs.
-func NameWindow(profileDir string, log func(level, msg string)) bool {
+func NameWindow(profileDir string, log func(level slog.Level, msg string)) bool {
 	exe, err := executable()
 	if err != nil || profileDir == "" {
 		return false
 	}
 	if log == nil {
-		log = func(string, string) {}
+		log = func(slog.Level, string) {}
 	}
 	loadWindowIcons(exe) // read now, so they are set the moment the window is there
 	k := ensureKeeper(profileDir, exe, log)
@@ -161,7 +162,7 @@ func currentKeeper() *iconKeeper {
 }
 
 // ensureKeeper returns the keeping for profileDir, started now if none runs; nil when it could not start.
-func ensureKeeper(profileDir, exe string, log func(level, msg string)) *iconKeeper {
+func ensureKeeper(profileDir, exe string, log func(level slog.Level, msg string)) *iconKeeper {
 	ensureMu.Lock()
 	defer ensureMu.Unlock()
 	if k := currentKeeper(); k != nil && k.profile == profileDir {
@@ -214,7 +215,7 @@ func unhookProcess(hooks []uintptr) {
 // to the WinEvents of the browser processes it took a window of, both through a message loop on this goroutine's own
 // thread, and looks at all windows now and then while a window is awaited or was just taken on (keepWait). It sends
 // itself to ready once it runs (nil: it does not), and ends with StopWindowIcon.
-func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen int64, ready chan<- *iconKeeper) {
+func keepWindowIcons(profileDir, exe string, log func(level slog.Level, msg string), gen int64, ready chan<- *iconKeeper) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	var m msg
@@ -241,7 +242,7 @@ func keepWindowIcons(profileDir, exe string, log func(level, msg string), gen in
 
 // newIconKeeper makes the keeping for the window profile profileDir with Windows' own functions, for the thread tid
 // (its end posts wmQuit there). Its shell hook goes to its hidden window, which the thread makes.
-func newIconKeeper(profileDir, exe string, log func(level, msg string), tid uintptr) *iconKeeper {
+func newIconKeeper(profileDir, exe string, log func(level slog.Level, msg string), tid uintptr) *iconKeeper {
 	// the identity is made for each window it names: the program may have renamed its file meanwhile (SetProgramFile)
 	identity := func() []windowString {
 		if p, err := executable(); err == nil {
@@ -307,7 +308,7 @@ func (k *iconKeeper) run(m *msg) {
 		}
 		switch k.wait(ms) {
 		case waitFailed:
-			k.log("INFO", "The settings window's icon is no longer looked after: waiting for events failed.")
+			k.log(slog.LevelInfo, "The settings window's icon is no longer looked after: waiting for events failed.")
 			return
 		case waitTimeout:
 			if k.armed.Load() {
@@ -321,7 +322,7 @@ func (k *iconKeeper) run(m *msg) {
 			}
 			switch {
 			case m.message == wmQuit: // StopWindowIcon
-				k.log("INFO", "The settings window's icon is no longer looked after: the program quits.")
+				k.log(slog.LevelInfo, "The settings window's icon is no longer looked after: the program quits.")
 				return
 			case m.hwnd == 0 && m.message == wmWindowAsked:
 				k.windowAsked(time.Now())

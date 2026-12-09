@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"sync"
 	"time"
@@ -41,8 +42,8 @@ func (l *logger) open() {
 	}
 }
 
-func (l *logger) log(level, msg string) {
-	line := fmt.Sprintf("[%s] %s %s", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), level, msg)
+func (l *logger) log(level slog.Level, msg string) {
+	line := fmt.Sprintf("[%s] %s %s", time.Now().UTC().Format("2006-01-02T15:04:05.000Z"), level.String(), msg)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.ring = append(l.ring, line)

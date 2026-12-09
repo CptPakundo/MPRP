@@ -3,6 +3,7 @@
 package winsys
 
 import (
+	"log/slog"
 	"os"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ func CloseWindow(h uintptr) bool { return false }
 
 // NameWindow does nothing here: only Windows takes the settings window's taskbar button for the browser's. (macOS
 // shows the settings in a window of the program's own.)
-func NameWindow(profileDir string, log func(level, msg string)) bool { return false }
+func NameWindow(profileDir string, log func(level slog.Level, msg string)) bool { return false }
 
 // StopWindowIcon does nothing here (see NameWindow).
 func StopWindowIcon() {}

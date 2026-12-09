@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"os"
 	"reflect"
@@ -251,7 +252,7 @@ func replayLookups(t *testing.T) {
 		rt := &replayTransport{}
 		var logs []string
 		var logMu sync.Mutex // the finder logs from background goroutines
-		aw := New(&cfg, Options{Client: &http.Client{Transport: rt}, Log: func(l, m string) { logMu.Lock(); logs = append(logs, l+": "+m); logMu.Unlock() }})
+		aw := New(&cfg, Options{Client: &http.Client{Transport: rt}, Log: func(l slog.Level, m string) { logMu.Lock(); logs = append(logs, l.String()+": "+m); logMu.Unlock() }})
 		for li, lk := range inst.Lookups {
 			// The next lookup starts only after the previous one has settled, as in the recorded run: no lookup and no
 			// request (also none still going on in the background) left, or a late request of the previous lookup would

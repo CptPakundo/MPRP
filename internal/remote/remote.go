@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"runtime"
@@ -43,10 +44,10 @@ func (b *Backoff) Grow() {
 func (b *Backoff) Reset() { b.wait = b.first }
 
 // LogFunc is where a watcher writes its log lines. A nil LogFunc discards them.
-type LogFunc func(level, msg string)
+type LogFunc func(level slog.Level, msg string)
 
 // Print writes one line.
-func (f LogFunc) Print(level, msg string) {
+func (f LogFunc) Print(level slog.Level, msg string) {
 	if f != nil {
 		f(level, msg)
 	}
@@ -83,7 +84,7 @@ func (b *Base) SetProblem(p string, log LogFunc) {
 	b.problem = p
 	b.mu.Unlock()
 	if changed && p != "" {
-		log.Print("WARN", p)
+		log.Print(slog.LevelWarn, p)
 	}
 }
 

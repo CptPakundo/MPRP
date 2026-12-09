@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -68,9 +69,9 @@ func quitCase(t *testing.T, home string, a api) {
 }
 
 // hasLogLine reports whether the log has a line that is exactly this level and message (after its time stamp).
-func hasLogLine(log, level, msg string) bool {
+func hasLogLine(log string, level slog.Level, msg string) bool {
 	for _, l := range strings.Split(log, "\n") {
-		if i := strings.Index(l, "] "); strings.HasPrefix(l, "[") && i > 0 && l[i+2:] == level+" "+msg {
+		if i := strings.Index(l, "] "); strings.HasPrefix(l, "[") && i > 0 && l[i+2:] == level.String()+" "+msg {
 			return true
 		}
 	}
@@ -116,7 +117,7 @@ func TestEndToEndStartModes(t *testing.T) {
 			return strings.Contains(string(b), "matchFixes")
 		})
 		l := logText()
-		if !hasLogLine(l, "INFO", "MPRP 3.0.0 starting after updating itself from 0.9.0 in the background.") {
+		if !hasLogLine(l, slog.LevelInfo, "MPRP 3.0.0 starting after updating itself from 0.9.0 in the background.") {
 			t.Errorf("start line missing:\n%s", l)
 		}
 		for _, bad := range []string{"Could not save", "Could not mark"} {
@@ -133,7 +134,7 @@ func TestEndToEndStartModes(t *testing.T) {
 		if fileExists(filepath.Join(home, autoMarker)) {
 			t.Error("a stale marker must go, so a later update by hand is not taken for an automatic one")
 		}
-		if l := logText(); !hasLogLine(l, "INFO", "MPRP 3.0.0 starting.") || strings.Contains(l, "updating itself") {
+		if l := logText(); !hasLogLine(l, slog.LevelInfo, "MPRP 3.0.0 starting.") || strings.Contains(l, "updating itself") {
 			t.Errorf("the start line must be exactly the plain one:\n%s", l)
 		}
 		cfgHas(t, home)
@@ -143,7 +144,7 @@ func TestEndToEndStartModes(t *testing.T) {
 	t.Run("after an update that did not start", func(t *testing.T) {
 		home, logText, a := startCase(t, exe, short(t), "", map[string]string{failedMarker: "9.9.9\n"}, "--update-failed")
 		want := "The update to 9.9.9 did not start, so 3.0.0 is back. That version is not installed by itself again; a newer one will be."
-		if l := logText(); !hasLogLine(l, "WARN", want) {
+		if l := logText(); !hasLogLine(l, slog.LevelWarn, want) {
 			t.Errorf("the log lacks the whole line %q:\n%s", want, l)
 		}
 		cfgHas(t, home)
@@ -152,7 +153,7 @@ func TestEndToEndStartModes(t *testing.T) {
 
 	t.Run("in the background", func(t *testing.T) {
 		home, logText, a := startCase(t, exe, short(t), "", nil, "--background")
-		if l := logText(); !hasLogLine(l, "INFO", "MPRP 3.0.0 starting in the background.") {
+		if l := logText(); !hasLogLine(l, slog.LevelInfo, "MPRP 3.0.0 starting in the background.") {
 			t.Errorf("start line missing:\n%s", l)
 		}
 		cfgHas(t, home)

@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -71,7 +72,7 @@ func (a *approval) during(limit time.Duration) (context.Context, context.CancelF
 
 // finish ends the wait with problem ("" when it worked), unless the sign-in was cancelled or replaced by a newer one,
 // which then owns the state.
-func (a *approval) finish(ctx context.Context, problem string, log func(level, msg string)) {
+func (a *approval) finish(ctx context.Context, problem string, log func(level slog.Level, msg string)) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	// Not by the context's error: a sign-in whose time ran out is not "cancelled" by the newer one that replaces it,
@@ -82,7 +83,7 @@ func (a *approval) finish(ctx context.Context, problem string, log func(level, m
 	a.cur = nil
 	a.waiting, a.shown, a.problem = false, "", problem
 	if problem != "" {
-		log("WARN", problem)
+		log(slog.LevelWarn, problem)
 	}
 }
 
@@ -113,7 +114,7 @@ func (a *approval) clearProblem() {
 
 // poll calls check every interval (two seconds when 0) until it reports done, the time limit passes (the window then
 // shows expired) or the sign-in is cancelled. check returns done with the problem to show ("" when it worked).
-func (a *approval) poll(ctx context.Context, cancel context.CancelFunc, every time.Duration, log func(level, msg string),
+func (a *approval) poll(ctx context.Context, cancel context.CancelFunc, every time.Duration, log func(level slog.Level, msg string),
 	expired string, check func() (done bool, problem string)) {
 	defer cancel() // ends this sign-in's time limit
 	if every <= 0 {
@@ -140,13 +141,13 @@ func (a *approval) poll(ctx context.Context, cancel context.CancelFunc, every ti
 // signOutWith is a sign-out: under the saving lock it ends a sign-in that still waits for approval, tells the service
 // (revoke) and forgets keys, so a sign-in or a renewal finishing at the same moment cannot write its token after the
 // sign-out; then the engine follows and done is logged.
-func (a *approval) signOutWith(st *store.Store, eng *engine.Engine, log func(level, msg string), keys []string,
+func (a *approval) signOutWith(st *store.Store, eng *engine.Engine, log func(level slog.Level, msg string), keys []string,
 	revoke func(), done string) error {
 	if err := a.forget(st, keys, revoke); err != nil {
 		return err
 	}
 	applySettings(st, eng)
-	log("INFO", done)
+	log(slog.LevelInfo, done)
 	return nil
 }
 

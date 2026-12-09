@@ -1,6 +1,7 @@
 package diag
 
 import (
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -151,7 +152,9 @@ func TestReportDefaultsAreQuiet(t *testing.T) {
 }
 
 func TestReportLeaksNothingAboutSignIns(t *testing.T) {
-	logLine := func(level, msg string) string { return "[2026-01-01T00:00:00.000Z] " + level + " " + msg }
+	logLine := func(level slog.Level, msg string) string {
+		return "[2026-01-01T00:00:00.000Z] " + level.String() + " " + msg
+	}
 	for _, c := range []struct {
 		name   string
 		set    func(*core.Config)
@@ -167,8 +170,8 @@ func TestReportLeaksNothingAboutSignIns(t *testing.T) {
 				cfg.PlexServer, cfg.PlexServerName, cfg.PlexAddress = "secretmachineid", "Secret Server", "http://192.168.1.20:32400"
 			},
 			log: []string{
-				logLine("INFO", `Following the Plex server "Secret Server".`),
-				logLine("WARN", `Could not reach the Plex server "Secret Server". Is it running, and can this computer reach it?`),
+				logLine(slog.LevelInfo, `Following the Plex server "Secret Server".`),
+				logLine(slog.LevelWarn, `Could not reach the Plex server "Secret Server". Is it running, and can this computer reach it?`),
 			},
 			leaks:  []string{"SECRET", "Secret", "secret", "987654321", "192.168"},
 			wants:  []string{"Plex: signed in, fixed server address", "plexToken = (set)", "plexAddress = (set)", "Following the Plex server"},

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"log/slog"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func TestHideTitleFromTheMenu(t *testing.T) {
 		t.Fatal(err)
 	}
 	var logs []string
-	lg := func(l, m string) { logs = append(logs, l+" "+m) }
+	lg := func(l slog.Level, m string) { logs = append(logs, l.String()+" "+m) }
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	setHideTitle(st, eng, lg, true)
 	if !st.Config().HideTitle || !eng.Config().HideTitle || st.Values()["hideTitle"] != true {
@@ -43,7 +44,7 @@ func TestStreamTitleFromTheMenuReachesTheWindow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	lg := func(string, string) {}
+	lg := func(slog.Level, string) {}
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	a := &app{st: st, eng: eng, log: lg}
 	if s := a.statusNow(); s.StreamTitle != core.StreamAuto || s.HideTitle {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -22,7 +23,7 @@ type jellyfinAccount struct {
 	approval
 	st    *store.Store
 	eng   *engine.Engine
-	log   func(level, msg string)
+	log   func(level slog.Level, msg string)
 	every time.Duration // how often a Quick Connect code is checked (0 = every two seconds)
 
 	// guarded by approval.mu
@@ -86,7 +87,7 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 		j.password = true // Quick Connect is off on this server
 		j.mu.Unlock()
 		if !errors.Is(err, jellyfin.ErrNoQuickConnect) {
-			j.log("WARN", "Jellyfin's Quick Connect did not answer ("+jellyfin.Reason(err)+"); asking for a password instead.")
+			j.log(slog.LevelWarn, "Jellyfin's Quick Connect did not answer ("+jellyfin.Reason(err)+"); asking for a password instead.")
 		}
 		return j.state(), nil
 	}
@@ -96,7 +97,7 @@ func (j *jellyfinAccount) signIn(address string) (map[string]any, error) {
 		j.poll(wctx, wcancel, j.every, j.log, "The Quick Connect code was not approved in time. Press Sign in to try again.",
 			func() (bool, string) { return j.check(wctx, c, p, &incomplete) })
 	})
-	j.log("INFO", "Waiting for the Jellyfin Quick Connect code to be approved.")
+	j.log(slog.LevelInfo, "Waiting for the Jellyfin Quick Connect code to be approved.")
 	return j.state(), nil
 }
 
@@ -179,7 +180,7 @@ func (j *jellyfinAccount) keep(c *jellyfin.Client, srv *jellyfin.Server, a *jell
 	j.found, j.address, j.password = nil, "", false
 	j.mu.Unlock()
 	applySettings(j.st, j.eng)
-	j.log("INFO", "Signed in to "+srv.Product+".")
+	j.log(slog.LevelInfo, "Signed in to "+srv.Product+".")
 	return nil
 }
 
@@ -204,7 +205,7 @@ func (j *jellyfinAccount) revoke() {
 	defer cancel()
 	c := &jellyfin.Client{Base: cfg.JellyfinAddress, DeviceID: cfg.JellyfinDevice, Version: version}
 	if err := c.SignOut(ctx, cfg.JellyfinToken); err != nil && !errors.Is(err, jellyfin.ErrToken) {
-		j.log("WARN", "The server did not confirm the sign-out ("+jellyfin.Reason(err)+"); the sign-in is forgotten here anyway.")
+		j.log(slog.LevelWarn, "The server did not confirm the sign-out ("+jellyfin.Reason(err)+"); the sign-in is forgotten here anyway.")
 	}
 }
 

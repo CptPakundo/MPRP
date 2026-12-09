@@ -3,6 +3,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -174,5 +175,5 @@ func (a *Artwork) logHit(media *core.Media, withLabel bool, hit *core.Art) {
 	if withLabel {
 		label = " " + media.Label
 	}
-	a.log("INFO", `Artwork for "`+media.Title+`"`+label+`: `+describe(hit)+`.`)
+	a.log(slog.LevelInfo, `Artwork for "`+media.Title+`"`+label+`: `+describe(hit)+`.`)
 }

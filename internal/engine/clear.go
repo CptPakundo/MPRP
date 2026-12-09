@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/discord"
@@ -40,7 +41,7 @@ func (e *Engine) logClearResult(err error, first bool) (failed bool) {
 
 // logClearFailed is the warning for a clear that Discord did not take.
 func (e *Engine) logClearFailed(err error) {
-	e.log("WARN", "Discord did not take the clearing of the status ("+err.Error()+"). Trying again at the next check.")
+	e.log(slog.LevelWarn, "Discord did not take the clearing of the status ("+err.Error()+"). Trying again at the next check.")
 }
 
 // clearWhenIdle is the check when nothing plays, or the file is on the Never show list: it clears what is shown, and
@@ -62,11 +63,11 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 		switch failed = e.logClearResult(err, first); {
 		case failed || !shown:
 		case hidden:
-			e.log("INFO", "This file is on your don't-show list - status cleared.")
+			e.log(slog.LevelInfo, "This file is on your don't-show list - status cleared.")
 		case ended:
-			e.log("INFO", "The video ended - status cleared.")
+			e.log(slog.LevelInfo, "The video ended - status cleared.")
 		default:
-			e.log("INFO", "Nothing playing - status cleared.")
+			e.log(slog.LevelInfo, "Nothing playing - status cleared.")
 		}
 	}
 	e.mu.Lock()
@@ -101,5 +102,5 @@ func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int) {
 	if err == errStale || e.logClearResult(err, first) {
 		return
 	}
-	e.log("INFO", fmt.Sprintf("Paused for %d min - status cleared (it returns when you resume).", minutes))
+	e.log(slog.LevelInfo, fmt.Sprintf("Paused for %d min - status cleared (it returns when you resume).", minutes))
 }

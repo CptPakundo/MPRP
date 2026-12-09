@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"log/slog"
 	"strings"
 	"sync"
 	"testing"
@@ -12,9 +13,9 @@ func TestGoLogsAPanicInsteadOfCrashing(t *testing.T) {
 	var mu sync.Mutex
 	var lines []string
 	done := make(chan struct{})
-	log := func(level, msg string) {
+	log := func(level slog.Level, msg string) {
 		mu.Lock()
-		lines = append(lines, level+" "+msg)
+		lines = append(lines, level.String()+" "+msg)
 		mu.Unlock()
 		close(done)
 	}

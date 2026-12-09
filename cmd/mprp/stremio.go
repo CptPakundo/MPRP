@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -18,7 +19,7 @@ type stremioAccount struct {
 	approval
 	st      *store.Store
 	eng     *engine.Engine
-	log     func(level, msg string)
+	log     func(level slog.Level, msg string)
 	api     string            // tests: replaces Stremio's services
 	openURL func(string) bool // tests: replaces the browser
 	every   time.Duration     // how often the approval is checked (0 = every two seconds)
@@ -53,7 +54,7 @@ func (s *stremioAccount) signIn() (map[string]any, error) {
 			func() (bool, string) { return s.check(wctx, c, l) })
 	})
 	openPage(s.openURL, l.URL)
-	s.log("INFO", "Waiting for the Stremio sign-in to be approved in the browser.")
+	s.log(slog.LevelInfo, "Waiting for the Stremio sign-in to be approved in the browser.")
 	return s.state(), nil
 }
 
@@ -71,7 +72,7 @@ func (s *stremioAccount) check(ctx context.Context, c *stremio.Client, l *stremi
 		return true, "Could not save the Stremio sign-in: " + err.Error()
 	}
 	applySettings(s.st, s.eng)
-	s.log("INFO", "Signed in to Stremio.")
+	s.log(slog.LevelInfo, "Signed in to Stremio.")
 	return true, ""
 }
 
@@ -85,7 +86,7 @@ func (s *stremioAccount) revoke() {
 	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	if err := s.client().SignOut(ctx, key); err != nil && !errors.Is(err, stremio.ErrKey) {
-		s.log("WARN", fmt.Sprintf("Stremio did not confirm the sign-out (%v); the key is forgotten here anyway.", err))
+		s.log(slog.LevelWarn, fmt.Sprintf("Stremio did not confirm the sign-out (%v); the key is forgotten here anyway.", err))
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -39,7 +40,7 @@ type app struct {
 	st             *store.Store
 	eng            *engine.Engine
 	lg             *logger
-	log            func(level, msg string)
+	log            func(level slog.Level, msg string)
 	exe            string // this program file, where the autostart entry and updates point (read with exePath)
 	ipcFile        string
 	ipcFormer      string // during an update, ipc.json also goes here (formerIPC; "": nowhere else)
@@ -171,7 +172,7 @@ func run(m startMode) error {
 		return err
 	}
 	a.announce(port, firstRun)
-	a.log("INFO", fmt.Sprintf("Settings available at http://127.0.0.1:%d/", port))
+	a.log(slog.LevelInfo, fmt.Sprintf("Settings available at http://127.0.0.1:%d/", port))
 	a.startServices()
 	return a.waitForQuit()
 }
@@ -216,12 +217,12 @@ func newApp(st *store.Store, dir, former string, m startMode) (*app, error) {
 // logStart writes the start's first lines: how it started, the data folder it moved (moved; "": none), and the update
 // that did not start.
 func (a *app) logStart(moved string) {
-	a.log("INFO", a.plan.startLine(version))
+	a.log(slog.LevelInfo, a.plan.startLine(version))
 	if moved != "" {
-		a.log("INFO", moved)
+		a.log(slog.LevelInfo, moved)
 	}
 	if line := a.plan.failedLine(version); line != "" {
-		a.log("WARN", line)
+		a.log(slog.LevelWarn, line)
 	}
 }
 
@@ -283,7 +284,7 @@ func (a *app) startServices() {
 	}
 	if a.plan.autoFrom != "" {
 		if !a.notify("MPRP updated to "+version, "Installed by itself (you had "+a.plan.autoFrom+"). Click here to see what's new.") {
-			a.log("INFO", "No notice of the automatic update was shown (no notifications here).")
+			a.log(slog.LevelInfo, "No notice of the automatic update was shown (no notifications here).")
 		}
 	}
 
@@ -293,7 +294,7 @@ func (a *app) startServices() {
 	exe := a.exePath()
 	engine.Go(a.log, "The run-at-login entry", func() {
 		if note := autostart.Migrate(exe); note != "" {
-			a.log("INFO", note)
+			a.log(slog.LevelInfo, note)
 		}
 		if st.App().AutoStart {
 			autostart.Refresh(exe)
@@ -380,14 +381,14 @@ func (a *app) startWrites(firstRun bool) {
 		// an install that existed before the welcome card was added has no need of it
 		if p, err := jsonx.Parse(`{"app":{"welcomeSeen":true}}`); err == nil {
 			if err := st.Update(p.(*jsonx.Obj)); err != nil {
-				a.log("WARN", "Could not mark the welcome card as seen ("+err.Error()+"): it may show once.")
+				a.log(slog.LevelWarn, "Could not mark the welcome card as seen ("+err.Error()+"): it may show once.")
 			}
 		}
 	}
 	if n, wrote, err := st.MigrateMatchFixes(); err != nil {
-		a.log("WARN", "Could not save the Fix a match lines as fixes ("+err.Error()+"); they still act as before.")
+		a.log(slog.LevelWarn, "Could not save the Fix a match lines as fixes ("+err.Error()+"); they still act as before.")
 	} else if wrote {
-		a.log("INFO", fmt.Sprintf("Fix a match: the artworkAliases and artworkOverrides lines became fixes (titles: %d). The old lines stay in the settings file.", n))
+		a.log(slog.LevelInfo, fmt.Sprintf("Fix a match: the artworkAliases and artworkOverrides lines became fixes (titles: %d). The old lines stay in the settings file.", n))
 		// the engine (running already after an update) drops the old lines, also when none of them could be kept
 		if a.eng != nil {
 			applySettings(st, a.eng)
@@ -403,7 +404,7 @@ func (a *app) writeIPC(port int) {
 		if os.WriteFile(tmp, b, 0o600) != nil || os.Rename(tmp, f) != nil {
 			_ = os.Remove(tmp)
 			if err := os.WriteFile(f, b, 0o600); err != nil {
-				a.log("WARN", "Could not write "+filepath.Base(f)+" ("+err.Error()+"): a second start will not find this copy.")
+				a.log(slog.LevelWarn, "Could not write "+filepath.Base(f)+" ("+err.Error()+"): a second start will not find this copy.")
 			}
 		}
 	}
@@ -462,7 +463,7 @@ func (a *app) quit() {
 			a.eng.Stop()
 			a.getTray().Close()
 			a.getNotifier().Close()
-			a.log("INFO", "Quit.")
+			a.log(slog.LevelInfo, "Quit.")
 			close(a.quitDone)
 		}()
 	})

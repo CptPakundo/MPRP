@@ -6,6 +6,7 @@ package notify
 
 import (
 	"errors"
+	"log/slog"
 	"sync"
 	"time"
 
@@ -50,7 +51,7 @@ type Notifier struct {
 	Address string
 	AppName string // the name the notification service shows
 	OnClick func() // a notification of this Notifier was clicked; called on a goroutine of its own
-	Log     func(level, msg string)
+	Log     func(level slog.Level, msg string)
 
 	mu   sync.Mutex // one Show at a time; guards conn
 	conn *dbus.Conn
@@ -69,7 +70,7 @@ func (n *Notifier) Show(title, text string) bool {
 	for try := 0; try < 2; try++ {
 		if n.conn == nil {
 			if err := n.connect(); err != nil {
-				n.log("INFO", "No desktop notification service ("+err.Error()+").")
+				n.log(slog.LevelInfo, "No desktop notification service ("+err.Error()+").")
 				return false
 			}
 		}
@@ -89,11 +90,11 @@ func (n *Notifier) Show(title, text string) bool {
 		}
 		var de *dbus.Error
 		if errors.As(err, &de) { // the bus answered: there is no notification service, or it refused
-			n.log("INFO", "The desktop notification service did not show the notification ("+err.Error()+").")
+			n.log(slog.LevelInfo, "The desktop notification service did not show the notification ("+err.Error()+").")
 			return false
 		}
 		if errors.Is(err, dbus.ErrNoAnswer) { // the connection is kept: a later answer is simply dropped
-			n.log("INFO", "The desktop notification service did not answer in time ("+err.Error()+").")
+			n.log(slog.LevelInfo, "The desktop notification service did not answer in time ("+err.Error()+").")
 			return false
 		}
 		n.conn.Close()
@@ -167,7 +168,7 @@ func (n *Notifier) Close() {
 	}
 }
 
-func (n *Notifier) log(level, msg string) {
+func (n *Notifier) log(level slog.Level, msg string) {
 	if n.Log != nil {
 		n.Log(level, msg)
 	}

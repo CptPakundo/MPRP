@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -88,7 +89,7 @@ func autoApp(t *testing.T) (*app, func() string) {
 	}
 	var mu sync.Mutex
 	var logs []string
-	lg := func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }
 	a := &app{st: st, log: lg, eng: engine.New(st.Config(), engine.Options{Log: lg})}
 	return a, func() string { mu.Lock(); defer mu.Unlock(); return strings.Join(logs, "\n") }
 }
