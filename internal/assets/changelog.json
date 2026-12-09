@@ -1,4 +1,21 @@
 [
+  {"version": "0.9.61", "date": "2026-12-10", "items": [
+    "🔒 Fixed: a Jellyfin or Emby password could go out unencrypted to a server that redirects to https. It now goes over https.",
+    "🔑 Fixed: a key or password in a stream's address could show up in the status or a cover search. It is left out now.",
+    "👋 A new install opens on the welcome card, without the What's new list on top of it.",
+    "💡 Run a check reminds you of Discord's Share my activity, the usual reason a status does not show.",
+    "🙈 The tray says so when the file that plays is on your Never show list.",
+    "🔎 The tray says No player found or Nothing playing instead of Ready, and Run a check lists the same players as the window.",
+    "🍎 Fixed: on some Macs the settings window never opened.",
+    "🎯 Fix this match no longer says Cinemeta when an anime's genres and rating came from AniList.",
+    "🔌 Stremio's connection problems and failed sign-ins give a short reason instead of a web address.",
+    "🪟 Start with Windows and Set up the player connection (MPC-HC, MPC-BE) now say when a change did not go through.",
+    "📝 The log notes files and settings that could not be written, and says why when Start with Windows or undoing an update fails.",
+    "🛟 Fixed: an update started from the settings window now also brings the old version back when the new one does not start.",
+    "🔁 On Windows, an update waits a moment when another program holds the old file, and quitting during it leaves the file whole.",
+    "🧱 Under the hood: the code is reorganised into clearer, named parts, and leaves more of the work to Go's own packages.",
+    "🔧 Built with Go 1.27.5."
+  ]},
   {"version": "0.9.60", "date": "2026-11-25", "items": [
     "✨ MPCvibedRPC is now MPRP, Media Player Rich Presence, with a new logo. Your settings and start-up entry move over by themselves.",
     "📁 An install from before the rename renames its program file to MPRP.exe too; shortcuts to the old name need making again.",
