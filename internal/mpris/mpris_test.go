@@ -183,3 +183,41 @@ func TestQueryWithoutBus(t *testing.T) {
 		t.Errorf("no bus: %v", got)
 	}
 }
+
+// The allowlist is read here, and only here (music players and browsers must never show as "Watching"). It is tied
+// both ways to the player table's MPRIS rows, so a player added to one and not the other fails, and its bus-name
+// parts are pinned: a new part is a new player that is read.
+func TestAllowlistIsTheTable(t *testing.T) {
+	table := map[string]string{}
+	for _, p := range core.Players() {
+		for _, part := range p.MPRIS {
+			if table[part] != "" {
+				t.Errorf("%q is in the table twice", part)
+			}
+			table[part] = p.Name
+		}
+		if p.MPRISOnly && (len(p.MPRIS) == 0 || !p.Systems.Has("linux")) {
+			t.Errorf("%s is read only through MPRIS, on Linux, but has no bus-name part or does not run there", p.Name)
+		}
+	}
+	for part, name := range videoPlayers {
+		if table[part] != name {
+			t.Errorf("allowlist %q -> %q, the table says %q", part, name, table[part])
+		}
+	}
+	for part, name := range table {
+		if videoPlayers[part] != name {
+			t.Errorf("table %q -> %q, the allowlist says %q", part, name, videoPlayers[part])
+		}
+	}
+	parts := []string{"vlc", "mpv", "celluloid", "haruna", "smplayer", "totem", "showtime", "clapper", "dragonplayer",
+		"mpc-qt", "mpcqt", "kodi", "parole", "xplayer", "qmplay2"}
+	if len(videoPlayers) != len(parts) {
+		t.Errorf("the allowlist has %d parts, want %d", len(videoPlayers), len(parts))
+	}
+	for _, p := range parts {
+		if videoPlayers[p] == "" {
+			t.Errorf("the allowlist lost %q", p)
+		}
+	}
+}

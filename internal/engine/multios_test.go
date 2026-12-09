@@ -29,7 +29,10 @@ func TestPlayerPipesPerSystem(t *testing.T) {
 		names := func(cfg core.Config) map[string]string {
 			m := map[string]string{}
 			for _, p := range engine.PlayerPipes(cfg) {
-				m[p.Name] = p.Path
+				m[p.ID.Name()] = p.Path
+				if p.Events != (p.ID != core.MPCQT) {
+					t.Errorf("%s: events %v (mpv and IINA tell of changes, MPC-QT's pipe is only asked)", p.ID.Name(), p.Events)
+				}
 			}
 			return m
 		}
@@ -58,7 +61,7 @@ func TestIinaNamedAsItself(t *testing.T) {
 		"path": "/Users/someone/Movies/Sample Movie (2020).mp4", "filename": "Sample Movie (2020).mp4",
 		"pause": false, "time-pos": 10.0, "duration": 600.0, "speed": 1.0, "idle-active": false,
 	})
-	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"IINA", m.path}})
+	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.IINA, Path: m.path, Events: true}})
 	e.Start()
 	eventually(t, "IINA shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "IINA" })
 	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })

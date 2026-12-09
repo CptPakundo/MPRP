@@ -7,18 +7,15 @@ import (
 	"testing"
 )
 
-// readOnlyThroughMPRIS are the players in the players table that no text names one by one: they are only ever found
-// through MPRIS on Linux, so the texts say "a player found through MPRIS" instead.
-var readOnlyThroughMPRIS = map[string]bool{"SMPlayer": true}
-
 // Every supported player and service is named in the texts that list them all (the README's Players table, Players in
-// detail, the exe description, the page script): a new player missing from one fails here, instead of being found in
-// the docs by a user. The names come from the players table. The other pages say "and more" or link to the README's
-// Players table; the test after this one checks that they still do.
+// detail, the page script): a new player missing from one fails here, instead of being found in the docs by a user.
+// The names come from the players table, without the players read only through MPRIS (no text names them one by one;
+// the texts say "another video player"). The exe description is built from the table (tools/mkrsrc). The other pages
+// say "and more" or link to the README's Players table; the test after this one checks that they still do.
 func TestPlayersAreNamedEverywhere(t *testing.T) {
 	var names []string
 	for _, p := range players {
-		if !readOnlyThroughMPRIS[p.Name] {
+		if !p.MPRISOnly {
 			names = append(names, p.Name)
 		}
 	}
@@ -28,7 +25,6 @@ func TestPlayersAreNamedEverywhere(t *testing.T) {
 	files := []string{
 		"README.md",              // its Players table
 		"docs/how-it-works.md",   // Players in detail
-		"tools/mkrsrc/main.go",   // the exe's file description
 		"internal/assets/ui*.js", // the welcome and help texts (the page script's four files, read as one text)
 	}
 	for _, f := range files {

@@ -284,3 +284,42 @@ func TestWaitUntilGone(t *testing.T) {
 		t.Errorf("gave up after %v, want about 40ms", d)
 	}
 }
+
+// The programs setup and diagnostics look for, per system, as they were before the player table: a lost process name
+// would leave MPC-HC open while its settings change, or a running player out of the diagnostics. Only the accessors
+// may change here, never the lists.
+func TestProcessNamesPerSystem(t *testing.T) {
+	describe := func(list []player) []string {
+		var out []string
+		for _, p := range list {
+			out = append(out, p.name()+": "+strings.Join(p.procs(), " "))
+		}
+		return out
+	}
+	windows := []string{
+		"MPC-HC: mpc-hc mpc-hc64", "MPC-BE: mpc-be mpc-be64", "MPC-QT: mpc-qt", "mpv: mpv", "VLC: vlc",
+		"PotPlayer: potplayermini64 potplayermini potplayer64 potplayer",
+	}
+	unix := append(append([]string{}, windows...),
+		"IINA: iina", "Celluloid: celluloid", "Haruna: haruna", "SMPlayer: smplayer", "GNOME Videos: totem",
+		"Showtime: showtime", "Clapper: clapper", "Dragon Player: dragonplayer", "Kodi: kodi kodi.bin", "Parole: parole",
+		"Xplayer: xplayer", "QMPlay2: qmplay2")
+	for goos, want := range map[string][]string{"windows": windows, "darwin": unix, "linux": unix, "freebsd": unix} {
+		if got := describe(lookedFor(goos)); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s looks for\n%q\nwant\n%q", goos, got, want)
+		}
+	}
+	for _, c := range []struct {
+		what string
+		got  []player
+		want []string
+	}{
+		{"closed while MPC's settings change", players, []string{"MPC-HC: mpc-hc mpc-hc64", "MPC-BE: mpc-be mpc-be64"}},
+		{"looked at by setup", otherPlayers, []string{"MPC-QT: mpc-qt", "mpv: mpv", "VLC: vlc"}},
+		{"one by one", []player{mpcQTPlayer, mpvPlayer, vlcPlayer, iinaPlayer}, []string{"MPC-QT: mpc-qt", "mpv: mpv", "VLC: vlc", "IINA: iina"}},
+	} {
+		if got := describe(c.got); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %q, want %q", c.what, got, c.want)
+		}
+	}
+}

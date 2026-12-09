@@ -54,3 +54,12 @@ func TestBuildBytes(t *testing.T) {
 		t.Fatalf("object bytes changed: %d bytes, sha256 %s", len(obj), got)
 	}
 }
+
+// The exe description is built from the player table and reads as it did when it was written by hand (TestBuildBytes
+// pins it inside the object too).
+func TestFileDescription(t *testing.T) {
+	const want = "MPRP - Media Player Rich Presence: Discord status for MPC-HC, MPC-BE, MPC-QT, mpv, VLC, PotPlayer, IINA, Kodi, Plex, Stremio, Jellyfin and Emby"
+	if got := fileDescription(); got != want {
+		t.Fatalf("%q\nwant %q", got, want)
+	}
+}

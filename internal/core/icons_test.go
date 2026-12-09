@@ -30,3 +30,48 @@ func TestPlayerIconsExist(t *testing.T) {
 		t.Error("the MPC family has its logo, and only the listed players have one")
 	}
 }
+
+// What the status shows for every player name, as it was before the player table (a row without a logo must not get
+// an address, and a player the table names must keep its Discord application name).
+func TestPlayerAnswersPinned(t *testing.T) {
+	type answer struct {
+		icon, site, app string
+		keep            bool
+	}
+	logo := func(name, site, app string, keep bool) answer {
+		return answer{PlayerIconBase + name + ".png", site, app, keep}
+	}
+	want := map[string]answer{
+		"MPC-HC":        logo("mpc-hc", "https://github.com/clsid2/mpc-hc", "", true),
+		"MPC-BE":        logo("mpc-be", "https://github.com/Aleksoid1978/MPC-BE", "", true),
+		"MPC-QT":        logo("mpc-qt", "https://github.com/mpc-qt/mpc-qt", "", true),
+		"mpv":           logo("mpv", "https://mpv.io", "mpv", false),
+		"VLC":           logo("vlc", "https://www.videolan.org/vlc/", "VLC media player", false),
+		"IINA":          logo("iina", "https://iina.io", "IINA", false),
+		"PotPlayer":     logo("potplayer", "", "PotPlayer", false),
+		"Kodi":          logo("kodi", "https://kodi.tv", "Kodi", false),
+		"SMPlayer":      logo("smplayer", "https://www.smplayer.info", "SMPlayer", false),
+		"Plex":          logo("plex", "https://www.plex.tv", "Plex", false),
+		"Stremio":       logo("stremio", "https://www.stremio.com", "Stremio", false),
+		"Jellyfin":      logo("jellyfin", "https://jellyfin.org", "Jellyfin", false),
+		"Emby":          logo("emby", "https://emby.media", "Emby", false),
+		"Celluloid":     {app: "Celluloid"},
+		"Haruna":        {app: "Haruna"},
+		"GNOME Videos":  {app: "GNOME Videos"},
+		"Showtime":      {app: "Showtime"},
+		"Clapper":       {app: "Clapper"},
+		"Dragon Player": {app: "Dragon Player"},
+		"Parole":        {app: "Parole"},
+		"Xplayer":       {app: "Xplayer"},
+		"QMPlay2":       {app: "QMPlay2"},
+		"Some Player":   {app: "Some Player"},
+		"":              {keep: true},
+	}
+	for name, w := range want {
+		icon := PlayerIcon(name)
+		app, keep := PlayerAppName(name)
+		if got := (answer{icon, PlayerSite(icon), app, keep}); got != w {
+			t.Errorf("%q: %+v, want %+v", name, got, w)
+		}
+	}
+}

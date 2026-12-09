@@ -76,7 +76,7 @@ func allReaders(port int) testMod {
 		c.Port, c.Mpris = port, false
 		c.VlcPassword, c.KodiPassword = "vlc-password", "kodi-password"
 		o.Pipes = func(core.Config) []engine.PlayerPipe {
-			return []engine.PlayerPipe{{Name: "MPC-QT", Path: "qt"}, {Name: "mpv", Path: "mpv"}}
+			return []engine.PlayerPipe{{ID: core.MPCQT, Path: "qt"}, {ID: core.Mpv, Path: "mpv", Events: true}}
 		}
 		o.PotPlayer = noPotPlayer
 	}

@@ -31,6 +31,9 @@ type reader struct {
 	// web is the web player this row is (webPlayer.row), nil for the other kinds: the engine keeps one asker and one
 	// problem for each (web.go).
 	web *webPlayer
+	// answers are the players of the player table (core.Players) this kind can answer as. Every player is answered by
+	// a row of its own, except those read only through MPRIS (TestEveryPlayerHasAReader).
+	answers []core.PlayerID
 }
 
 // round is one check's look for a player: what the readers need, and what the MPC web interface found out for the
@@ -48,13 +51,18 @@ type probeStep func() []PlayerProbe
 // readers are the kinds of player in the order they are asked. The MPC web interface comes first: when it is
 // MPC-QT's, it asks MPC-QT's pipe too and says so in round.askedQt, which the pipes read. The accounts come last.
 var readers = []reader{
-	{on: always, ask: (*Engine).askMPCWeb, probe: (*Engine).probeMPCWeb, place: placeMPCWeb},
-	{on: always, ask: (*Engine).askPipes, probe: (*Engine).probePipes, place: placePipes}, // MPC-QT, mpv, IINA
-	webPlayer{name: "VLC", on: vlcOn, place: placeVLC, newQuery: newVLCQuery}.row(),
-	{on: mprisOn, ask: (*Engine).askMPRIS, probe: (*Engine).probeMPRIS, place: placeMPRIS},
-	{on: potPlayerOn, ask: (*Engine).askPotPlayer, probe: (*Engine).probePotPlayer, place: placePotPlayer},
-	webPlayer{name: "Kodi", on: kodiOn, place: placeKodi, newQuery: newKodiQuery}.row(),
-	{on: always, ask: (*Engine).askRemotes, probe: (*Engine).probeAccounts, place: placeAccounts}, // Plex, Stremio, Jellyfin/Emby
+	{on: always, ask: (*Engine).askMPCWeb, probe: (*Engine).probeMPCWeb, place: placeMPCWeb,
+		answers: []core.PlayerID{core.MPCHC, core.MPCBE, core.MPCQT}},
+	{on: always, ask: (*Engine).askPipes, probe: (*Engine).probePipes, place: placePipes,
+		answers: []core.PlayerID{core.MPCQT, core.Mpv, core.IINA}},
+	webPlayer{id: core.VLC, on: vlcOn, place: placeVLC, newQuery: newVLCQuery}.row(),
+	{on: mprisOn, ask: (*Engine).askMPRIS, probe: (*Engine).probeMPRIS, place: placeMPRIS,
+		answers: mprisPlayers()},
+	{on: potPlayerOn, ask: (*Engine).askPotPlayer, probe: (*Engine).probePotPlayer, place: placePotPlayer,
+		answers: []core.PlayerID{core.PotPlayer}},
+	webPlayer{id: core.Kodi, on: kodiOn, place: placeKodi, newQuery: newKodiQuery}.row(),
+	{on: always, ask: (*Engine).askRemotes, probe: (*Engine).probeAccounts, place: placeAccounts,
+		answers: []core.PlayerID{core.Plex, core.Stremio, core.Jellyfin, core.Emby}},
 }
 
 // always is the on of the readers that are always asked.
@@ -102,7 +110,7 @@ func (e *Engine) askPipes(r *round, offer func(*core.Info) bool) {
 		if r.ctx.Err() != nil {
 			return
 		}
-		if r.askedQt && p.Name == "MPC-QT" {
+		if r.askedQt && p.ID == core.MPCQT {
 			continue
 		}
 		if offer(askPipe(p)) {
@@ -158,11 +166,22 @@ func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core
 	if err != nil {
 		return nil, short, long
 	}
-	in.Player = "VLC"
+	in.Player = core.VLC.Name()
 	return in, short, long
 }
 
 func mprisOn(cfg core.Config, _ *Options) bool { return HasMPRIS && cfg.Mpris }
+
+// mprisPlayers are the players of the table that internal/mpris's allowlist knows.
+func mprisPlayers() []core.PlayerID {
+	var ids []core.PlayerID
+	for _, p := range core.Players() {
+		if len(p.MPRIS) > 0 {
+			ids = append(ids, p.ID)
+		}
+	}
+	return ids
+}
 
 // mprisQuery asks the MPRIS players: QueryMPRIS, or the tests' Options.MPRIS.
 func (e *Engine) mprisQuery() func(time.Duration) []*core.Info {
@@ -197,7 +216,7 @@ func (e *Engine) potPlayerQuery() func() []*core.Info {
 
 func (e *Engine) askPotPlayer(_ *round, offer func(*core.Info) bool) {
 	for _, in := range e.potPlayerQuery()() {
-		in.Player = "PotPlayer"
+		in.Player = core.PotPlayer.Name()
 		if offer(in) {
 			return
 		}
@@ -234,7 +253,7 @@ func queryKodi(ctx context.Context, r *kodi.Reader, cfg core.Config) (in *core.I
 	if err != nil {
 		return nil, short, long
 	}
-	in.Player = "Kodi"
+	in.Player = core.Kodi.Name()
 	return in, short, long
 }
 

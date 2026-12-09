@@ -15,10 +15,26 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"unicode/utf16"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 var le = binary.LittleEndian
+
+// fileDescription is the exe's description: the players of the player table that are named one by one (not those read
+// only through MPRIS), in its order.
+func fileDescription() string {
+	var names []string
+	for _, p := range core.Players() {
+		if !p.MPRISOnly {
+			names = append(names, p.Name)
+		}
+	}
+	last := len(names) - 1
+	return "MPRP - Media Player Rich Presence: Discord status for " + strings.Join(names[:last], ", ") + " and " + names[last]
+}
 
 func main() {
 	icon := flag.String("icon", "internal/assets/icon.ico", "icon file")
@@ -377,7 +393,7 @@ func versionInfo(version string) ([]byte, error) {
 	for _, kv := range [][2]string{
 		{"CompanyName", ""},
 		{"Comments", "Made with AI (vibe coded). MIT License, no warranty."},
-		{"FileDescription", "MPRP - Media Player Rich Presence: Discord status for MPC-HC, MPC-BE, MPC-QT, mpv, VLC, PotPlayer, IINA, Kodi, Plex, Stremio, Jellyfin and Emby"},
+		{"FileDescription", fileDescription()},
 		{"FileVersion", version},
 		{"InternalName", "MPRP"},
 		{"LegalCopyright", "MIT License"},

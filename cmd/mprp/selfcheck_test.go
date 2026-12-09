@@ -149,6 +149,12 @@ func TestPlayerLines(t *testing.T) {
 		if !strings.Contains(assets.JS, "'"+names+"'") {
 			t.Errorf("%s: the window's script does not name the players %q", goos, names)
 		}
+		// every player of the table that runs there and is read on its own (not an account, not only through MPRIS)
+		for _, p := range core.Players() {
+			if p.Systems.Has(goos) && !p.MPRISOnly && len(p.Procs) > 0 && !strings.Contains(names, p.Name) {
+				t.Errorf("%s: the hint does not name %s", goos, p.Name)
+			}
+		}
 	}
 }
 

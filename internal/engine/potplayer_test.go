@@ -43,7 +43,7 @@ func TestPotPlayerInThePlayerOrder(t *testing.T) {
 	pot.set(potPlaying())
 	m := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Show - S01E02.mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
 	p := newFakePlex(t)
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{"mpv", m.path}}), withPot(pot), withPlex(p))
+	e, d, l := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}), withPot(pot), withPlex(p))
 	e.Start()
 	eventually(t, "mpv first", func() bool { s := e.Status(); return s.Player == "mpv" && s.NowPlaying != nil })
 

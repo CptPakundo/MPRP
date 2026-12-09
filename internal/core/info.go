@@ -181,9 +181,9 @@ func NewInfo(file, filePath, fileDir string, state, position, duration int, rate
 func PlayerOf(html string) string {
 	switch {
 	case strings.Contains(html, "<title>MPC-BE"):
-		return "MPC-BE"
+		return MPCBE.Name()
 	case strings.Contains(html, `<p id="playbackRate">`):
-		return "MPC-QT"
+		return MPCQT.Name()
 	}
-	return "MPC-HC"
+	return MPCHC.Name()
 }

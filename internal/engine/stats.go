@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // statGapSlack is added to twice the poll interval: a longer gap between two ticks (a sleep) is not counted as watched.
@@ -112,7 +114,7 @@ func (e *Engine) statShown(key, player string, found bool) {
 		e.statKey, e.statFound = key, false
 		e.stats.Videos++
 		if player == "" {
-			player = "MPC-HC"
+			player = core.MPCHC.Name()
 		}
 		e.stats.Players[player]++
 		e.statDirty = true

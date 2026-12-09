@@ -16,19 +16,24 @@ import (
 	httpremote "github.com/CptPakundo/MPRP/internal/remote"
 )
 
-// PlayerPipe is an mpv-style IPC endpoint and the name of the player behind it.
-type PlayerPipe struct{ Name, Path string }
+// PlayerPipe is an mpv-style IPC endpoint: the player behind it, where it is, and whether the player tells of changes on
+// it itself (mpv's events; MPC-QT's pipe is only asked).
+type PlayerPipe struct {
+	ID     core.PlayerID
+	Path   string
+	Events bool
+}
 
 // PlayerPipes are the endpoints asked when no web interface answers: MPC-QT's, which is always there, mpv's, which
 // the user turns on with input-ipc-server (empty mpvPipe = don't look for mpv), and on macOS IINA's (an mpv option
 // in IINA's settings; empty iinaPipe = don't look for IINA).
 func PlayerPipes(cfg core.Config) []PlayerPipe {
-	out := []PlayerPipe{{"MPC-QT", pipe.Path("cmdrkotori.mpc-qt.mpv")}}
+	out := []PlayerPipe{{ID: core.MPCQT, Path: pipe.Path("cmdrkotori.mpc-qt.mpv")}}
 	if cfg.MpvPipe != "" {
-		out = append(out, PlayerPipe{"mpv", pipe.Path(cfg.MpvPipe)})
+		out = append(out, PlayerPipe{ID: core.Mpv, Path: pipe.Path(cfg.MpvPipe), Events: true})
 	}
 	if runtime.GOOS == "darwin" && cfg.IinaPipe != "" {
-		out = append(out, PlayerPipe{"IINA", pipe.Path(cfg.IinaPipe)})
+		out = append(out, PlayerPipe{ID: core.IINA, Path: pipe.Path(cfg.IinaPipe), Events: true})
 	}
 	return out
 }
@@ -93,7 +98,7 @@ func askPipe(p PlayerPipe) *core.Info {
 	if err != nil {
 		return nil
 	}
-	in.Player = p.Name
+	in.Player = p.ID.Name()
 	return in
 }
 
@@ -183,11 +188,11 @@ func (e *Engine) fetchPlayer(ctx context.Context, cfg core.Config) *core.Info {
 // that it was (the pipes then leave it out).
 func (e *Engine) fetchMPCOrQt(ctx context.Context, cfg core.Config, pipes func(core.Config) []PlayerPipe) (info *core.Info, askedQt bool) {
 	info = e.fetchMPC(ctx, cfg.Port)
-	if info != nil && info.Player == "MPC-QT" {
+	if info != nil && info.Player == core.MPCQT.Name() {
 		// MPC-QT's page reports a meaningless speed; its own connection knows the real one
 		web := info
 		for _, p := range pipes(cfg) {
-			if p.Name == "MPC-QT" {
+			if p.ID == core.MPCQT {
 				askedQt = true
 				if in := askPipe(p); in != nil {
 					info = in
@@ -205,7 +210,7 @@ func (e *Engine) fetchMPCOrQt(ctx context.Context, cfg core.Config, pipes func(c
 // orJellyfin names a signed-in server whose kind was not saved.
 func orJellyfin(product string) string {
 	if product == "" {
-		return "Jellyfin"
+		return core.Jellyfin.Name()
 	}
 	return product
 }

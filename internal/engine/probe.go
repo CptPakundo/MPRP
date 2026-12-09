@@ -93,7 +93,7 @@ func (e *Engine) probeMPCWeb(ctx context.Context, cfg core.Config) []probeStep {
 func (e *Engine) probePipes(_ context.Context, cfg core.Config) []probeStep {
 	var steps []probeStep
 	for _, p := range e.pipeList()(cfg) {
-		steps = append(steps, func() []PlayerProbe { return probeRow(p.Name, askPipe(p), "") })
+		steps = append(steps, func() []PlayerProbe { return probeRow(p.ID.Name(), askPipe(p), "") })
 	}
 	return steps
 }
@@ -115,11 +115,11 @@ func (e *Engine) probePotPlayer(context.Context, core.Config) []probeStep {
 	return []probeStep{func() []PlayerProbe {
 		var out []PlayerProbe
 		for _, in := range e.potPlayerQuery()() {
-			in.Player = "PotPlayer"
-			out = append(out, probeRow("PotPlayer", in, "")...)
+			in.Player = core.PotPlayer.Name()
+			out = append(out, probeRow(in.Player, in, "")...)
 		}
 		if len(out) == 0 {
-			out = probeRow("PotPlayer", nil, "")
+			out = probeRow(core.PotPlayer.Name(), nil, "")
 		}
 		return out
 	}}
@@ -128,8 +128,8 @@ func (e *Engine) probePotPlayer(context.Context, core.Config) []probeStep {
 // probeAccounts reports the accounts from the settings, with no request: signed in or not.
 func (e *Engine) probeAccounts(_ context.Context, cfg core.Config) []probeStep {
 	return []probeStep{func() []PlayerProbe {
-		out := []PlayerProbe{{Name: "Plex", Account: true, Answers: cfg.PlexToken != ""},
-			{Name: "Stremio", Account: true, Answers: cfg.StremioKey != ""}}
+		out := []PlayerProbe{{Name: core.Plex.Name(), Account: true, Answers: cfg.PlexToken != ""},
+			{Name: core.Stremio.Name(), Account: true, Answers: cfg.StremioKey != ""}}
 		if cfg.JellyfinToken != "" && cfg.JellyfinAddress != "" {
 			return append(out, PlayerProbe{Name: orJellyfin(cfg.JellyfinProduct), Account: true, Answers: true})
 		}
