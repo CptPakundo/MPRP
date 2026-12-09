@@ -201,7 +201,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 
 `tools/ci`:
 - `smoke.ps1`, `smoke-unix.sh`: the smoke tests (Windows: also DPI awareness, version details and resting).
-- `live-players.sh`, `live-windows.sh`, `live-plex.sh`, `live-jellyfin.sh`, `live-flathub.sh` (canary only): the live
+- `live-players.sh`, `live-windows.sh`, `live-servers.sh` (Plex, Jellyfin, Emby), `live-flathub.sh` (canary only): the live
   jobs.
 - `reproduce.sh`: rebuilds the programs from a tag and compares them byte for byte (`sums` and `same` give the release
   workflow's comparison).
@@ -576,8 +576,7 @@ a tested branch, and the tag run tests again). A newer push cancels a run still 
 | `unix` | after `test` | builds the Linux programs and the macOS app and runs `smoke-unix.sh` (API, login item, player setup, second start; on macOS opening the app through LaunchServices) |
 | `players` | live | `live-players.sh`: real mpv, VLC (MPRIS), mpv-mpris and Celluloid on Linux; mpv and IINA (set up by the real program first) on macOS |
 | `players-windows` | live | `live-windows.sh`: real PotPlayer and Kodi from Chocolatey, a generated video in each, the live engine test and `TestLivePotPlayer` |
-| `plex` | live | `live-plex.sh`: the official Plex Media Server image (unclaimed, no account), a stand-in player reporting through `/:/timeline` |
-| `jellyfin` | live | `live-jellyfin.sh jellyfin\|emby`: the official images, the first-run wizard with a made-up user, a stand-in player (`/Sessions/Playing`), the real sign-in (password and Quick Connect) and the live engine test |
+| `servers` (plex, jellyfin, emby) | live | `live-servers.sh plex\|jellyfin\|emby`: the official images; Plex unclaimed (no account) with a stand-in player reporting through `/:/timeline`; Jellyfin and Emby through the first-run wizard with a made-up user, a stand-in player (`/Sessions/Playing`), the real sign-in (password and Quick Connect) and the live engine test |
 
 "Live" jobs run **once per pull request** (when it is opened, reopened or marked ready), by hand (`workflow_dispatch`)
 and in the canary, not on every push ([decision](decisions.md#releases)). The build-and-smoke steps are the composite

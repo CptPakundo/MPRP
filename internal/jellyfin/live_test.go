@@ -9,7 +9,7 @@ import (
 	"time"
 )
 
-// TestLiveJellyfin runs against a real Jellyfin or Emby server (tools/ci/live-jellyfin.sh starts the official images on
+// TestLiveJellyfin runs against a real Jellyfin or Emby server (tools/ci/live-servers.sh starts the official images on
 // CI, with a stand-in player that plays a sample episode). It only runs on request:
 //
 //	MPRP_LIVE_JELLYFIN_ADDRESS=http://127.0.0.1:8096 MPRP_LIVE_JELLYFIN_USER=... MPRP_LIVE_JELLYFIN_PASSWORD=...
