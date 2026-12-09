@@ -41,7 +41,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh "$(./tools/ci/allowed-skips.sh)" go test -count=1 ./...
+      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
         shell: bash
       - uses: ./.github/actions/build-unix # the same build and smoke test as ci.yml
         with: { version: "${{ env.VERSION }}" }
@@ -75,7 +75,7 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh "$(./tools/ci/allowed-skips.sh)" go test -count=1 ./...
+      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
         shell: bash
       - uses: ./.github/actions/build-windows # the same build and smoke test as ci.yml
         with: { version: "${{ env.VERSION }}", next: "${{ env.NEXT }}" }

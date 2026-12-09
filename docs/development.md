@@ -214,7 +214,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
   `package-macos.sh`: the .app.
 - `apt-install.sh` and `retry.sh`: the installs a job makes before it tests anything, with retries (see
   [Rules for CI files](#rules-for-ci-files)). `auto-retry.sh`: which failed runs `retry.yml` runs again.
-- `test-noskip.sh` with `allowed-skips.sh`, `must-pass.sh`, `run-annotated.sh`, `lib.sh`: see
+- `test-noskip.sh` (the list of tests allowed to skip, and `--only NAME` for the live tests), `run-annotated.sh`, `lib.sh`: see
   [Writing tests](#writing-tests) and [Rules for CI files](#rules-for-ci-files).
 - `windows.swift`: lists the windows on screen on macOS (counts the settings window's windows, finds the menu bar
   icon). `fake-discord.ps1`, `fake-http.ps1`: fakes for Discord and HTTP.
@@ -525,8 +525,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
 
 ### Writing tests
 - `tools/ci/test-noskip.sh` fails CI when a test skips that should run on that OS. A new test that is Linux-only,
-  Windows-only or opt-in must be added to `tools/ci/allowed-skips.sh` (`ci.yml` and `release.yml` both use it). The
-  live test scripts run through `must-pass.sh`, so a live test that skips fails its CI job.
+  Windows-only or opt-in must be added to the list in that script (`ci.yml` and `release.yml` both use it). The
+  live test scripts run it with `--only NAME`, so a live test that skips fails its CI job.
 - Engine and `discord` tests use a fake Discord (`pipe/pipetest`: a Unix socket on Linux and macOS, a named pipe on Windows) and the engine tests fake players (`players_test.go`,
   `vlc_test.go`). Wait for state with the `eventually()` helper rather than reading it once.
 - The fake web servers (players, Plex, Stremio, Jellyfin, Kodi, catalogs) run on an in-memory network

@@ -108,7 +108,7 @@ sleep 4
 
 export MPRP_LIVE_JELLYFIN_ADDRESS="$S" MPRP_LIVE_JELLYFIN_USER="$user" MPRP_LIVE_JELLYFIN_PASSWORD="$pass"
 export MPRP_LIVE_JELLYFIN_PRODUCT="$product" MPRP_LIVE_TITLE="Example Show"
-bash "$(dirname "$0")/must-pass.sh" TestLiveJellyfin go test -count=1 -timeout 3m -run TestLiveJellyfin -v ./internal/jellyfin
-MPRP_LIVE_PLAYER="$product" bash "$(dirname "$0")/must-pass.sh" TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
+bash "$(dirname "$0")/test-noskip.sh" --only TestLiveJellyfin go test -count=1 -timeout 3m -run TestLiveJellyfin -v ./internal/jellyfin
+MPRP_LIVE_PLAYER="$product" bash "$(dirname "$0")/test-noskip.sh" --only TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
 
 done_file

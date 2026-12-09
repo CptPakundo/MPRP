@@ -53,11 +53,11 @@ jobs:
         shell: bash
       - name: Test (with the race detector)
         if: runner.os == 'Linux'
-        run: ./tools/ci/run-annotated.sh "go test -race" ./tools/ci/test-noskip.sh "$(./tools/ci/allowed-skips.sh)" go test -race -count=1 ./...
+        run: ./tools/ci/run-annotated.sh "go test -race" ./tools/ci/test-noskip.sh go test -race -count=1 ./...
         shell: bash
       - name: Test
         if: runner.os != 'Linux'
-        run: ./tools/ci/run-annotated.sh "go test" ./tools/ci/test-noskip.sh "$(./tools/ci/allowed-skips.sh)" go test -count=1 ./...
+        run: ./tools/ci/run-annotated.sh "go test" ./tools/ci/test-noskip.sh go test -count=1 ./...
         shell: bash
 
   # The gates that need no test run: formatting, known vulnerabilities, static analysis and unreachable code. A job of

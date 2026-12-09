@@ -48,7 +48,7 @@ win_video="$(cygpath -w "$video")"
 live() { # live NAME [VAR=value ...]: the live engine test, which must really run and pass
   local name="$1"; shift
   env MPRP_LIVE_PLAYER="$name" MPRP_LIVE_TITLE="Sample Movie" "$@" \
-    "$here/must-pass.sh" TestLivePlayer go test -count=1 -v -run TestLivePlayer ./internal/engine
+    "$here/test-noskip.sh" --only TestLivePlayer go test -count=1 -v -run TestLivePlayer ./internal/engine
 }
 
 echo "::group::PotPlayer"
@@ -57,7 +57,7 @@ pot="$(pot_exe || true)"
 "$pot" "$win_video" &
 sleep 10
 live PotPlayer
-MPRP_LIVE_POTPLAYER=1 "$here/must-pass.sh" TestLivePotPlayer go test -count=1 -v -run TestLivePotPlayer ./internal/potplayer
+MPRP_LIVE_POTPLAYER=1 "$here/test-noskip.sh" --only TestLivePotPlayer go test -count=1 -v -run TestLivePotPlayer ./internal/potplayer
 taskkill //F //IM "$(basename "$pot")" > /dev/null || true
 echo "::endgroup::"
 
