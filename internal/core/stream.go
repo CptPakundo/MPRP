@@ -23,7 +23,7 @@ var (
 	// /movie/<user>/<password>/<number>.mkv, or a channel's without the first part, <number> or <number>.ts. A home
 	// server's /series/Sample Show/Season 1/02.mkv looks alike: there the last folder is a season (reSeasonDir).
 	rePathSignIn = regexp.MustCompile(`^/(?:(?:live|movie|series|timeshift)/[^/]+/([^/]+)/\d+(?:\.\w+)?|[^/]+/([^/]+)/\d+(?:\.(?:ts|m3u8))?)$`)
-	reSeasonDir  = regexp.MustCompile(`(?i)^(?:season|series|staffel|saison|temporada|s)?[ ._-]*\d{1,2}$`)
+	reSeasonDir  = regexp.MustCompile(`(?i)^(?:(?:season|series|staffel|saison|temporada)[ ._-]*[0-9]{1,2}(?:[^0-9].*)?|s?[ ._-]*[0-9]{1,2}|specials?|extras?)$`)
 	// reNetName is a name that is a network address itself, not a title with "://" in it.
 	reNetName = regexp.MustCompile(`(?i)^(?:https?|rtsps?|rtmps?|mms|ftps?|davs?|srt|udp|rtp)://`)
 	// reVideoName is a plain video file name, which is worth showing even at the end of a query.
@@ -87,17 +87,15 @@ func StreamTitle(name, addr string) string {
 	switch {
 	case name == "":
 		return ""
-	case reNetName.MatchString(name):
-		return StreamTail(name)
-	case !isWebAddress(addr):
-		return cutNameKey(name)
-	case fromSecret(name, addr):
+	case isWebAddress(addr) && fromSecret(name, addr):
 		if tail := StreamTail(addr); tail != "" {
 			return tail
 		}
 		return StreamAddress(addr) // "dvd://": better than no name, which hides the status
+	case reNetName.MatchString(name):
+		return StreamTail(name)
 	}
-	if name = cutNameKey(name); name == "" {
+	if name = cutNameKey(name); name == "" && isWebAddress(addr) {
 		return StreamTail(addr)
 	}
 	return name
@@ -122,7 +120,7 @@ func fromSecret(name, addr string) bool {
 		if len(name) < len(q) && reVideoName.MatchString(name) {
 			continue // "?path=/tv/Sample.mkv"
 		}
-		if before, ok := strings.CutSuffix(spaced(path+q), name); ok && (strings.HasSuffix(before, "/") || strings.HasSuffix(before, "\\")) {
+		if before, ok := strings.CutSuffix(spaced(form(addr)), name); ok && (strings.HasSuffix(before, "/") || strings.HasSuffix(before, "\\")) {
 			return true
 		}
 	}

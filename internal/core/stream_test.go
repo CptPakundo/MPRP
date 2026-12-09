@@ -31,6 +31,8 @@ func TestStreamTitle(t *testing.T) {
 		// a sign-in before the server
 		{"no path", "me:" + s + "@h:8000", "http://me:" + s + "@h:8000", "h:8000"},
 		{"no path, decoded", "me:" + s + "/@h", "http://me:" + s + "%2F@h", "h"},
+		{"an escaped slash in the password", s + "@h:8080", "http://me:p%2F" + s + "@h:8080", "h:8080"},
+		{"the whole decoded address, # in the password", "http://me:" + s + "#w@h/live/", "http://me:" + s + "%23w@h/live/", "live"},
 		{"the address without its sign-in", "http://h/a/Sample.mkv", "http://me:" + s + "@h/a/Sample.mkv", "Sample.mkv"},
 		// the address is not known
 		{"a query behind an ending", "Sample Show 1.mkv?token=" + s, "", "Sample Show 1.mkv"},
@@ -121,6 +123,11 @@ func TestParseVariablesCutsAStreamsSecrets(t *testing.T) {
 		{"the same without the first folder", "12345", "http://media.example:8080/me/" + secret + "/12345", "", "12345", ""},
 		{"an IPTV server's short number", "87.mkv", "http://media.example/movie/me/" + secret + "/87.mkv", "", "87.mkv", ""},
 		{"an IPTV channel's short number", "45.ts", "http://media.example/me/" + secret + "/45.ts", "", "45.ts", ""},
+		{"a password that begins like a number", "02.mkv", "http://media.example/series/me/7" + secret + "/02.mkv", "", "02.mkv", ""},
+		{"a season folder with a year", "02.mkv", "http://media.example/series/Sample Show/Season 1 (2020)/02.mkv", "",
+			"02.mkv", "http://media.example/series/Sample Show/Season 1 (2020)"},
+		{"a folder of specials", "02.mkv", "http://media.example/series/Sample Show/Specials/02.mkv", "",
+			"02.mkv", "http://media.example/series/Sample Show/Specials"},
 		{"an escaped season folder", "02.mkv", "http://media.example/series/Sample%20Show/Season%201/02.mkv", "",
 			"02.mkv", "http://media.example/series/Sample%20Show/Season%201"},
 		{"folders of a home server stay", "02.mkv", "http://media.example/series/Sample Show/Season 1/02.mkv", "",
