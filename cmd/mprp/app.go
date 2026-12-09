@@ -355,9 +355,9 @@ func (a *app) quit() {
 			a.removeIPCFiles()
 			winsys.StopWindowIcon()
 			winsys.CloseWindowBrowser(a.browserProfile) // and no browser is left running for it
-			a.plex.stopWaiting()
-			a.stremio.stopWaiting()
-			a.jellyfin.stopWaiting()
+			for _, acc := range a.accounts() {
+				acc.stopWaiting()
+			}
 			a.eng.Stop()
 			a.getTray().Close()
 			a.getNotifier().Close()

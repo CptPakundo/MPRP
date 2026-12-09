@@ -210,18 +210,9 @@ func (j *jellyfinAccount) revoke() {
 
 // signOut ends the session on the server (when it answers) and forgets the sign-in.
 func (j *jellyfinAccount) signOut() error {
-	product := j.st.Config().JellyfinProduct
-	err := j.forget(func() error {
-		j.revoke()
-		return j.st.SetHidden(jellyfinSignIn, map[string]any{})
-	})
-	if err != nil {
-		return err
-	}
-	applySettings(j.st, j.eng)
+	product := j.st.Config().JellyfinProduct // read before the sign-in is forgotten
 	if product == "" {
 		product = "Jellyfin"
 	}
-	j.log("INFO", "Signed out of "+product+".")
-	return nil
+	return j.signOutWith(j.st, j.eng, j.log, jellyfinSignIn, j.revoke, "Signed out of "+product+".")
 }
