@@ -150,32 +150,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := r.URL.Path
-	switch {
-	case r.Method == "GET" && p == "/api/ping":
-		send(w, http.StatusOK, map[string]any{"app": core.Name, "version": s.o.Version, "pid": os.Getpid()}, jsonType)
-		return
-	case r.Method == "GET" && p == "/icon.ico":
-		send(w, http.StatusOK, s.o.Icon, "image/x-icon")
-		return
-	case r.Method == "GET" && p == "/icon.png" && len(s.o.IconPNG) > 0:
-		send(w, http.StatusOK, s.o.IconPNG, "image/png")
-		return
-	case r.Method == "GET" && p == "/ui.css":
-		send(w, http.StatusOK, s.o.CSS, "text/css; charset=utf-8")
-		return
-	case r.Method == "GET" && p == "/ui.js":
-		send(w, http.StatusOK, s.o.JS, "text/javascript; charset=utf-8")
-		return
-	case r.Method == "GET" && p == "/":
-		q := r.URL.Query()
-		token := ""
-		if s.spend(q.Get("c")) || subtle.ConstantTimeCompare([]byte(q.Get("t")), []byte(s.o.Token)) == 1 {
-			token = s.o.Token
-		}
-		// Without a code the page still comes, with no token in it: a window that reloads has kept its token (the
-		// script takes the code out of its address), and anyone else is told how to open the window.
-		page := strings.ReplaceAll(strings.Replace(s.o.Page, "__TOKEN__", token, 1), "__VERSION__", url.QueryEscape(s.o.Version))
-		send(w, http.StatusOK, page, "text/html; charset=utf-8")
+	if s.servePage(w, r, p) {
 		return
 	}
 	if !strings.HasPrefix(p, "/api/") {
@@ -187,18 +162,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if r.Method == "GET" && p == "/api/alive" {
-		// Held open for as long as the program runs; the page closes itself when this connection ends.
-		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
-		w.Header().Set("Cache-Control", "no-store")
-		w.WriteHeader(http.StatusOK)
-		if fl, ok := w.(http.Flusher); ok {
-			fl.Flush()
-		}
-		if s.o.OnWindow != nil {
-			s.o.OnWindow(true)
-			defer s.o.OnWindow(false)
-		}
-		<-r.Context().Done()
+		s.serveAlive(w, r)
 		return
 	}
 	if r.Method != "GET" && r.Method != "POST" {
@@ -210,32 +174,100 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		send(w, http.StatusNotFound, map[string]string{"error": "Unknown action"}, jsonType)
 		return
 	}
-	body := jsonx.NewObj()
-	if r.Method == "POST" {
-		raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
-		if err != nil {
-			send(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Request too large"}, jsonType)
-			return
+	body, ok := readBody(w, r)
+	if !ok {
+		return
+	}
+	res, err := callHandler(h, body)
+	sendResult(w, res, err)
+}
+
+// servePage answers the routes that need no token (the ping, the icons, the style, the script and the page itself)
+// and reports whether it did.
+func (s *Server) servePage(w http.ResponseWriter, r *http.Request, p string) bool {
+	switch {
+	case r.Method == "GET" && p == "/api/ping":
+		send(w, http.StatusOK, map[string]any{"app": core.Name, "version": s.o.Version, "pid": os.Getpid()}, jsonType)
+		return true
+	case r.Method == "GET" && p == "/icon.ico":
+		send(w, http.StatusOK, s.o.Icon, "image/x-icon")
+		return true
+	case r.Method == "GET" && p == "/icon.png" && len(s.o.IconPNG) > 0:
+		send(w, http.StatusOK, s.o.IconPNG, "image/png")
+		return true
+	case r.Method == "GET" && p == "/ui.css":
+		send(w, http.StatusOK, s.o.CSS, "text/css; charset=utf-8")
+		return true
+	case r.Method == "GET" && p == "/ui.js":
+		send(w, http.StatusOK, s.o.JS, "text/javascript; charset=utf-8")
+		return true
+	case r.Method == "GET" && p == "/":
+		q := r.URL.Query()
+		token := ""
+		if s.spend(q.Get("c")) || subtle.ConstantTimeCompare([]byte(q.Get("t")), []byte(s.o.Token)) == 1 {
+			token = s.o.Token
 		}
-		if len(raw) > 0 {
-			v, err := jsonx.Parse(string(raw))
-			if err != nil {
-				send(w, http.StatusBadRequest, map[string]string{"error": "Bad JSON"}, jsonType)
-				return
-			}
-			if o, ok := v.(*jsonx.Obj); ok {
-				body = o
-			}
+		// Without a code the page still comes, with no token in it: a window that reloads has kept its token (the
+		// script takes the code out of its address), and anyone else is told how to open the window.
+		page := strings.ReplaceAll(strings.Replace(s.o.Page, "__TOKEN__", token, 1), "__VERSION__", url.QueryEscape(s.o.Version))
+		send(w, http.StatusOK, page, "text/html; charset=utf-8")
+		return true
+	}
+	return false
+}
+
+// serveAlive holds the connection open for as long as the program runs; the page closes itself when it ends.
+func (s *Server) serveAlive(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	if fl, ok := w.(http.Flusher); ok {
+		fl.Flush()
+	}
+	if s.o.OnWindow != nil {
+		s.o.OnWindow(true)
+		defer s.o.OnWindow(false)
+	}
+	<-r.Context().Done()
+}
+
+// readBody reads the JSON object of a POST (an empty one for a GET or an empty body). On a failure it has answered
+// the request and returns false.
+func readBody(w http.ResponseWriter, r *http.Request) (*jsonx.Obj, bool) {
+	body := jsonx.NewObj()
+	if r.Method != "POST" {
+		return body, true
+	}
+	raw, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBody))
+	if err != nil {
+		send(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Request too large"}, jsonType)
+		return nil, false
+	}
+	if len(raw) > 0 {
+		v, err := jsonx.Parse(string(raw))
+		if err != nil {
+			send(w, http.StatusBadRequest, map[string]string{"error": "Bad JSON"}, jsonType)
+			return nil, false
+		}
+		if o, ok := v.(*jsonx.Obj); ok {
+			body = o
 		}
 	}
-	res, err := func() (res any, err error) {
-		defer func() {
-			if p := recover(); p != nil {
-				err = errors.New(toString(p))
-			}
-		}()
-		return h.Fn(body)
+	return body, true
+}
+
+// callHandler runs the action; a panic in it becomes an error.
+func callHandler(h Handler, body *jsonx.Obj) (res any, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			err = errors.New(toString(p))
+		}
 	}()
+	return h.Fn(body)
+}
+
+// sendResult answers with the action's result, or with its error (400 for a validation error, else 500).
+func sendResult(w http.ResponseWriter, res any, err error) {
 	if err != nil {
 		code := http.StatusInternalServerError
 		var v Validation

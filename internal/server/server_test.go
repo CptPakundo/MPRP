@@ -154,8 +154,8 @@ func TestServer(t *testing.T) {
 	if c, b, _ := do(t, "POST", base+"/api/nil", "", tok, ""); c != 200 || b != `{"ok":true}` {
 		t.Fatal(c, b)
 	}
-	if c, _, _ := do(t, "POST", base+"/api/echo", `{bad`, tok, ""); c != 400 {
-		t.Fatal(c)
+	if c, b, _ := do(t, "POST", base+"/api/echo", `{bad`, tok, ""); c != 400 || b != `{"error":"Bad JSON"}` {
+		t.Fatal(c, b)
 	}
 	if c, b, _ := do(t, "POST", base+"/api/bad", `{}`, tok, ""); c != 400 || b != `{"error":"nope"}` {
 		t.Fatal(c, b)
@@ -166,8 +166,8 @@ func TestServer(t *testing.T) {
 	if c, b, _ := do(t, "POST", base+"/api/panic", `{}`, tok, ""); c != 500 || !strings.Contains(b, "oops") {
 		t.Fatal(c, b)
 	}
-	if c, _, _ := do(t, "POST", base+"/api/echo", strings.Repeat("a", 70000), tok, ""); c != 413 {
-		t.Fatal(c)
+	if c, b, _ := do(t, "POST", base+"/api/echo", strings.Repeat("a", 70000), tok, ""); c != 413 || b != `{"error":"Request too large"}` {
+		t.Fatal(c, b)
 	}
 }
 
