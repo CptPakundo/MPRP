@@ -91,13 +91,7 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 	if json.Unmarshal(body, &s) != nil || s.APIVersion == nil || s.State == "" {
 		return nil, ErrNotVLC
 	}
-	state := core.StateStopped
-	switch s.State {
-	case "playing":
-		state = core.StatePlaying
-	case "paused":
-		state = core.StatePaused
-	}
+	state := playbackState(s.State)
 	meta := map[string]any{}
 	if s.Information != nil {
 		_ = json.Unmarshal(s.Information.Category["meta"], &meta)
@@ -113,22 +107,53 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 	if s.CurrentPLID != nil {
 		key = strconv.Itoa(*s.CurrentPLID) + "|" + name
 	}
+	uri, err := r.itemURI(ctx, port, password, key, s.CurrentPLID)
+	if err != nil {
+		return nil, err
+	}
+	file, filePath, dir := itemNames(uri, name, metaStr)
+	pos, dur := playbackSeconds(s)
+	rate := s.Rate
+	if !(rate > 0) {
+		rate = 1
+	}
+	return core.NewInfo(file, filePath, dir, state, int(pos*core.MsPerSecond), int(dur*core.MsPerSecond), rate), nil
+}
+
+// playbackState maps VLC's state word onto the players' common states; anything but "playing" and "paused" is stopped.
+func playbackState(word string) int {
+	switch word {
+	case "playing":
+		return core.StatePlaying
+	case "paused":
+		return core.StatePaused
+	}
+	return core.StateStopped
+}
+
+// itemURI gives the URI of the item playing: the remembered one while the item is unchanged, else the playlist's. It
+// fails only when ctx ended; a playlist that did not answer gives "".
+func (r *Reader) itemURI(ctx context.Context, port int, password, key string, plid *int) (string, error) {
 	r.mu.Lock()
 	uri, known := r.lastPath, r.lastKey == key
 	r.mu.Unlock()
 	if !known {
 		uri = ""
 		if pl, err := r.get(ctx, port, password, "playlist.json"); err == nil {
-			uri = currentURI(pl, s.CurrentPLID)
+			uri = currentURI(pl, plid)
 			r.mu.Lock()
 			r.lastKey, r.lastPath = key, uri // remembered only when the playlist answered; a failure is asked again
 			r.mu.Unlock()
 		} else if ctx.Err() != nil {
-			return nil, ctx.Err()
+			return "", ctx.Err()
 		}
 	}
+	return uri, nil
+}
 
-	file, filePath, dir := name, "", ""
+// itemNames gives the file name, full path and folder to show for the item at uri; name is the file name VLC reports.
+func itemNames(uri, name string, metaStr func(string) string) (file, filePath, dir string) {
+	file = name
 	if p, ok := LocalPath(uri); ok {
 		filePath = p
 		if i := strings.LastIndexAny(p, `\/`); i >= 0 {
@@ -150,20 +175,19 @@ func (r *Reader) Query(ctx context.Context, port int, password string) (*core.In
 			file = core.StreamName(name) // the address's last part may carry a signed query
 		}
 	}
+	return file, filePath, dir
+}
 
-	dur := s.Length
-	pos := 0.0
+// playbackSeconds gives the position and the length in seconds.
+func playbackSeconds(s status) (pos, dur float64) {
+	dur = s.Length
 	if s.Time != nil {
 		pos = *s.Time
 	}
 	if dur > 0 && s.Position > 0 && s.Position <= 1 {
 		pos = s.Position * dur // VLC 3 rounds "time" down to whole seconds; the fraction is finer
 	}
-	rate := s.Rate
-	if !(rate > 0) {
-		rate = 1
-	}
-	return core.NewInfo(file, filePath, dir, state, int(pos*core.MsPerSecond), int(dur*core.MsPerSecond), rate), nil
+	return pos, dur
 }
 
 // currentURI finds the URI of the item playing in playlist.json: a tree of nodes in VLC 3, a flat list in VLC 4.

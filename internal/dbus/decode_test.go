@@ -3,6 +3,7 @@ package dbus
 import (
 	"bytes"
 	"encoding/binary"
+	"reflect"
 	"testing"
 	"time"
 )
@@ -32,5 +33,51 @@ func TestEmptyDictEntryEndsEarly(t *testing.T) {
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("the decoder loops on a dictionary entry of no size")
+	}
+}
+
+// Every header field a message names comes back in its own field.
+func TestHeaderFieldsRoundTrip(t *testing.T) {
+	m := &Message{Type: TypeError, Serial: 3, Path: "/sample/path", Interface: "sample.Iface", Member: "SampleMember",
+		ErrorName: "sample.Error.Name", ReplySerial: 8, Destination: "sample.dest", Sender: "sample.sender",
+		Signature: "s", Body: []any{"text"}}
+	raw, err := m.Marshal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadMessage(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, m) {
+		t.Errorf("got %+v\nwant %+v", got, m)
+	}
+}
+
+// A struct with more values than members is refused, like one with fewer.
+func TestMarshalRefusesLongStruct(t *testing.T) {
+	m := &Message{Signature: "(s)", Body: []any{[]any{"one", "two"}}}
+	if _, err := m.Marshal(); err == nil {
+		t.Fatal("a struct with too many values should be refused")
+	}
+}
+
+// An element that runs past the end its array declared is an error, for a list and for a dictionary.
+func TestArrayElementPastEnd(t *testing.T) {
+	list := []byte{6, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8}                                      // "au": 6 bytes, elements of 4
+	dict := []byte{12, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 4, 0, 0, 0} // "a{uu}": 12 bytes, entries of 8
+	for sig, b := range map[string][]byte{"au": list, "a{uu}": dict} {
+		d := &decoder{b: b, order: binary.LittleEndian}
+		if _, err := d.value(sig); err == nil {
+			t.Errorf("%s: an element past the array's end should be an error", sig)
+		}
+	}
+}
+
+// A variant's signature is one complete type: two types make it an error.
+func TestVariantWithTwoTypes(t *testing.T) {
+	d := &decoder{b: []byte{2, 's', 's', 0, 0, 0, 0, 0, 0, 0, 0, 0}, order: binary.LittleEndian}
+	if _, err := d.value("v"); err == nil {
+		t.Fatal("a variant signature of two types should be an error")
 	}
 }

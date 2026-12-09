@@ -112,24 +112,9 @@ func (b *Bus) Close() {
 func (b *Bus) serve(c net.Conn) {
 	defer c.Close()
 	r := bufio.NewReader(c)
-	if nul, err := r.ReadByte(); err != nil || nul != 0 {
+	if !login(c, r) {
 		return
 	}
-	for { // the text part of the login, up to BEGIN
-		line, err := r.ReadString('\n')
-		if err != nil {
-			return
-		}
-		switch {
-		case strings.HasPrefix(line, "AUTH EXTERNAL"):
-			c.Write([]byte("OK 0123456789abcdef0123456789abcdef\r\n"))
-		case strings.HasPrefix(line, "BEGIN"):
-			goto messages
-		default:
-			c.Write([]byte("ERROR\r\n"))
-		}
-	}
-messages:
 	serial := uint32(1000)
 	for {
 		m, err := dbus.ReadMessage(r)
@@ -179,6 +164,27 @@ messages:
 		b.wmu.Lock()
 		c.Write(raw)
 		b.wmu.Unlock()
+	}
+}
+
+// login answers the text part of a connection's start, up to BEGIN; it reports false when the connection ended first.
+func login(c net.Conn, r *bufio.Reader) bool {
+	if nul, err := r.ReadByte(); err != nil || nul != 0 {
+		return false
+	}
+	for {
+		line, err := r.ReadString('\n')
+		if err != nil {
+			return false
+		}
+		switch {
+		case strings.HasPrefix(line, "AUTH EXTERNAL"):
+			c.Write([]byte("OK 0123456789abcdef0123456789abcdef\r\n"))
+		case strings.HasPrefix(line, "BEGIN"):
+			return true
+		default:
+			c.Write([]byte("ERROR\r\n"))
+		}
 	}
 }
 
