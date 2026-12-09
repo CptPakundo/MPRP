@@ -99,6 +99,8 @@ type reply struct {
 // Client is one connection to Discord.
 type Client struct {
 	paths []string
+	// Dial, when set, replaces pipe.Dial (tests: an in-memory connection).
+	Dial func(path string) (io.ReadWriteCloser, error)
 
 	conn io.ReadWriteCloser
 	wmu  sync.Mutex
@@ -132,8 +134,12 @@ func (c *Client) Login(clientID string, timeout time.Duration) error {
 	}
 	var conn io.ReadWriteCloser
 	refused := false
+	dial := c.Dial
+	if dial == nil {
+		dial = pipe.Dial
+	}
 	for _, p := range c.paths {
-		cn, err := pipe.Dial(p)
+		cn, err := dial(p)
 		if err == nil {
 			conn = cn
 			break

@@ -116,10 +116,10 @@ func (f *fakeMpv) serve(c io.ReadWriteCloser) {
 	}
 }
 
-// deadPort is a port of the tests' in-memory network (memNet) where no web interface answers, so it counts as off.
+// deadPort is a port of the test's in-memory network (netFor) where no web interface answers, so it counts as off.
 // The test holds the port for its whole run and hangs up on every connection, as a closed web interface would.
 func deadPort(t *testing.T) int {
-	ln := memNet.listen()
+	ln := netFor(t).listen()
 	t.Cleanup(func() { ln.Close() })
 	go func() {
 		for {
@@ -245,27 +245,30 @@ func TestMusicIsListening(t *testing.T) {
 
 func TestMissingPipesMeanNoPlayer(t *testing.T) {
 	t.Parallel()
-	e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"MPC-QT", pipetest.Path(t) + "-none"}})
-	e.Start()
-	time.Sleep(700 * time.Millisecond)
-	if s := e.Status(); s.PlayerAnswers || s.Player != "" || s.NowPlaying != nil {
-		t.Errorf("nothing listens, yet %+v", s)
-	}
-	if l.has("detected") {
-		t.Error("nothing should be detected")
-	}
+	inBubble(t, func(t *testing.T) {
+		e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"MPC-QT", pipetest.Path(t) + "-none"}})
+		e.Start()
+		time.Sleep(700 * time.Millisecond)
+		if s := e.Status(); s.PlayerAnswers || s.Player != "" || s.NowPlaying != nil {
+			t.Errorf("nothing listens, yet %+v", s)
+		}
+		if l.has("detected") {
+			t.Error("nothing should be detected")
+		}
+	})
 }
 
 // MPC-QT imitates MPC-HC's page with quirks: "playbackRate" (meaningless), state 3 while seeking, raw "&".
 func TestMpcQtWebPageQuirks(t *testing.T) {
 	t.Parallel()
-	var mu sync.Mutex
-	state := 2
-	srv := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		st := state
-		mu.Unlock()
-		fmt.Fprintf(w, `<html><head><title>MPC-HC WebServer - Variables</title></head><body class="page-variables">
+	inBubble(t, func(t *testing.T) {
+		var mu sync.Mutex
+		state := 2
+		srv := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			mu.Lock()
+			st := state
+			mu.Unlock()
+			fmt.Fprintf(w, `<html><head><title>MPC-HC WebServer - Variables</title></head><body class="page-variables">
        <p id="file">Sample Movie & Friends (2001) 1080p.mkv</p>
        <p id="filepath">C:/Videos/Movies/Sample Movie & Friends (2001) 1080p.mkv</p>
        <p id="filedir">C:/Videos/Movies</p>
@@ -274,38 +277,39 @@ func TestMpcQtWebPageQuirks(t *testing.T) {
        <p id="duration">900000</p>
        <p id="playbackRate">1.24611e-306</p>
 </body></html>`, st)
-	}))
-	defer srv.Close()
-	port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
-	e, d, _ := pipeEngine(t, port, nil)
-	e.Start()
-	eventually(t, "MPC-QT shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
-	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-	act := d.list()[len(d.list())-1]["activity"].(map[string]any)
-	ts, _ := act["timestamps"].(map[string]any)
-	if ts == nil {
-		t.Fatalf("no timestamps: %v", act)
-	}
-	start, end := ts["start"].(float64), ts["end"].(float64)
-	if span := end - start; span < 800000 || span > 1000000 {
-		t.Errorf("the progress bar must use normal speed: span %v ms", span)
-	}
-	if *e.Status().NowPlaying == "" || e.Status().Player != "MPC-QT" {
-		t.Error("wrong status")
-	}
+		}))
+		defer srv.Close()
+		port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
+		e, d, _ := pipeEngine(t, port, nil)
+		e.Start()
+		eventually(t, "MPC-QT shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
+		eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
+		act := d.list()[len(d.list())-1]["activity"].(map[string]any)
+		ts, _ := act["timestamps"].(map[string]any)
+		if ts == nil {
+			t.Fatalf("no timestamps: %v", act)
+		}
+		start, end := ts["start"].(float64), ts["end"].(float64)
+		if span := end - start; span < 800000 || span > 1000000 {
+			t.Errorf("the progress bar must use normal speed: span %v ms", span)
+		}
+		if *e.Status().NowPlaying == "" || e.Status().Player != "MPC-QT" {
+			t.Error("wrong status")
+		}
 
-	n := len(d.list())
-	mu.Lock()
-	state = 3 // seeking
-	mu.Unlock()
-	time.Sleep(800 * time.Millisecond)
-	if isClear(d) || e.Status().NowPlaying == nil {
-		t.Errorf("a seek must not clear the status (%d -> %d activities)", n, len(d.list()))
-	}
+		n := len(d.list())
+		mu.Lock()
+		state = 3 // seeking
+		mu.Unlock()
+		time.Sleep(800 * time.Millisecond)
+		if isClear(d) || e.Status().NowPlaying == nil {
+			t.Errorf("a seek must not clear the status (%d -> %d activities)", n, len(d.list()))
+		}
+	})
 }
 func TestMpcQtPipePreferredOverItsWebPage(t *testing.T) {
 	t.Parallel()
-	srv := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprint(w, `<html><body class="page-variables"><p id="file">Web.Name.mkv</p><p id="state">2</p><p id="position">1000</p><p id="duration">900000</p><p id="playbackRate">1.24611e-306</p></body></html>`)
 	}))
 	defer srv.Close()

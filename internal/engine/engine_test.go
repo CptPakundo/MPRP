@@ -18,6 +18,8 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 
+	"github.com/CptPakundo/MPRP/internal/discord"
+
 	"github.com/CptPakundo/MPRP/internal/engine"
 
 	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
@@ -37,7 +39,7 @@ type mpc struct {
 
 func newMPC(t *testing.T) *mpc {
 	m := &mpc{state: 2, pos: 60000, dur: 1500000, file: "Show.Name.S01E01.720p.mkv", filepath: `C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv`}
-	m.srv = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	m.srv = newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.asked++
@@ -92,10 +94,17 @@ type disc struct {
 
 func newDisc(t *testing.T) *disc { return newDiscAt(t, pipetest.Path(t)) }
 
-// newDiscAt starts the fake Discord at a given path (a test that starts it later picks the path first).
+// newDiscAt starts the fake Discord at a given path (a test that starts it later picks the path first). In a bubble
+// it listens on the bubble's network under that path (newTestEngine has the engine dial it there).
 func newDiscAt(t *testing.T, path string) *disc {
 	d := &disc{path: path, up: map[io.ReadWriteCloser]map[string]any{}}
-	ln, err := pipetest.Listen(d.path)
+	var ln pipetest.Listener
+	var err error
+	if b := bubbleOf(t); b != nil {
+		ln = discListener{b.net.listenPath(d.path)}
+	} else {
+		ln, err = pipetest.Listen(d.path)
+	}
 	if err != nil {
 		t.Skip("cannot listen for the fake Discord: " + err.Error())
 	}
@@ -253,9 +262,17 @@ func newTestEngine(t *testing.T, mods ...testMod) (*engine.Engine, *disc, *logs)
 	cfg.PollInterval = int(testPoll / time.Millisecond)
 	cfg.ShowArtwork = false
 	l := &logs{}
-	opts := engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
+	opts := engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none", Log: l.add, DiscordPaths: []string{d.path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll, RetryAfter: 4 * testPoll}
 	for _, mod := range mods {
 		mod(&cfg, &opts)
+	}
+	if b := bubbleOf(t); b != nil && opts.NewDiscord == nil { // in a bubble the fake Discord is on its network
+		paths := opts.DiscordPaths
+		opts.NewDiscord = func() *discord.Client {
+			c := discord.New(paths)
+			c.Dial = b.net.dialPath
+			return c
+		}
 	}
 	e := engine.New(cfg, opts)
 	t.Cleanup(e.Stop)
@@ -504,28 +521,30 @@ func pauseUntilCleared(t *testing.T, e *engine.Engine, m *mpc, d *disc) {
 
 func TestPauseClearsAfterTheLimitAndReturnsOnResume(t *testing.T) {
 	t.Parallel()
-	e, m, d := pauseSetup(t, 1)
-	pause(t, m, d)
-	if isClear(d) {
-		t.Fatal("the pause itself must still show the status")
-	}
-	// the engine books the clear when Discord's answer is there, a moment after Discord got the request
-	eventually(t, "status cleared after the limit", func() bool { return isClear(d) && e.Status().PauseCleared })
-	if s := e.Status(); !s.PauseCleared || s.NowPlaying == nil || !s.Paused {
-		t.Fatalf("status while cleared: %+v", s)
-	}
-	// nothing more is sent while nothing changes
-	n := len(d.list())
-	time.Sleep(900 * time.Millisecond)
-	if len(d.list()) != n {
-		t.Fatalf("expected silence while paused and cleared, got %d new messages", len(d.list())-n)
-	}
-	// resuming brings the status back
-	m.set(func(m *mpc) { m.state = 2 })
-	eventually(t, "status back on resume", func() bool { return len(d.list()) > n && !isClear(d) })
-	if s := e.Status(); s.PauseCleared || s.Paused {
-		t.Fatalf("status after resume: %+v", s)
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d := pauseSetup(t, 1)
+		pause(t, m, d)
+		if isClear(d) {
+			t.Fatal("the pause itself must still show the status")
+		}
+		// the engine books the clear when Discord's answer is there, a moment after Discord got the request
+		eventually(t, "status cleared after the limit", func() bool { return isClear(d) && e.Status().PauseCleared })
+		if s := e.Status(); !s.PauseCleared || s.NowPlaying == nil || !s.Paused {
+			t.Fatalf("status while cleared: %+v", s)
+		}
+		// nothing more is sent while nothing changes
+		n := len(d.list())
+		time.Sleep(900 * time.Millisecond)
+		if len(d.list()) != n {
+			t.Fatalf("expected silence while paused and cleared, got %d new messages", len(d.list())-n)
+		}
+		// resuming brings the status back
+		m.set(func(m *mpc) { m.state = 2 })
+		eventually(t, "status back on resume", func() bool { return len(d.list()) > n && !isClear(d) })
+		if s := e.Status(); s.PauseCleared || s.Paused {
+			t.Fatalf("status after resume: %+v", s)
+		}
+	})
 }
 
 func TestPauseClearSeekWhilePausedBringsItBack(t *testing.T) {
@@ -544,13 +563,15 @@ func TestPauseClearSeekWhilePausedBringsItBack(t *testing.T) {
 
 func TestPauseClearZeroMeansNever(t *testing.T) {
 	t.Parallel()
-	e, m, d := pauseSetup(t, 0)
-	pause(t, m, d)
-	n := len(d.list())
-	time.Sleep(1200 * time.Millisecond) // several "minutes" of the shortened unit
-	if len(d.list()) != n || isClear(d) || e.Status().PauseCleared {
-		t.Fatal("with the limit at 0 a paused video must keep its status")
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d := pauseSetup(t, 0)
+		pause(t, m, d)
+		n := len(d.list())
+		time.Sleep(1200 * time.Millisecond) // several "minutes" of the shortened unit
+		if len(d.list()) != n || isClear(d) || e.Status().PauseCleared {
+			t.Fatal("with the limit at 0 a paused video must keep its status")
+		}
+	})
 }
 
 func TestPauseClearLimitRestartsWhenSettingsChange(t *testing.T) {
@@ -570,18 +591,20 @@ func TestPauseClearLimitRestartsWhenSettingsChange(t *testing.T) {
 // run restarts for the new settings), and comes back only when the player does something.
 func TestPauseClearSurvivesAnotherSettingsChange(t *testing.T) {
 	t.Parallel()
-	e, m, d := pauseSetup(t, 1)
-	pauseUntilCleared(t, e, m, d)
-	cfg := e.Config()
-	cfg.ArtworkWaitMs++ // any setting that has nothing to do with the pause
-	e.ApplySettings(cfg)
-	time.Sleep(900 * time.Millisecond) // several checks of the restarted run
-	if !isClear(d) || !e.Status().PauseCleared {
-		t.Fatalf("a settings change brought a cleared status back: %+v", e.Status())
-	}
-	n := len(d.list())
-	m.set(func(m *mpc) { m.state = 2 })
-	eventually(t, "status back on resume", func() bool { return len(d.list()) > n && !isClear(d) })
+	inBubble(t, func(t *testing.T) {
+		e, m, d := pauseSetup(t, 1)
+		pauseUntilCleared(t, e, m, d)
+		cfg := e.Config()
+		cfg.ArtworkWaitMs++ // any setting that has nothing to do with the pause
+		e.ApplySettings(cfg)
+		time.Sleep(900 * time.Millisecond) // several checks of the restarted run
+		if !isClear(d) || !e.Status().PauseCleared {
+			t.Fatalf("a settings change brought a cleared status back: %+v", e.Status())
+		}
+		n := len(d.list())
+		m.set(func(m *mpc) { m.state = 2 })
+		eventually(t, "status back on resume", func() bool { return len(d.list()) > n && !isClear(d) })
+	})
 }
 
 func TestClearArtworkCache(t *testing.T) {
@@ -681,11 +704,12 @@ func TestPreviewClearsWhenDiscordGoesAway(t *testing.T) {
 type lookupCounter struct {
 	mu     sync.Mutex
 	remote []string
+	next   http.RoundTripper // reaches the fake MPC-HC (transportFor)
 }
 
 func (l *lookupCounter) RoundTrip(req *http.Request) (*http.Response, error) {
 	if strings.HasPrefix(req.URL.Host, "127.0.0.1") || strings.HasPrefix(req.URL.Host, "localhost") {
-		return memTransport.RoundTrip(req)
+		return l.next.RoundTrip(req)
 	}
 	l.mu.Lock()
 	l.remote = append(l.remote, req.URL.Host)
@@ -697,7 +721,7 @@ func (l *lookupCounter) count() int { l.mu.Lock(); defer l.mu.Unlock(); return l
 
 // privacySetup is setup() with artwork lookups switched on and watched, so a test can prove none were made.
 func privacySetup(t *testing.T, edit func(*core.Config)) (*engine.Engine, *mpc, *disc, *logs, *lookupCounter) {
-	m, lc := newMPC(t), &lookupCounter{}
+	m, lc := newMPC(t), &lookupCounter{next: transportFor(t)}
 	e, d, l := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *engine.Options) {
 		cfg.ShowArtwork = true
 		edit(cfg)
@@ -750,38 +774,40 @@ func TestHideTitleRevealsNothingAndLooksNothingUp(t *testing.T) {
 
 func TestDontShowListHidesAndLooksNothingUp(t *testing.T) {
 	t.Parallel()
-	// the fake player is playing C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv
-	e, m, d, l, lc := privacySetup(t, func(c *core.Config) { c.HideFiles = []string{"tv/show name"} })
-	e.Start()
-	eventually(t, "MPC-HC detected", func() bool { return e.Status().PlayerAnswers })
-	time.Sleep(1200 * time.Millisecond) // several polls
-	if len(d.list()) != 0 {
-		t.Fatalf("a listed file must show nothing, but %d message(s) were sent: %v", len(d.list()), d.list())
-	}
-	if s := e.Status(); !s.Hidden || s.NowPlaying != nil || s.Preview != nil {
-		t.Fatalf("status for a listed file: %+v", s)
-	}
-	if lc.count() != 0 {
-		t.Errorf("a listed file must not be looked up: %v", lc.remote)
-	}
-	l.mu.Lock()
-	all := strings.ToLower(strings.Join(l.l, "\n"))
-	l.mu.Unlock()
-	if strings.Contains(all, "show") {
-		t.Errorf("the log must not record a listed file's name:\n%s", all)
-	}
+	inBubble(t, func(t *testing.T) {
+		// the fake player is playing C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv
+		e, m, d, l, lc := privacySetup(t, func(c *core.Config) { c.HideFiles = []string{"tv/show name"} })
+		e.Start()
+		eventually(t, "MPC-HC detected", func() bool { return e.Status().PlayerAnswers })
+		time.Sleep(1200 * time.Millisecond) // several polls
+		if len(d.list()) != 0 {
+			t.Fatalf("a listed file must show nothing, but %d message(s) were sent: %v", len(d.list()), d.list())
+		}
+		if s := e.Status(); !s.Hidden || s.NowPlaying != nil || s.Preview != nil {
+			t.Fatalf("status for a listed file: %+v", s)
+		}
+		if lc.count() != 0 {
+			t.Errorf("a listed file must not be looked up: %v", lc.remote)
+		}
+		l.mu.Lock()
+		all := strings.ToLower(strings.Join(l.l, "\n"))
+		l.mu.Unlock()
+		if strings.Contains(all, "show") {
+			t.Errorf("the log must not record a listed file's name:\n%s", all)
+		}
 
-	// another file is shown as usual
-	m.set(func(m *mpc) { m.file = "Other.Thing.mkv"; m.filepath = `C:\Movies\Other.Thing.mkv` })
-	eventually(t, "an unlisted file is shown", func() bool { s := e.Status(); return len(d.list()) >= 1 && !s.Hidden && s.NowPlaying != nil })
+		// another file is shown as usual
+		m.set(func(m *mpc) { m.file = "Other.Thing.mkv"; m.filepath = `C:\Movies\Other.Thing.mkv` })
+		eventually(t, "an unlisted file is shown", func() bool { s := e.Status(); return len(d.list()) >= 1 && !s.Hidden && s.NowPlaying != nil })
 
-	// going back to the listed file takes the status down again
-	n := len(d.list())
-	m.set(func(m *mpc) {
-		m.file = "Show.Name.S01E01.720p.mkv"
-		m.filepath = `C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv`
+		// going back to the listed file takes the status down again
+		n := len(d.list())
+		m.set(func(m *mpc) {
+			m.file = "Show.Name.S01E01.720p.mkv"
+			m.filepath = `C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv`
+		})
+		eventually(t, "the status is cleared for the listed file", func() bool { return len(d.list()) > n && isClear(d) && e.Status().Hidden })
 	})
-	eventually(t, "the status is cleared for the listed file", func() bool { return len(d.list()) > n && isClear(d) && e.Status().Hidden })
 }
 
 func TestDontShowListAddedWhileShowingClearsTheStatus(t *testing.T) {

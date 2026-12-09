@@ -25,7 +25,7 @@ type fakePlex struct {
 
 func newFakePlex(t *testing.T) *fakePlex {
 	f := &fakePlex{events: make(chan string, 16)}
-	f.Server = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.asked++
 		f.mu.Unlock()

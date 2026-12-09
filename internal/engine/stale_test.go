@@ -45,27 +45,29 @@ func TestStatusClearedAfterALateAnswer(t *testing.T) {
 // A clear Discord does not take is tried again until one works, and logged once.
 func TestFailedClearIsRetried(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	e.Start()
-	eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
-	d.mu.Lock()
-	d.failClears = true
-	d.mu.Unlock()
-	n := len(d.list())
-	m.set(func(m *mpc) { m.down = true })
-	eventually(t, "two clears tried", func() bool { return clears(d, n) >= 2 })
-	if !l.has("Discord did not take the clearing of the status") {
-		t.Fatal(l.l)
-	}
-	d.mu.Lock()
-	d.failClears = false
-	d.mu.Unlock()
-	eventually(t, "cleared", func() bool { return l.has("Nothing playing - status cleared.") })
-	k := len(d.list())
-	time.Sleep(600 * time.Millisecond) // more checks: no clear storm once one worked
-	if extra := clears(d, k); extra > 0 {
-		t.Fatalf("%d more clears right after one worked", extra)
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		e.Start()
+		eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
+		d.mu.Lock()
+		d.failClears = true
+		d.mu.Unlock()
+		n := len(d.list())
+		m.set(func(m *mpc) { m.down = true })
+		eventually(t, "two clears tried", func() bool { return clears(d, n) >= 2 })
+		if !l.has("Discord did not take the clearing of the status") {
+			t.Fatal(l.l)
+		}
+		d.mu.Lock()
+		d.failClears = false
+		d.mu.Unlock()
+		eventually(t, "cleared", func() bool { return l.has("Nothing playing - status cleared.") })
+		k := len(d.list())
+		time.Sleep(600 * time.Millisecond) // more checks: no clear storm once one worked
+		if extra := clears(d, k); extra > 0 {
+			t.Fatalf("%d more clears right after one worked", extra)
+		}
+	})
 }
 
 // While nothing plays and Discord is connected, the status is cleared again now and then, without a log line.

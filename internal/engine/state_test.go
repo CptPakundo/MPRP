@@ -51,28 +51,30 @@ func dropConnections(d *disc) {
 // its own): only the player brings it back.
 func TestReconnectKeepsAPauseClearedStatusCleared(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	cfg := e.Config()
-	cfg.PauseClearMinutes = 1
-	e.ApplySettings(cfg)
-	e.Start()
-	eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
-	pauseUntilCleared(t, e, m, d)
-	before := statuses(d)
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		cfg := e.Config()
+		cfg.PauseClearMinutes = 1
+		e.ApplySettings(cfg)
+		e.Start()
+		eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
+		pauseUntilCleared(t, e, m, d)
+		before := statuses(d)
 
-	dropConnections(d)
-	eventually(t, "the connection lost and made again", func() bool {
-		return l.has("Lost connection to Discord") && l.count("Connected to Discord") >= 2
+		dropConnections(d)
+		eventually(t, "the connection lost and made again", func() bool {
+			return l.has("Lost connection to Discord") && l.count("Connected to Discord") >= 2
+		})
+		time.Sleep(3 * 300 * time.Millisecond) // three of the test's "minutes"
+		if n := statuses(d); n != before {
+			t.Fatalf("%d statuses were sent after the reconnect: the paused status came back", n-before)
+		}
+		if s := e.Status(); !s.PauseCleared || len(d.showing()) != 0 {
+			t.Fatalf("after the reconnect: pauseCleared=%v, Discord shows %v", s.PauseCleared, d.showing())
+		}
+		m.set(func(m *mpc) { m.state = 2 })
+		eventually(t, "the status back on resume", func() bool { return len(d.showing()) == 1 && !e.Status().PauseCleared })
 	})
-	time.Sleep(3 * 300 * time.Millisecond) // three of the test's "minutes"
-	if n := statuses(d); n != before {
-		t.Fatalf("%d statuses were sent after the reconnect: the paused status came back", n-before)
-	}
-	if s := e.Status(); !s.PauseCleared || len(d.showing()) != 0 {
-		t.Fatalf("after the reconnect: pauseCleared=%v, Discord shows %v", s.PauseCleared, d.showing())
-	}
-	m.set(func(m *mpc) { m.state = 2 })
-	eventually(t, "the status back on resume", func() bool { return len(d.showing()) == 1 && !e.Status().PauseCleared })
 }
 
 // A reconnect during a pause that is still shown sends the status again, but does not start the pause limit anew:
@@ -127,24 +129,26 @@ func TestOneRefusedTitleDoesNotCostTheNext(t *testing.T) {
 // Discord still shows, and the clear is tried until it works.
 func TestFailedPauseClearIsNamedOnceAndRetried(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	cfg := e.Config()
-	cfg.PauseClearMinutes = 1
-	e.ApplySettings(cfg)
-	e.Start()
-	eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
-	d.set(func(d *disc) { d.failClears = true })
-	pause(t, m, d)
-	eventually(t, "a clear that failed", func() bool { return l.has("did not take the clearing") })
-	time.Sleep(20 * testPoll)
-	if n := l.count("did not take the clearing"); n != 1 {
-		t.Errorf("the failed clear was logged %d times", n)
-	}
-	if s := e.Status(); s.Preview == nil || s.PauseCleared || len(d.showing()) != 1 {
-		t.Errorf("while the clear fails: preview=%v pauseCleared=%v, Discord shows %d", s.Preview != nil, s.PauseCleared, len(d.showing()))
-	}
-	d.set(func(d *disc) { d.failClears = false })
-	eventually(t, "the clear once Discord takes it", func() bool { return e.Status().PauseCleared && len(d.showing()) == 0 })
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		cfg := e.Config()
+		cfg.PauseClearMinutes = 1
+		e.ApplySettings(cfg)
+		e.Start()
+		eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
+		d.set(func(d *disc) { d.failClears = true })
+		pause(t, m, d)
+		eventually(t, "a clear that failed", func() bool { return l.has("did not take the clearing") })
+		time.Sleep(20 * testPoll)
+		if n := l.count("did not take the clearing"); n != 1 {
+			t.Errorf("the failed clear was logged %d times", n)
+		}
+		if s := e.Status(); s.Preview == nil || s.PauseCleared || len(d.showing()) != 1 {
+			t.Errorf("while the clear fails: preview=%v pauseCleared=%v, Discord shows %d", s.Preview != nil, s.PauseCleared, len(d.showing()))
+		}
+		d.set(func(d *disc) { d.failClears = false })
+		eventually(t, "the clear once Discord takes it", func() bool { return e.Status().PauseCleared && len(d.showing()) == 0 })
+	})
 }
 
 // A panic while connecting to Discord is logged, and the next check connects.
