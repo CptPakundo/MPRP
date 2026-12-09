@@ -119,7 +119,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 |---|---|
 | `main.go` | the command line (`startMode`), a running copy found and asked for its window, `var version` |
 | `app.go` | the `app` type: the start plan (`startPlan`) and the start's steps, the quit |
-| `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...) |
+| `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...); a handler reads the body the page sends into a request type (`decodeBody`), except `save` and Fix a match's `match-report`, whose keys vary |
 | `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`) |
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
 | `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |
@@ -508,7 +508,8 @@ lookup is skipped (`Resolver.Find` in `artwork/episodes.go`, `wantEp` in `artwor
 window goes in the group it belongs to; `ui.js` shows and hides the Text lines group's fields together
 (`textLinesFollow`).
 A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
-`defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in.
+`defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in. The program
+changes one itself through `Store.ChangeApp`, which writes only the fields it changes, as the window's save does.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
 
 ### A new catalog service
@@ -553,6 +554,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
   (`testdata/page_test.js`): the saver, the status sync, Text lines and Fix a match; it also runs the shared text-lines
   table (`internal/core/testdata/lines.json`, which `TestExpandFollowsTheSharedTable` runs through the program's own
   code), so the page's sample and the card fill a line alike. Skips without Node.js.
+- `TestPageBodiesDecode` (`cmd/mprp`): the json tags of each request type are the keys the page script sends to its
+  endpoint.
 - `TestChangelog` (`cmd/mprp`): the newest changelog entry is the version in `main.go`.
 - `tools/relnotes`'s test: the release text renders from `internal/assets/changelog.json`.
 - `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in every Markdown file resolves (GitHub's

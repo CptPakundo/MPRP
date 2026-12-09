@@ -36,7 +36,7 @@ func TestRunAnnouncesBeforeItWrites(t *testing.T) {
 		t.Error("run() must call a.writeEarly before a.announce")
 	}
 	// every Store method that writes config.json, and the callers that write through one
-	for _, w := range []string{"st.Update(", "st.SetSettings(", "st.SetHidden(", "st.Reset(", ".MigrateMatchFixes(",
+	for _, w := range []string{"st.Update(", "st.ChangeApp(", "st.SetSettings(", "st.SetHidden(", "st.Reset(", ".MigrateMatchFixes(",
 		"a.startWrites(", "keepFresh(", "applySettings(", "setHideTitle(", "setStreamTitle("} {
 		for from := 0; ; {
 			i := strings.Index(body[from:], w)

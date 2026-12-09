@@ -179,34 +179,43 @@ var appChangeBytes = map[string]string{
 func TestAppChangesWriteTheSameBytes(t *testing.T) {
 	changes := []struct {
 		name, patch string
+		change      func(*App)
 	}{
-		{"autoStart=false", `{"app":{"autoStart":false}}`},
-		{"autoStart=true", `{"app":{"autoStart":true}}`},
-		{"welcomeSeen=true", `{"app":{"welcomeSeen":true}}`},
-		{"nothing", `{"app":{}}`},
-		{"checkUpdates=false", `{"app":{"checkUpdates":false}}`},
-		{"updateRepo", `{"app":{"updateRepo":" sample/repo "}}`},
-		{"seenVersion", `{"app":{"seenVersion":"0.9.10"}}`},
+		{"autoStart=false", `{"app":{"autoStart":false}}`, func(a *App) { a.AutoStart = false }},
+		{"autoStart=true", `{"app":{"autoStart":true}}`, func(a *App) { a.AutoStart = true }},
+		{"welcomeSeen=true", `{"app":{"welcomeSeen":true}}`, func(a *App) { a.WelcomeSeen = true }},
+		{"nothing", `{"app":{}}`, func(*App) {}},
+		{"checkUpdates=false", `{"app":{"checkUpdates":false}}`, func(a *App) { a.CheckUpdates = false }},
+		{"updateRepo", `{"app":{"updateRepo":" sample/repo "}}`, func(a *App) { a.UpdateRepo = " sample/repo " }},
+		{"seenVersion", `{"app":{"seenVersion":"0.9.10"}}`, func(a *App) { a.SeenVersion = "0.9.10" }},
 	}
 	for _, f := range appChangeFiles {
 		for _, c := range changes {
-			key := f.name + " / " + c.name
-			dir := t.TempDir()
-			if f.file != "" {
-				if err := os.WriteFile(dir+"/config.json", []byte(f.file), 0o600); err != nil {
+			for _, how := range []string{"Update", "ChangeApp"} {
+				key := f.name + " / " + c.name
+				dir := t.TempDir()
+				if f.file != "" {
+					if err := os.WriteFile(dir+"/config.json", []byte(f.file), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				s := openStore(t, dir)
+				var err error
+				if how == "Update" {
+					err = s.Update(patchOf(t, c.patch))
+				} else {
+					err = s.ChangeApp(c.change)
+				}
+				if err != nil {
+					t.Fatal(how, key, err)
+				}
+				b, err := os.ReadFile(s.File)
+				if err != nil {
 					t.Fatal(err)
 				}
-			}
-			s := openStore(t, dir)
-			if err := s.Update(patchOf(t, c.patch)); err != nil {
-				t.Fatal(key, err)
-			}
-			b, err := os.ReadFile(s.File)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if want, ok := appChangeBytes[key]; !ok || string(b) != want {
-				t.Errorf("%s: config.json is\n%s\nwant\n%s", key, b, want)
+				if want, ok := appChangeBytes[key]; !ok || string(b) != want {
+					t.Errorf("%s, %s: config.json is\n%s\nwant\n%s", how, key, b, want)
+				}
 			}
 		}
 	}

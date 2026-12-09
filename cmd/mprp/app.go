@@ -16,7 +16,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/assets"
 	"github.com/CptPakundo/MPRP/internal/autostart"
 	"github.com/CptPakundo/MPRP/internal/engine"
-	"github.com/CptPakundo/MPRP/internal/jsonx"
 	"github.com/CptPakundo/MPRP/internal/notify"
 	"github.com/CptPakundo/MPRP/internal/server"
 	"github.com/CptPakundo/MPRP/internal/store"
@@ -379,10 +378,8 @@ func (a *app) startWrites(firstRun bool) {
 	st := a.st
 	if !firstRun && !st.App().WelcomeSeen {
 		// an install that existed before the welcome card was added has no need of it
-		if p, err := jsonx.Parse(`{"app":{"welcomeSeen":true}}`); err == nil {
-			if err := st.Update(p.(*jsonx.Obj)); err != nil {
-				a.log(slog.LevelWarn, "Could not mark the welcome card as seen ("+err.Error()+"): it may show once.")
-			}
+		if err := st.ChangeApp(func(s *store.App) { s.WelcomeSeen = true }); err != nil {
+			a.log(slog.LevelWarn, "Could not mark the welcome card as seen ("+err.Error()+"): it may show once.")
 		}
 	}
 	if n, wrote, err := st.MigrateMatchFixes(); err != nil {
