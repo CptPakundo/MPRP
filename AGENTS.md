@@ -3,7 +3,7 @@
 Guidance for any AI coding assistant working on this repository.
 
 ## What this is
-MPRP is a small Windows tray app (Go, standard library only, one exe under 10 MB, nothing to install) that
+MPRP is a small Windows tray app (Go, standard library only, one exe of about 10 MB, nothing to install) that
 shows what a video player is playing as a Discord status: "Watching <title>" with a progress bar, cover art, episode
 titles and the player's logo. It reads the players listed in the [README](README.md#-players), talks to the Discord
 desktop app over its local IPC pipe, and shows its settings in a local web page. It also runs on macOS (menu bar) and
@@ -39,15 +39,17 @@ Read the named sections, make the change, then run the tests named with it (and 
 `go test -count=1 ./...`).
 - **A title or file-name parsing fix:** [Titles and covers](docs/how-it-works.md#titles-and-covers) and `core` in
   [Packages](docs/development.md#packages-internal); run `go test ./internal/core` (the golden data must still pass).
+  The golden data is frozen: new cases go in `internal/core/parse_forms_test.go`, not in the recorded files.
 - **A window or UI fix:** [The window and the menu](docs/how-it-works.md#the-window-and-the-menu) and the
   `internal/assets` rows in [Packages](docs/development.md#packages-internal) and the window's look in
   [design/settings-window.md](docs/design/settings-window.md); run `go test ./internal/assets ./cmd/mprp`
   (`TestPageScriptParses` and `TestPageBehaviour` need Node.js).
 - **A new player:** [A new player](docs/development.md#a-new-player) and
   [How players are read](docs/development.md#how-players-are-read); run
-  `go test ./internal/engine ./internal/core ./cmd/mprp`.
-- **A new setting:** [A new setting](docs/development.md#a-new-setting); run `go test ./internal/store ./cmd/mprp`
-  (`TestEverySettingIsDocumented` fails until `docs/config.md` has its row).
+  `go test ./internal/engine ./internal/core ./internal/store ./internal/diag ./internal/playersetup ./cmd/mprp`.
+- **A new setting:** [A new setting](docs/development.md#a-new-setting); run
+  `go test ./internal/store ./internal/engine ./internal/diag ./cmd/mprp` (`TestEverySettingIsDocumented` fails until
+  `docs/config.md` has its row, `TestEverySettingHasAReach` until the field has a `reach`).
 
 ## Invariants: never break these
 - **Player order.** The first player that plays a video wins, then music, then paused, then the first that answers

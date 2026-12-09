@@ -96,11 +96,11 @@ func discordLines(running bool, s engine.Status) []checkItem {
 // noPlayerHint names the players of the running system, and what to do when none answers.
 func noPlayerHint(goos string) string {
 	names := map[string]string{
-		"windows": "MPC-HC, MPC-BE, MPC-QT, VLC, mpv, PotPlayer or Kodi",
-		"darwin":  "IINA, mpv, VLC or MPC-QT",
+		"windows": "MPC-HC, MPC-BE, MPC-QT, mpv, VLC, PotPlayer or Kodi",
+		"darwin":  "IINA, mpv, VLC, MPC-QT or Kodi",
 	}[goos]
 	if names == "" {
-		names = "VLC, Celluloid, Haruna or mpv"
+		names = "VLC, mpv, Celluloid, Haruna, SMPlayer, MPC-QT, Kodi or another video player"
 	}
 	return "No player answers. Open " + names + " and play something. If it still does not answer, press Set up the player connection (Players tab)."
 }

@@ -109,5 +109,5 @@ Maintainers have a few more rules (outward-facing steps, release-file downloads)
 | How AI is used and how the work is checked | [docs/ai.md](docs/ai.md) |
 | How it works for users; every setting; troubleshooting | [docs/how-it-works.md](docs/how-it-works.md), [docs/config.md](docs/config.md), [docs/troubleshooting.md](docs/troubleshooting.md) |
 | Every address the program contacts; checking a download | [SECURITY.md](SECURITY.md) |
-| Designs for coming work, and the window's look | [docs/design/](docs/design/) |
+| The settings window's look | [docs/design/](docs/design/) |
 | Research behind decisions (Discord's status card, immutable releases) | [docs/research/](docs/research/) |

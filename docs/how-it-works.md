@@ -69,7 +69,7 @@ tray.
 - **Fallbacks.** If Discord ever rejects the Watching format for a title, that title gets a basic status instead. A
   status Discord does not take at all is tried again after a growing wait (5 seconds, up to a minute).
 - **What's new.** After an update (and on a new install) the window shows the new version's changes once; the version
-  number at the top shows every version's.
+  number at the bottom of the window shows every version's.
 - **Updates.** The program looks for a new version as it starts and every six hours, and asks or installs it by itself:
   see [Troubleshooting > Updates](troubleshooting.md#updates).
 - The log is `mprp.log` (also on the **Help** tab).
