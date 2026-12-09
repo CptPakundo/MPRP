@@ -167,7 +167,7 @@ application has none: covers and player logos are sent as addresses.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `largeImageKey` | `"mpc-hc"` | Shown when no cover is found. While it is the default, players with a logo in `docs/players` (mpv, VLC, IINA, PotPlayer, Kodi, SMPlayer, Plex, Stremio, Jellyfin, Emby) show that logo instead. |
+| `largeImageKey` | `"mpc-hc"` | Shown when no cover is found. While it is the default, players with a logo in `docs/players` (every [player](../README.md#-players) except the MPC family) show that logo instead. |
 | `smallImageKey` | `"mpc-hc"` | Small corner icon when a cover is shown. While it is the default, players outside the MPC family show their own logo there, or none. |
 | `appName` | `"Media Player Classic"` | The images' hover text, and the name the window's preview shows for an application of your own (Discord shows the application's name). While it is the default, other players are named as themselves (mpv, VLC media player, Plex, ...). |
 

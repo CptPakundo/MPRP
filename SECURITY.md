@@ -2,8 +2,8 @@
 
 This program has not had a security audit, so please treat it accordingly.
 
-It runs on your own computer. There it talks to Discord and to your player: MPC-HC, MPC-BE, MPC-QT, mpv, VLC,
-PotPlayer or IINA, or on Linux a video player over D-Bus. Once you set Kodi's password, it also talks to Kodi at the
+It runs on your own computer. There it talks to Discord and to your player (see [Players](README.md#-players)), on
+Linux also over D-Bus. Once you set Kodi's password, it also talks to Kodi at the
 address you enter (this computer by default): its web server, and port 9090 there for its notifications.
 
 Every other address it reaches is in the list below, and a test fails when the code names one that is not. The

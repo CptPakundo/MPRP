@@ -437,13 +437,13 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 4. Setup support in `playersetup` if the player needs switching on.
 5. A live run in `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its
    bus-name part in `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the lists below.
-6. Every place that lists players: `ui.html` and the page script (`ui*.js`) (welcome card, "No player is answering" card, "Nothing
-   playing" hint, Privacy "What else leaves this PC"; the macOS and Linux texts are in `OS_TEXT`), the README (tagline,
-   What you get, Getting started, the Players table, Help), `docs/how-it-works.md` (Players in detail),
-   `docs/troubleshooting.md`, `docs/development.md` (Where things are), `docs/config.md`, the help texts in
-   `store/schema.go` (`port`, `mpris`, `iinaPipe`), `SECURITY.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`, the exe
-   description in `tools/mkrsrc/main.go`, `diag`, and the repository description and
-   topics. `TestPlayersAreNamedEverywhere` catches a missed text.
+6. The texts that name the players: `ui.html` and the page script (`ui*.js`: welcome card, "No player is answering"
+   card, "Nothing playing" hint, Privacy "What else leaves this PC"; the macOS and Linux texts are in `OS_TEXT`),
+   `noPlayerHint` in `cmd/mprp/selfcheck.go`, the exe description in `tools/mkrsrc/main.go`, the README's Players table
+   (the other README places and the other docs say "and more" or link there), `docs/how-it-works.md` (Players in
+   detail), the help texts in `store/schema.go` (`port`, `mpris`, `iinaPipe`) when it shares them, `diag`, and the
+   repository description and topics. A page that has something specific to say about the player (setup steps, a
+   setting, a fix) gets its own lines there. `TestPlayersAreNamedEverywhere` catches a missed text.
 
 ### A new setting
 A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in the right group of `core.Config`
@@ -488,8 +488,9 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `TestEverySettingIsDocumented` (`internal/store`): every setting has its row and default in [config.md](config.md).
 - `TestEverySettingHasAReach` and `TestSettingsReachWhatReadsThem` (`internal/engine`): every setting has a `reach`, and
   the settings the cover finder, the watchers and the Discord login read make them again when they change.
-- `TestPlayersAreNamedEverywhere` (`internal/core`): every text that lists the players names every player in the
-  `players` table (`icons.go`), except those read only through MPRIS.
+- `TestPlayersAreNamedEverywhere` (`internal/core`): the README's Players table, `how-it-works.md`, the exe description
+  and the page script name every player in the `players` table (`icons.go`), except those read only through MPRIS;
+  `TestPagesLinkToThePlayersTable`: the pages that link to the README's Players table keep the link.
 - `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
   page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
 - `TestPageScriptParses` (`internal/assets`): `node --check` on the joined script (`assets.JS`; skips without Node.js).
