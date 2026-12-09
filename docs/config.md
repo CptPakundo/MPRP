@@ -39,7 +39,7 @@ These live under `"app"` in `config.json`. The update switches and **Check now**
 | `iinaPipe` | `"iina-mpvsocket"` | macOS only: the `input-ipc-server` socket in IINA's mpv options, named like `mpvPipe`. **Set up the player connection** adds it to IINA. Empty: don't look for IINA. |
 | `mpris` | `true` | Linux only: **Find video players through MPRIS** (D-Bus): VLC, Celluloid, Haruna, SMPlayer, GNOME Videos, Clapper, mpv with mpv-mpris and others. Music players and browsers are never shown. |
 | `plexAddress` | `""` | A fixed address for your Plex server, such as `"http://192.168.1.20:32400"`. Empty: the addresses plex.tv lists (your network first, then the others, then Plex's relay). |
-| `jellyfinAddress` | `""` | Your Jellyfin or Emby server, such as `"http://192.168.1.20:8096"`: typed in the **Jellyfin / Emby** sign-in and saved by it (`http://` is added if missing, a path is kept for a reverse proxy). **Sign out** removes it. |
+| `jellyfinAddress` | `""` | Your Jellyfin or Emby server, such as `"http://192.168.1.20:8096"`: typed in the **Jellyfin / Emby** sign-in and saved by it (`http://` is added if missing, but `https://` is used when the server redirects to it; a path is kept for a reverse proxy). **Sign out** removes it. |
 
 The sign-ins themselves (Plex, Stremio, Jellyfin / Emby) write the values in [Written by the program](#written-by-the-program).
 

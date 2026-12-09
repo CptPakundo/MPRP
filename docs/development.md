@@ -155,7 +155,7 @@ no reader.
 | `plex` | PIN sign-in and servers (`account.go`), the 7-day key sign-in (`jwt.go`, off by default), play notifications (`watcher.go`; the server and an address that answers in `server.go`, the event stream in `events.go`), metadata to a file-like name (`meta.go`) |
 | `stremio` | link-code sign-in and sign-out (`account.go`), the library as Stremio's player updates it (`watcher.go`) |
 | `jellyfin` | Jellyfin and Emby: server lookup, Quick Connect and password sign-in, sign-out (`account.go`), sessions (`watcher.go`), item to a file-like name (`meta.go`) |
-| `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules), the playback position between reports (`Position`, Plex and Jellyfin) and the sign-in waiting the Plex, Stremio and Jellyfin sign-ins share (`Approval`: a sign-in that waits for the user's approval, checked in the background; a newer sign-in or a sign-out cancels it, and a finished one is saved under its lock) |
+| `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules), the playback position between reports (`Position`, Plex and Jellyfin) and the sign-in waiting the Plex, Stremio and Jellyfin sign-ins share (`Approval`: a sign-in that waits for the user's approval, checked in the background; a newer sign-in or a sign-out cancels it, and a finished one is saved under its lock); `remote/remotetest` is a fake server on one made-up host name that answers http and https and can redirect from one to the other (the Jellyfin tests) |
 | `capture` | whether Discord shares the screen (Windows, read-only; see [The stream title](#the-stream-title)) |
 | `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
 | `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error, its output and, when it did not, the cause (`Result.Err`) |
@@ -292,7 +292,10 @@ reads what plays.
 
 ### Jellyfin and Emby
 - **Server:** the user types its address on the Players tab; `/System/Info/Public` says which it is (Emby may answer
-  only under `/emby`, which is then kept in `jellyfinAddress`).
+  only under `/emby`, which is then kept in `jellyfinAddress`). When an `http://` address answers over https (a
+  redirect on the same host), `Find` makes the base https; `Client.Upgraded` does the same check, without a token, before
+  the watcher's first request and a sign-out, and when it fails the token is not sent (the watcher retries as after any
+  failure). The password and the tokens never go over plain http to a server that redirects.
 - **Sign-in:** Jellyfin uses Quick Connect (`/QuickConnect/Initiate`, `Connect`, `/Users/AuthenticateWithQuickConnect`;
   the user enters the code in a Jellyfin app). Emby, or Quick Connect off: `/Users/AuthenticateByName` (the password is
   passed on once, never kept). Sign-out and Restore defaults call `/Sessions/Logout`.

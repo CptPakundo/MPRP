@@ -205,7 +205,11 @@ func (j *jellyfinAccount) revoke() {
 	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	c := &jellyfin.Client{Base: cfg.JellyfinAddress, DeviceID: cfg.JellyfinDevice, Version: version}
-	if err := c.SignOut(ctx, cfg.JellyfinToken); err != nil && !errors.Is(err, jellyfin.ErrToken) {
+	sc, err := c.Upgraded(ctx) // the token goes only to an address that was checked
+	if err == nil {
+		err = sc.SignOut(ctx, cfg.JellyfinToken)
+	}
+	if err != nil && !errors.Is(err, jellyfin.ErrToken) {
 		j.log(slog.LevelWarn, "The server did not confirm the sign-out ("+jellyfin.Reason(err)+"); the sign-in is forgotten here anyway.")
 	}
 }

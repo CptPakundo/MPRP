@@ -67,6 +67,8 @@ type bench struct {
 	tries []try
 	logs  []string
 	end   try // what the watcher showed when it was stopped
+	// probes counts the asks of /System/Info/Public: a run checks an http:// address once, before it sends the token
+	probes int
 }
 
 // newBench gives w a client on the fake network; answer gives the n-th request's answer (n from 0). Call it inside
@@ -76,6 +78,15 @@ func newBench(t *testing.T, w *Watcher, answer func(n int, r *http.Request) (*ht
 	host := strings.TrimPrefix(fakeServerBase, "http://")
 	w.Client = &Client{Base: fakeServerBase, DeviceID: "sample-device", Version: "0.0.0", HTTP: &http.Client{
 		Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			if r.URL.Host == host && r.URL.Path == "/System/Info/Public" {
+				if r.Header.Get("X-Emby-Token") != "" || strings.Contains(r.Header.Get("Authorization"), "Token=") {
+					t.Error("the check of the address carries the token")
+				}
+				b.mu.Lock()
+				b.probes++
+				b.mu.Unlock()
+				return respond(r, http.StatusOK, `{"Id":"sample-server","ProductName":"Jellyfin Server"}`), nil
+			}
 			if r.URL.Host != host || r.URL.Path != "/Sessions" {
 				t.Errorf("a request the fake server does not know: %s %s", r.Method, r.URL)
 				return nil, errors.New("not the fake server")
@@ -115,6 +126,9 @@ func (b *bench) check(want []try, logs []string) {
 	b.t.Helper()
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	if b.probes != 1 {
+		b.t.Errorf("the address was checked %d times, want once at the start of the run", b.probes)
+	}
 	if !sameTries(b.tries, want) {
 		b.t.Errorf("requests:\n%s\nwant:\n%s", lines(b.tries), lines(want))
 	}

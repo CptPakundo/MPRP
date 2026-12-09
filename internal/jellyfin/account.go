@@ -104,31 +104,48 @@ func (c *Client) auth(req *http.Request, token string) {
 	req.Header.Set("Accept", "application/json")
 }
 
-// do sends a request and decodes the JSON answer into v (when v is not nil). It also returns the server's clock, from
-// the Date header (zero when there is none).
-func (c *Client) do(ctx context.Context, method, path, token string, body, v any) (time.Time, error) {
+// do sends a request and decodes the JSON answer into v (when v is not nil). The response (nil when none came) is
+// returned for its headers and for the address that finally answered.
+func (c *Client) do(ctx context.Context, method, path, token string, body, v any) (*http.Response, error) {
 	req, err := remote.NewJSONRequest(method, c.Base+path, body)
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
 	c.auth(req, token)
 	res, raw, err := remote.Fetch(ctx, c.http(), req, maxResponse)
 	if err != nil {
-		return time.Time{}, err
+		return nil, err
 	}
-	date, _ := http.ParseTime(res.Header.Get("Date"))
 	switch {
 	case res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden:
-		return date, ErrToken
+		return res, ErrToken
 	case !remote.OK(res.StatusCode):
-		return date, &httpError{res.StatusCode}
+		return res, &httpError{res.StatusCode}
 	}
 	if v != nil {
 		if err := json.Unmarshal(raw, v); err != nil {
-			return date, fmt.Errorf("%w: %v", errUnexpected, err)
+			return res, fmt.Errorf("%w: %v", errUnexpected, err)
 		}
 	}
-	return date, nil
+	return res, nil
+}
+
+// serverDate is the server's clock, from the Date header of an answer (zero when there is none).
+func serverDate(res *http.Response) time.Time {
+	if res == nil {
+		return time.Time{}
+	}
+	date, _ := http.ParseTime(res.Header.Get("Date"))
+	return date
+}
+
+// secureBase is base with the https scheme, when the request that was answered went to https (a redirect that
+// remote.SameOrigin allows: same host, http to https). Anything secret is sent to that base, never to the http one.
+func secureBase(base string, res *http.Response) string {
+	if rest, ok := strings.CutPrefix(base, "http://"); ok && res != nil && res.Request != nil && res.Request.URL.Scheme == "https" {
+		return "https://" + rest
+	}
+	return base
 }
 
 // Server is what a server says about itself before anyone signs in.
@@ -140,7 +157,8 @@ type Server struct {
 }
 
 // Find asks the address who it is. An Emby server that only answers under /emby is found there, and Base is changed
-// to match.
+// to match. A server that answers over https to an http:// address (a redirect) is used over https: Find carries no
+// token, so it is the one request that may find this out before a password or token is sent.
 func (c *Client) Find(ctx context.Context) (*Server, error) {
 	var lastErr error
 	for _, prefix := range []string{"", "/emby"} {
@@ -152,7 +170,8 @@ func (c *Client) Find(ctx context.Context) (*Server, error) {
 			Version     string `json:"Version"`
 			ProductName string `json:"ProductName"`
 		}
-		if _, err := cc.do(ctx, "GET", "/System/Info/Public", "", nil, &r); err != nil {
+		res, err := cc.do(ctx, "GET", "/System/Info/Public", "", nil, &r)
+		if err != nil {
 			lastErr = err
 			if ctx.Err() != nil {
 				return nil, err
@@ -163,7 +182,7 @@ func (c *Client) Find(ctx context.Context) (*Server, error) {
 			lastErr = ErrNotServer
 			continue
 		}
-		c.Base = cc.Base
+		c.Base = secureBase(cc.Base, res)
 		s := &Server{ID: r.ID, Name: r.ServerName, Version: r.Version, Product: "Emby"}
 		if strings.Contains(strings.ToLower(r.ProductName), "jellyfin") {
 			s.Product = "Jellyfin"
@@ -175,6 +194,27 @@ func (c *Client) Find(ctx context.Context) (*Server, error) {
 		return nil, ErrNotServer
 	}
 	return nil, lastErr
+}
+
+// Upgraded is the client to send a token with. An http:// base is first checked with Find (no token): when the server
+// redirects to https, the token goes there. When Find fails, so does Upgraded, and the token is not sent to an
+// address that could not be checked. An https base is returned as it is.
+func (c *Client) Upgraded(ctx context.Context) (*Client, error) {
+	if !strings.HasPrefix(c.Base, "http://") {
+		return c, nil
+	}
+	probe := *c
+	if _, err := probe.Find(ctx); err != nil {
+		if errors.Is(err, ErrToken) { // a refusal of the question without a token is not a refusal of the sign-in
+			err = ErrNotServer
+		}
+		return nil, err
+	}
+	up := *c
+	if strings.HasPrefix(probe.Base, "https://") {
+		up.Base = "https://" + strings.TrimPrefix(c.Base, "http://")
+	}
+	return &up, nil
 }
 
 // Auth is a sign-in: the token the server gave this install and whose it is.

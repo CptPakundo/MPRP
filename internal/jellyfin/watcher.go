@@ -29,6 +29,9 @@ type Watcher struct {
 	play  *playback
 	now   remote.Clock
 	retry time.Duration // the first wait after a failure (tests shorten it)
+	// secured is the client the token goes with: Client, with its base on https when the server redirects there. It is
+	// made before the first request with the token (see Client.Upgraded) and kept in memory only; only poll uses it.
+	secured *Client
 }
 
 type playback struct {
@@ -158,10 +161,18 @@ func (w *Watcher) poll(ctx context.Context) error {
 	c, cancel := context.WithTimeout(ctx, pollWait)
 	defer cancel()
 	var list []session
-	date, err := w.Client.do(c, "GET", "/Sessions", w.Token, nil, &list)
+	if w.secured == nil {
+		cl, err := w.Client.Upgraded(c)
+		if err != nil {
+			return err // the token does not go to an address that could not be checked; the next round tries again
+		}
+		w.secured = cl
+	}
+	res, err := w.secured.do(c, "GET", "/Sessions", w.Token, nil, &list)
 	if err != nil {
 		return err
 	}
+	date := serverDate(res)
 	now := w.now.Now()
 	var best *session
 	bestAt := time.Time{}

@@ -328,8 +328,9 @@ What was tried with which player, and how, is in [What has been tried](#what-has
 - What was tried: see [What has been tried](#what-has-been-tried).
 
 ### Jellyfin and Emby
-- **Address:** type your server's address on the **Players** tab (`http://` is added if missing, and a path is kept for
-  a reverse proxy). The program asks the server whether it is Jellyfin or Emby and names the player that way.
+- **Address:** type your server's address on the **Players** tab (`http://` is added if missing, but `https://` is used
+  when the server redirects to it; a path is kept for a reverse proxy). The program asks the server whether it is
+  Jellyfin or Emby and names the player that way.
 - **Jellyfin signs in with Quick Connect:** the window shows a 6-digit code; enter it in a Jellyfin app or web page
   where you are already signed in (profile > Quick Connect). The program waits up to 10 minutes.
 - **Use a password instead** is the way for Emby (no Quick Connect) or a Jellyfin server with Quick Connect off. The
