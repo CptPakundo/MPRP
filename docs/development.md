@@ -450,8 +450,7 @@ tests named catch a missed step.
 4. **Its logo and name** (`core/icons.go`): one `players` row (logo file, site, Discord application name), the logo in
    `docs/players/<name>.png` (a square PNG, `TestPlayerIconsExist`), credited in `THIRD-PARTY-NOTICES.md`. Its site's
    host follows from the row: name it in `SECURITY.md` > Where it connects
-   ([A new outside address](#a-new-outside-address), `TestSecurityListsEveryHost`) and add its row to the list in
-   `TestHostsAsBefore` (`core/hosts_test.go`).
+   ([A new outside address](#a-new-outside-address), `TestSecurityListsEveryHost`).
 5. **Setup and live runs:** setup support in `playersetup` if the player needs switching on; a live run in
    `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its bus-name part in
    `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the texts below.
