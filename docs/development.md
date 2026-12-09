@@ -124,7 +124,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
 | `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |
 | `tray.go` | the tray / menu bar icon, tooltip and menu, the menu's switches, and the page icon (the logo as PNG) |
-| `accounts.go` | the `approval` helper the sign-ins share, and their common endpoints |
+| `accounts.go` | the `approval` helper the sign-ins share, the list of accounts with their common endpoints, and the shared sign-out |
 | `plex.go`, `stremio.go`, `jellyfin.go` | the sign-ins |
 | `logger.go` | the log |
 | `launch_darwin.go` | macOS: started from the Finder, hands over to a detached `--serve` copy and leaves; gives a copy started at login a TMPDIR |

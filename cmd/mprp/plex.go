@@ -258,13 +258,5 @@ func (p *plexAccount) revoke() {
 
 // signOut ends the sign-in at plex.tv (when it answers) and forgets it (the token is removed from the settings file).
 func (p *plexAccount) signOut() error {
-	if err := p.forget(func() error {
-		p.revoke()
-		return p.st.SetHidden(plexSignIn, map[string]any{})
-	}); err != nil {
-		return err
-	}
-	applySettings(p.st, p.eng)
-	p.log("INFO", "Signed out of Plex.")
-	return nil
+	return p.signOutWith(p.st, p.eng, p.log, plexSignIn, p.revoke, "Signed out of Plex.")
 }

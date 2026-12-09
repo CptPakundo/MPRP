@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
 	"github.com/CptPakundo/MPRP/internal/server"
 	"github.com/CptPakundo/MPRP/internal/store"
@@ -136,17 +137,29 @@ func (a *approval) poll(ctx context.Context, cancel context.CancelFunc, every ti
 	}
 }
 
-// forget is a sign-out: it ends a sign-in that still waits for approval and runs clear (which removes the saved
-// sign-in) under the saving lock, so a sign-in or a renewal finishing at the same moment cannot write its token after
-// the sign-out.
-func (a *approval) forget(clear func() error) error {
+// signOutWith is a sign-out: under the saving lock it ends a sign-in that still waits for approval, tells the service
+// (revoke) and forgets keys, so a sign-in or a renewal finishing at the same moment cannot write its token after the
+// sign-out; then the engine follows and done is logged.
+func (a *approval) signOutWith(st *store.Store, eng *engine.Engine, log func(level, msg string), keys []string,
+	revoke func(), done string) error {
+	if err := a.forget(st, keys, revoke); err != nil {
+		return err
+	}
+	applySettings(st, eng)
+	log("INFO", done)
+	return nil
+}
+
+// forget is signOutWith's part under the saving lock.
+func (a *approval) forget(st *store.Store, keys []string, revoke func()) error {
 	a.saving.Lock()
 	defer a.saving.Unlock()
 	a.mu.Lock()
 	a.end()
 	a.problem = ""
 	a.mu.Unlock()
-	return clear()
+	revoke()
+	return st.SetHidden(keys, map[string]any{})
 }
 
 // save runs fn under the saving lock, unless the sign-in was cancelled meanwhile (signed out, or replaced by a newer
@@ -185,11 +198,34 @@ func installID(st *store.Store, key, current string) (string, error) {
 	return id, st.SetHidden([]string{key}, map[string]any{key: id})
 }
 
-// account is what the window's endpoints need from each sign-in.
+// account is what the app needs from each sign-in: the window's endpoints, the quit and Restore defaults.
 type account interface {
 	state() map[string]any
 	stopWaiting()
 	signOut() error
+	revoke() // ends the saved sign-in at the service, when there is one and it answers
+}
+
+// namedAccount is a sign-in under the name the window calls it by (the <name> of its endpoints).
+type namedAccount struct {
+	name string
+	account
+}
+
+// accounts are the sign-ins under the names the window calls them by, in the window's order.
+func (a *app) accounts() []namedAccount {
+	return []namedAccount{{"plex", a.plex}, {"stremio", a.stremio}, {"jellyfin", a.jellyfin}}
+}
+
+// signOutAll is the accounts half of Restore defaults: it stops every sign-in that waits for approval, so none can save
+// a token after the reset, then tells each service. The keys themselves go with the settings (store.Reset).
+func (a *app) signOutAll() {
+	for _, acc := range a.accounts() {
+		acc.stopWaiting()
+	}
+	for _, acc := range a.accounts() {
+		acc.revoke()
+	}
 }
 
 // addAccount adds the endpoints every sign-in has: <name> (what the window shows), <name>-cancel and <name>-signout.

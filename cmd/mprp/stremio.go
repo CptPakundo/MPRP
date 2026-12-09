@@ -91,14 +91,5 @@ func (s *stremioAccount) revoke() {
 
 // signOut ends the session on Stremio's side (when it answers) and forgets the key.
 func (s *stremioAccount) signOut() error {
-	err := s.forget(func() error {
-		s.revoke()
-		return s.st.SetHidden([]string{"stremioKey"}, map[string]any{})
-	})
-	if err != nil {
-		return err
-	}
-	applySettings(s.st, s.eng)
-	s.log("INFO", "Signed out of Stremio.")
-	return nil
+	return s.signOutWith(s.st, s.eng, s.log, []string{"stremioKey"}, s.revoke, "Signed out of Stremio.")
 }

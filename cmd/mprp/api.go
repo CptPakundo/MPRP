@@ -99,9 +99,9 @@ func (a *app) handlers() map[string]server.Handler {
 		}},
 	}
 	a.matchHandlers(h)
-	addAccount(h, "plex", a.plex)
-	addAccount(h, "stremio", a.stremio)
-	addAccount(h, "jellyfin", a.jellyfin)
+	for _, acc := range a.accounts() {
+		addAccount(h, acc.name, acc)
+	}
 	return h
 }
 
@@ -168,12 +168,7 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 
 // reset is Restore defaults: every setting back to its default, signed out everywhere.
 func (a *app) reset() (any, error) {
-	a.plex.stopWaiting() // a sign-in waiting for approval must not save a token after the reset
-	a.stremio.stopWaiting()
-	a.plex.revoke()
-	a.stremio.revoke() // the reset forgets the Stremio key: end its session too
-	a.jellyfin.stopWaiting()
-	a.jellyfin.revoke() // and the Jellyfin or Emby sign-in
+	a.signOutAll() // a sign-in waiting for approval must not save a token after the reset; the reset forgets the keys
 	if err := a.st.Reset(); err != nil {
 		return nil, err
 	}
