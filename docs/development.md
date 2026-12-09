@@ -429,22 +429,42 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 ## Adding things
 
 ### A new player
-1. A reader package with unit tests on recorded-style responses.
-2. One row in the engine's `readers` table (`engine/readers.go`) *after* the existing players: when it is asked, how
-   the check asks it, its rows in Run a check and its part of the "Looking for a player on ..." log line. Engine tests
-   including player order.
-3. Its row in `players` (`core/icons.go`): the logo file in `docs/players` (credited in `THIRD-PARTY-NOTICES.md`),
-   its site and its Discord application name.
-4. Setup support in `playersetup` if the player needs switching on.
-5. A live run in `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its
-   bus-name part in `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the lists below.
-6. The texts that name the players: `ui.html` and the page script (`ui*.js`: welcome card, "No player is answering"
-   card, "Nothing playing" hint, Privacy "What else leaves this PC"; the macOS and Linux texts are in `OS_TEXT`),
-   `noPlayerHint` in `cmd/mprp/selfcheck.go`, the exe description in `tools/mkrsrc/main.go`, the README's Players table
-   (the other README places and the other docs say "and more" or link there), `docs/how-it-works.md` (Players in
-   detail), the help texts in `store/schema.go` (`port`, `mpris`, `iinaPipe`) when it shares them, `diag`, and the
-   repository description and topics. A page that has something specific to say about the player (setup steps, a
-   setting, a fix) gets its own lines there. `TestPlayersAreNamedEverywhere` catches a missed text.
+Model a player with a local status page on VLC or Kodi (a port and a password); every step names its files, and the
+tests named catch a missed step.
+1. **Its reader:** a package `internal/<name>` that asks the player and returns a `core.Info`, with unit tests on
+   recorded-style answers and typed errors for what the user must fix (a refused password, another program on the
+   port), as `internal/vlchttp` does.
+2. **Its settings** ([A new setting](#a-new-setting)): the fields in `core.Config` > `Settings` with `reach:"players"`
+   and their defaults in `DefaultConfig()` (`config.go`); their `Field`s in `store/schema.go` under Players > On this
+   computer (an empty password means "don't look for it"); their rows in `docs/config.md`
+   (`TestEverySettingIsDocumented`); a password or address in `diag.privateKeys` (`internal/diag/diag.go`,
+   `TestPrivateKeysCoverEverySignIn`).
+3. **Its row in the engine** (`engine/readers.go`), *after* the existing players (MPC-HC behaves as before): a
+   password-protected network player is `webPlayer{name, on, place, newQuery}.row()`, with its block next to VLC's and
+   Kodi's: when it is asked, its part of "Looking for a player on ...", and `query<Name>`, which turns its errors into a
+   short text for Run a check and a long one for the log and the window. The engine keeps its asker and its problem
+   (`engine/web.go`), clears the problem and shows it as the window's hint by itself. Any other kind of player is a
+   `reader` row with its own `ask`, `probe` and `place`; one that tells of changes itself also gets an event source
+   (`engine/events.go`). Engine tests on a fake in `engine/<name>_test.go`: playback, the player order, the problem
+   hint (as `vlc_test.go`).
+4. **Its logo and name** (`core/icons.go`): one `players` row (logo file, site, Discord application name), the logo in
+   `docs/players/<name>.png` (a square PNG, `TestPlayerIconsExist`), credited in `THIRD-PARTY-NOTICES.md`. Its site's
+   host follows from the row: name it in `SECURITY.md` > Where it connects
+   ([A new outside address](#a-new-outside-address), `TestSecurityListsEveryHost`) and add its row to the list in
+   `TestHostsAsBefore` (`core/hosts_test.go`).
+5. **Setup and live runs:** setup support in `playersetup` if the player needs switching on; a live run in
+   `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux MPRIS player only needs its bus-name part in
+   `mpris.videoPlayers`, its process name in `playersetup.unixPlayers`, and the texts below.
+6. **The texts that name the players:** the page (`ui.html` "No player is answering"; `ui.js` `players()` and the
+   macOS and Linux `OS_TEXT`), `noPlayerHint` in `cmd/mprp/selfcheck.go`, the exe description in
+   `tools/mkrsrc/main.go`, the README's Players table (the other README places link there), `docs/how-it-works.md`
+   (Players in detail), this page (the list in How players are read, Packages), the Privacy list "What else leaves this
+   PC" in `ui-panels.js` when it can reach another device, the help texts of `port`, `mpris` and `iinaPipe` in
+   `store/schema.go` when it shares them. A page with something specific to say about the player
+   (setup steps, a setting, a fix) gets its own lines. `TestPlayersAreNamedEverywhere` (`internal/core`) checks every
+   name in `core/icons.go`'s table against the README's Players table, Players in detail, the exe description and the
+   page script.
+7. **At release:** its line in `internal/assets/changelog.json`, and the repository description and topics.
 
 ### A new setting
 A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in the right group of `core.Config`
@@ -453,7 +473,9 @@ and its default in `DefaultConfig()` (`TestEverySettingHasAReach`); a `Field` in
 window, of one of the kinds `store.Kind` lists (`KindInt` needs Min/Max; `KindSecret` for passwords and keys); a row
 in `docs/config.md` with the default in JSON form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is
 private (shown as "(set)"). A setting that hides something from the status must hide it in the log and in Copy
-diagnostics ("Why this title") too.
+diagnostics too: "Why this title" (`readAs` in `engine/why.go`) and the lookup's explanation (`explainDetails` in
+`artwork/why.go`). The episode title, for example, is chosen in `episodeParts` (`core/activity.go`), which the built-in
+and the custom text lines (`core/lines.go`) both read.
 A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
 `defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
