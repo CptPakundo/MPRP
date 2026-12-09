@@ -142,7 +142,7 @@ func (e *Engine) watchPlayers(ctx context.Context) {
 	for {
 		var cfg core.Config
 		var resting bool
-		e.locked(func(*pendingLog) { cfg, resting = e.cfg, e.resting })
+		e.locked(func(*pendingLog) { cfg, resting = e.cfg, e.work.resting })
 		for _, s := range e.eventSources(cfg) {
 			mu.Lock()
 			busy := watching[s.key]

@@ -130,6 +130,11 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `launch_darwin.go` | macOS: started from the Finder, hands over to a detached `--serve` copy and leaves; gives a copy started at login a TMPDIR |
 | `launch_other.go` | the same hooks as no-ops on other systems |
 
+**A crash** (a panic) ends only what it happened in, with an ERROR line naming it and the functions it happened in
+(names and lines, no file paths): what the program runs in the background goes through `engine.Go`, the tray's actions
+and a click on a notification through `engine.Safe`, and the check loop recovers a check. A crash while quitting is
+logged too, and the program still exits.
+
 ### Packages: `internal/`
 Imports run one way: `core` imports only `jsre`; the readers (`vlchttp`, `kodi`, `mpvipc`, `mpris`, `potplayer`, `plex`,
 `stremio`, `jellyfin`), `artwork`, `store` and `server` import `core`; `engine` imports the readers, `artwork` and
@@ -360,14 +365,30 @@ setting whose reach does not make them again).
 - A file paused within `endSlack` (3 s) of its end has ended.
 - Tests: `internal/engine/stale_test.go` (the fake Discord's `slow` and `failClears`).
 
-**The engine's state** is many fields under `e.mu`, changed by the check, the connect goroutine, the connection watch,
-the cover finder and the API. Some are grouped: `mode` (`linkMode`) and `backoff` (`sendBackoff`) are always reset
-whole (their zero value); `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset
-whole only by a change of the Discord settings, and field by field elsewhere (stop, start, a lost connection). `chk`
-(`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock (`pause`) and
-the title recheck (`recheck`); it is reset field by field (start, stop, rest, the idle clear). The timing (`pace`) is
-fixed in `New` and read without the lock; so is the list of web players (`webs`, `web.go`: VLC and Kodi), of which
-only each one's problem is under it. The rules that keep them in step:
+**The engine's state** is under `e.mu`, changed by the check, the connect goroutine, the connection watch, the cover
+finder and the API. Besides the settings (`cfg`), the run (`cur`), the cover finder (`art`) and the last error, it is
+in groups, each reset whole or by a named method of its own:
+- `mode` (`linkMode`), `backoff` (`sendBackoff`) and `clears` (`clearState`: when the status was last cleared and
+  whether that failed) are reset whole.
+- `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset whole by a change of the
+  Discord settings; start forgets its failure notes (`newRun`), stop lets the connection go (`stopped`), a lost
+  connection books `lost`.
+- `chk` (`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock
+  (`pause`) and the title recheck (`recheck`). Start resets it (`newRun`, which keeps the pause flag and the stream
+  bar's text), stop and the idle clear drop the playback (`dropPlayback`), rest the player (`dropPlayer`).
+- `shown` (`shownStatus`) is the status as it was put up: whether one may be up, what plays, why and the match, the
+  preview, whether the file is hidden. A status taken down (a lost or new connection, the clear after a long pause)
+  books `takenDown`, stop and rest `forget`, start `newRun`. `match` is reset nowhere: it is read only while something
+  plays.
+- `work` (`runWork`) is what the run has running besides the check: the watches, the remotes (`dropRemotes`) and
+  whether it rests. Stop resets it whole.
+- `cfgGen` and `discGen` count and are never reset; nothing resets the video the stats counted last (`statKey`: a
+  video counts once).
+
+What start, stop, rest, a settings change and the other places reset of each field is pinned by `TestResetTable`
+(`internal/engine/resets_test.go`). The timing (`pace`) is fixed in `New` and read without the lock; so is the list
+of web players (`webs`, `web.go`: VLC and Kodi), of which only each one's problem is under it. The rules that keep
+them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
    late cover, a send Discord did not take).
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.

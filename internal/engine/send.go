@@ -46,7 +46,7 @@ func (e *Engine) sendFailed(r *run, rpc *discord.Client, st stamp, msg string, o
 	e.lastError = &msg
 	e.chk.resend = true
 	if e.disc.rpc == rpc {
-		e.shown = true // Discord may have applied it although its answer did not come: it must be cleared later
+		e.shown.up = true // Discord may have applied it although its answer did not come: it must be cleared later
 	}
 	wait := e.pace.retryAfter << min(e.backoff.fails, sendBackoffMaxDoublings)
 	e.backoff.fails++
@@ -64,7 +64,7 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 	if e.cur != r {
 		return false
 	}
-	e.shown = true
+	e.shown.up = true
 	e.lastError = nil
 	e.backoff = sendBackoff{}
 	d := b.display
@@ -83,11 +83,11 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 	} else if e.chk.recheck.key == key {
 		e.chk.recheck.at = time.Time{}
 	}
-	e.nowPlaying = &d
-	e.why = b.why
-	e.match = b.match
+	e.shown.nowPlaying = &d
+	e.shown.why = b.why
+	e.shown.match = b.match
 	e.chk.pause.paused = info.State == core.StatePaused
-	e.preview = core.PreviewOf(sent, cfg) // what Discord actually got (the basic fallback carries less)
+	e.shown.preview = core.PreviewOf(sent, cfg) // what Discord actually got (the basic fallback carries less)
 	e.chk.barShown = streamBar(info, cfg)
 	return true
 }

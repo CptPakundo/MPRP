@@ -64,6 +64,30 @@ func TestTrayTooltip(t *testing.T) {
 	}
 }
 
+// A crash in a tray action is logged and ends only that action: the program goes on, and the next action works. The
+// actions run on a goroutine of their own, as the tray runs them; unrecovered, the crash would end the test binary.
+func TestTrayActionCrashIsLogged(t *testing.T) {
+	a, logs := autoApp(t)
+	opts := a.trayOptions()
+	run := func(action func()) {
+		done := make(chan struct{})
+		go func() { defer close(done); action() }()
+		<-done
+	}
+	eng := a.eng
+	a.eng = nil // Start/Stop asks the engine: without one it crashes, as a bug would
+	run(opts.OnToggle)
+	const want = "ERROR The tray's Start/Stop stopped after an error: runtime error: invalid memory address or nil pointer dereference (at "
+	if l := logs(); !strings.Contains(l, want) {
+		t.Fatalf("the crash is not in the log:\n%s", l)
+	}
+	a.eng = eng
+	run(opts.OnHide) // the store and the engine (not started) of a test app: nothing outside the test
+	if !eng.Config().HideTitle || !a.st.Config().HideTitle {
+		t.Errorf("Hide what I'm watching did not work after the crash:\n%s", logs())
+	}
+}
+
 // The page's 256 px icon (/icon.png) is a PNG of that size.
 func TestLogoPNG(t *testing.T) {
 	img, err := png.Decode(bytes.NewReader(logoPNG()))

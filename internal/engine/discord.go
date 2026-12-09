@@ -110,7 +110,8 @@ func (e *Engine) watchConnection(r *run, client *discord.Client) {
 		if e.disc.rpc != client {
 			return
 		}
-		e.disc.ready, e.disc.rpc, e.shown, e.preview = false, nil, false, nil
+		e.disc.lost()
+		e.shown.takenDown()
 		out.add(slog.LevelWarn, "Lost connection to Discord. Will reconnect when needed.")
 	})
 }

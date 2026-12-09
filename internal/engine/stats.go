@@ -94,7 +94,7 @@ func (e *Engine) writeStats(w *statWrite) {
 // (e.mu held). A long gap (the computer slept) is not counted. Once a minute it returns the counts for the file
 // (see statSnapshot).
 func (e *Engine) statTime(now time.Time, interval time.Duration) *statWrite {
-	if e.shown && !e.chk.pause.paused && !e.chk.pause.cleared && !e.statTick.IsZero() {
+	if e.shown.up && !e.chk.pause.paused && !e.chk.pause.cleared && !e.statTick.IsZero() {
 		if d := now.Sub(e.statTick); d > 0 && d <= 2*interval+statGapSlack {
 			e.stats.WatchedMs += d.Milliseconds()
 			e.statDirty = true

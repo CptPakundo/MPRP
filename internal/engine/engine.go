@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -109,13 +110,72 @@ type run struct {
 	cancel context.CancelFunc
 }
 
-// discordConn is the connection to Discord and its attempt (e.mu). Its zero value is "not connected".
+// discordConn is the connection to Discord and its attempt (e.mu). Its zero value is "not connected": a change of the
+// Discord settings resets it whole; the other places by the methods below.
 type discordConn struct {
 	rpc        *discord.Client
 	ready      bool
 	connecting bool
 	warned     bool // the failure was logged (once until a connection works)
 	refused    bool // the last attempt to reach Discord was refused (Discord running as administrator)
+}
+
+// newRun forgets the last run's failure notes (start).
+func (c *discordConn) newRun() { c.warned, c.refused = false, false }
+
+// stopped lets the connection and its attempt go (stop); the failure notes stay until the next start.
+func (c *discordConn) stopped() { c.rpc, c.ready, c.connecting = nil, false, false }
+
+// lost books a connection that ended (an attempt cannot be under way while one was there).
+func (c *discordConn) lost() { c.rpc, c.ready = nil, false }
+
+// runWork is what a run has running besides the check (e.mu): the watches and the remotes, which end with the run's
+// context, and whether it rests (then the remotes are let go). Stop resets it whole.
+type runWork struct {
+	remotes    []remote           // the Plex, Stremio and Jellyfin/Emby watchers of the run, in the order they are asked
+	stopRemote context.CancelFunc // ends the remotes (they stop while resting)
+	stopWatch  context.CancelFunc // ends the player watch (watchPlayers); a settings change for the players starts another
+	stopShare  context.CancelFunc // ends the screen-share watch (nil: none runs; it runs while streamTitle is "auto")
+	resting    bool               // Discord is not running: nothing is asked until it is (see Options.MayRest)
+}
+
+// dropRemotes forgets the remotes and returns what ends them (nil: none run); the caller calls it or knows they ended.
+func (w *runWork) dropRemotes() context.CancelFunc {
+	stop := w.stopRemote
+	w.remotes, w.stopRemote = nil, nil
+	return stop
+}
+
+// clearState is how the last clears went (e.mu); start resets it whole.
+type clearState struct {
+	at    time.Time // when the status was last cleared: while nothing plays it is cleared again now and then
+	stuck bool      // the last clear failed (logged once until one works)
+}
+
+// shownStatus is the status as it was put up, for Discord's sake and the window's (e.mu).
+type shownStatus struct {
+	up         bool // a status may be up on Discord (also after a send whose answer did not come)
+	nowPlaying *string
+	why        []string   // how the title shown was read and found (Status.Why; only while nowPlaying is set)
+	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set; reset nowhere)
+	preview    *core.Preview
+	hidden     bool // the playing file is on the user's "don't show" list
+}
+
+// takenDown books a status that is no longer up on Discord (a lost connection, a new one, a clear after a long
+// pause); the window goes on naming what plays.
+func (s *shownStatus) takenDown() { s.up, s.preview = false, nil }
+
+// forget drops what was shown (stop, rest); why and match stay, read only while nowPlaying is set.
+func (s *shownStatus) forget() {
+	s.takenDown()
+	s.nowPlaying, s.hidden = nil, false
+}
+
+// newRun is forget for a new run (start), which drops why too.
+func (s *shownStatus) newRun() {
+	s.forget()
+	s.why = nil
 }
 
 // linkMode is what Discord refused for the file that plays (key): the next file is tried in full again (e.mu).
@@ -145,34 +205,26 @@ type Engine struct {
 	log  func(level slog.Level, msg string)
 	pace pace
 
-	mu         sync.Mutex
-	cfg        core.Config
-	cur        *run
-	disc       discordConn
-	discGen    uint64   // counts the Discord connections dropped for new settings: an attempt of an older one is let go (never reset)
-	mode       linkMode // the link mode of the file that plays
-	backoff    sendBackoff
-	shown      bool      // a status may be up on Discord (also after a send whose answer did not come)
-	clearedAt  time.Time // when the status was last cleared: while nothing plays it is cleared again now and then
-	clearStuck bool      // the last clear failed (logged once until one works)
-	art        *artwork.Artwork
-	chk        checkState         // what the check decides on and changes (decide.go)
-	webs       []*webState        // the web players (web.go): fixed in New; only a problem is under e.mu
-	remotes    []remote           // the Plex, Stremio and Jellyfin/Emby watchers of the run, in the order they are asked
-	stopRemote context.CancelFunc // ends the remotes (they stop while resting)
-	stopWatch  context.CancelFunc // ends the player watch (watchPlayers); a settings change for the players starts another
-	stopShare  context.CancelFunc // ends the screen-share watch (nil: none runs; it runs while streamTitle is "auto")
-	cfgGen     uint64             // counts the settings changes that reach the engine: a check that read older ones sends nothing
-	resting    bool               // Discord is not running: nothing is asked until it is (see Options.MayRest)
-	wake       chan struct{}      // makes the loop check at once (the window opened)
-	nudges     nudger             // early checks after mpv or IINA reported a change (events.go)
-	nowPlaying *string
-	why        []string   // how the title shown was read and found (Status.Why; only while nowPlaying is set)
-	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set)
-	preview    *core.Preview
-	lastError  *string
+	// The run state, under mu, in groups; what each place resets of them is in docs/development.md, "The engine's
+	// state" (and TestResetTable).
+	mu        sync.Mutex
+	cfg       core.Config
+	cfgGen    uint64 // counts the settings changes that reach the engine: a check that read older ones sends nothing (never reset)
+	cur       *run
+	art       *artwork.Artwork
+	webs      []*webState // the web players (web.go): fixed in New; only a problem is under e.mu
+	work      runWork     // the run's watches and remotes, and whether it rests
+	disc      discordConn
+	discGen   uint64   // counts the Discord connections dropped for new settings: an attempt of an older one is let go (never reset)
+	mode      linkMode // the link mode of the file that plays
+	backoff   sendBackoff
+	clears    clearState
+	chk       checkState // what the check decides on and changes (decide.go)
+	shown     shownStatus
+	lastError *string
 
-	hidden bool // the playing file is on the user's "don't show" list
+	wake   chan struct{} // makes the loop check at once (the window opened)
+	nudges nudger        // early checks after mpv or IINA reported a change (events.go)
 
 	// the counts kept for the window (stats.go): what was shown and for how long; the key only tells videos apart
 	stats     Stats
@@ -321,18 +373,16 @@ func (e *Engine) startLocked() (*run, core.Config) {
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &run{ctx: ctx, cancel: cancel}
 	e.cur = r
-	e.mode, e.backoff = linkMode{}, sendBackoff{}
-	e.chk.prev, e.shown, e.disc.warned, e.chk.player = nil, false, false, ""
-	e.chk.pause.since, e.chk.pause.cleared, e.preview, e.hidden = time.Time{}, false, nil, false // paused: stop left it false
+	e.mode, e.backoff, e.clears = linkMode{}, sendBackoff{}, clearState{}
+	e.chk.newRun()
+	e.shown.newRun()
+	e.disc.newRun() // the connection: stop let it go
 	e.clearWebProblems()
-	e.disc.refused = false
-	e.lastError, e.nowPlaying, e.why = nil, nil, nil
-	e.chk.resend, e.chk.live, e.chk.missed = false, false, false
-	e.clearStuck, e.clearedAt = false, time.Time{}
-	e.chk.recheck = recheckState{}
+	e.lastError = nil
 	cfg := e.cfg
 	e.art = e.newArtwork(cfg)
-	e.remotes, e.stopRemote, e.resting = nil, nil, false // the first check starts them (unless it rests)
+	e.work.dropRemotes() // the first check starts them (unless it rests)
+	e.work.resting = false
 	e.startPlayerWatch(r)
 	e.startShareWatch(r, cfg)
 	return r, cfg
@@ -350,26 +400,26 @@ func (e *Engine) newArtwork(cfg core.Config) *artwork.Artwork {
 
 // startPlayerWatch starts the player watch of run r (watchPlayers), ending the one before (e.mu held).
 func (e *Engine) startPlayerWatch(r *run) {
-	if e.stopWatch != nil {
-		e.stopWatch()
+	if e.work.stopWatch != nil {
+		e.work.stopWatch()
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
-	e.stopWatch = cancel
+	e.work.stopWatch = cancel
 	Go(e.log, "The player watch", func() { e.watchPlayers(ctx) })
 }
 
 // startShareWatch starts the screen-share watch of run r when streamTitle is "auto", ending the one before (e.mu
 // held): a stream that begins or ends then shows at once, not at the next check.
 func (e *Engine) startShareWatch(r *run, cfg core.Config) {
-	if e.stopShare != nil {
-		e.stopShare()
-		e.stopShare = nil
+	if e.work.stopShare != nil {
+		e.work.stopShare()
+		e.work.stopShare = nil
 	}
 	if cfg.StreamTitle != core.StreamAuto {
 		return
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
-	e.stopShare = cancel
+	e.work.stopShare = cancel
 	Go(e.log, "The screen share watch", func() { e.watchSharing(ctx, e.Wake) })
 }
 
@@ -400,12 +450,10 @@ func (e *Engine) stop() {
 	}
 	var save *statWrite
 	e.locked(func(*pendingLog) {
-		e.disc.rpc, e.disc.ready, e.disc.connecting = nil, false, false // warned and refused stay until the next start
-		e.shown, e.chk.prev, e.chk.resend = false, nil, false
-		e.nowPlaying, e.preview = nil, nil
-		e.chk.pause, e.hidden = pauseState{}, false
-		e.remotes, e.stopRemote, e.resting = nil, nil, false // their runs ended with the run's context
-		e.stopWatch, e.stopShare = nil, nil                  // so did the watches
+		e.disc.stopped()
+		e.chk.dropPlayback()
+		e.shown.forget()
+		e.work = runWork{} // the watches and remotes ended with the run's context
 		save = e.statSnapshot(time.Now())
 		if save == nil {
 			save = e.statLast // a write another goroutine took but has not finished: wait for it, so Quit loses nothing
@@ -457,35 +505,66 @@ func (e *Engine) Status() Status {
 		s.Paused = e.chk.pause.paused
 		s.PlayerAnswers = e.chk.player != ""
 		s.Player = e.chk.player
-		s.NowPlaying = e.nowPlaying
-		if e.nowPlaying != nil {
-			s.Why, s.Match = e.why, e.match
+		s.NowPlaying = e.shown.nowPlaying
+		if e.shown.nowPlaying != nil {
+			s.Why, s.Match = e.shown.why, e.shown.match
 		}
 		s.PauseCleared = e.chk.pause.cleared
-		s.Hidden = e.hidden
-		s.Preview = e.preview
+		s.Hidden = e.shown.hidden
+		s.Preview = e.shown.preview
 		hints := e.webHints()
-		for _, r := range e.remotes {
+		for _, r := range e.work.remotes {
 			if p := r.w.Problem(); p != "" {
 				hints = append(hints, p)
 			}
 		}
 		s.Hint = strings.Join(hints, " ")
-		s.Resting = e.resting
+		s.Resting = e.work.resting
 	}
 	return s
 }
 
-// Go runs fn on a goroutine of its own and keeps a panic in it from ending the program: the panic is logged, named by
-// what, and only that goroutine ends (the check loop already does the same for a check). Everything the program runs
-// in the background goes through it, so a crash leaves a line in the log instead of a tray icon that vanished.
+// Go runs fn on a goroutine of its own through Safe: a panic in it is logged and only that goroutine ends (the check
+// loop does the same for a check). Everything the program runs in the background goes through it, so a crash leaves a
+// line in the log instead of a tray icon that vanished.
 func Go(log func(level slog.Level, msg string), what string, fn func()) {
-	go func() {
-		defer func() {
-			if p := recover(); p != nil && log != nil {
-				log(slog.LevelError, fmt.Sprintf("%s stopped after an error: %v", what, p))
-			}
-		}()
-		fn()
+	go Safe(log, what, fn)
+}
+
+// Safe runs fn and keeps a panic in it from ending the program: the panic is logged at ERROR, named by what, with
+// where it happened (panicSite), and Safe returns. The program's tray actions and a click on a notification run
+// through it, so a crash in one ends only that action.
+func Safe(log func(level slog.Level, msg string), what string, fn func()) {
+	defer func() {
+		if p := recover(); p != nil && log != nil {
+			log(slog.LevelError, fmt.Sprintf("%s stopped after an error: %v (at %s)", what, p, panicSite()))
+		}
 	}()
+	fn()
+}
+
+// panicFrames is how many functions a logged panic names.
+const panicFrames = 4
+
+// panicSite names where the panic being recovered happened: the functions on the stack from the one that panicked
+// towards Safe, at most panicFrames, each by its package-qualified name and line. No file path: the log goes into
+// Copy diagnostics. Called by Safe's deferred function only.
+func panicSite() string {
+	pc := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pc[:runtime.Callers(3, pc)]) // past Callers, panicSite and Safe's deferred function
+	var out []string
+	for len(out) < panicFrames {
+		f, more := frames.Next()
+		if strings.HasSuffix(f.Function, "/internal/engine.Safe") {
+			break // what called Safe is not where it went wrong
+		}
+		if f.Function != "" && !strings.HasPrefix(f.Function, "runtime.") { // the panic itself, a nil pointer, an index
+			name := f.Function[strings.LastIndex(f.Function, "/")+1:]
+			out = append(out, fmt.Sprintf("%s:%d", name, f.Line))
+		}
+		if !more {
+			break
+		}
+	}
+	return strings.Join(out, " < ")
 }

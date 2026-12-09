@@ -13,7 +13,7 @@ import (
 var errStale = errors.New("the run has ended")
 
 // clearStatus asks Discord to take the status down and returns its answer. Called with e.mu released (Discord is
-// asked without it); it takes e.mu for the bookkeeping, sets clearedAt when Discord took the clear, runs result
+// asked without it); it takes e.mu for the bookkeeping, sets clears.at when Discord took the clear, runs result
 // with e.mu held, and releases e.mu before it returns. The caller logs. A run that ended meanwhile (r is no longer
 // the current one) books nothing: the state belongs to the next run by then, and errStale says so.
 func (e *Engine) clearStatus(r *run, c *discord.Client, result func(err error)) error {
@@ -24,13 +24,13 @@ func (e *Engine) clearStatus(r *run, c *discord.Client, result func(err error)) 
 		return errStale
 	}
 	if err == nil {
-		e.clearedAt = time.Now()
+		e.clears.at = time.Now()
 	}
 	result(err)
 	return err
 }
 
-// logClearResult logs a failed clear once until one works (clearStuck; e.mu released), and reports whether the
+// logClearResult logs a failed clear once until one works (clears.stuck; e.mu released), and reports whether the
 // clear failed.
 func (e *Engine) logClearResult(err error, first bool) (failed bool) {
 	if err != nil && first {
@@ -54,8 +54,8 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 	if clear != nil {
 		first := false
 		err := e.clearStatus(r, clear, func(err error) {
-			first = err != nil && !e.clearStuck
-			e.clearStuck = err != nil
+			first = err != nil && !e.clears.stuck
+			e.clears.stuck = err != nil
 		})
 		if err == errStale {
 			return
@@ -75,12 +75,12 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 	if e.cur != r {
 		return
 	}
-	e.hidden = hidden
+	e.shown.hidden = hidden
 	// A clear Discord did not take is tried again at the next check, unless that connection is gone meanwhile: then
 	// Discord dropped the status with it.
-	e.shown = shown && failed && e.disc.rpc == clear
-	e.chk.prev, e.chk.resend, e.nowPlaying, e.preview = nil, false, nil, nil
-	e.chk.pause = pauseState{}
+	e.shown.up = shown && failed && e.disc.rpc == clear
+	e.chk.dropPlayback()
+	e.shown.nowPlaying, e.shown.preview = nil, nil
 	e.lastError = nil // an error about a status that is no longer wanted says nothing any more
 }
 
@@ -93,10 +93,11 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 func (e *Engine) clearWhenPausedLong(r *run, rpc *discord.Client, minutes int) {
 	first := false
 	err := e.clearStatus(r, rpc, func(err error) {
-		first = err != nil && !e.clearStuck
-		e.clearStuck = err != nil
+		first = err != nil && !e.clears.stuck
+		e.clears.stuck = err != nil
 		if err == nil {
-			e.chk.pause.cleared, e.shown, e.preview = true, false, nil
+			e.chk.pause.cleared = true
+			e.shown.takenDown()
 		}
 	})
 	if err == errStale || e.logClearResult(err, first) {
