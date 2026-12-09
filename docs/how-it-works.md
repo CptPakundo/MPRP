@@ -7,7 +7,8 @@ covers and episode names come from, and how each player is read. Every setting w
 
 ## The window and the menu
 **The tray menu** (Windows) and **the menu bar menu** (macOS) hold:
-- a status line (what plays, or what is missing: "No player found", "Nothing playing", "Waiting for Discord");
+- a status line (what plays, or why nothing shows: "No player found", "Nothing playing", "On your Never show list",
+  "Waiting for Discord");
 - **Open settings**;
 - **Show on Discord** / **Stop showing on Discord**;
 - **Hide what I'm watching** (ticked when on);
