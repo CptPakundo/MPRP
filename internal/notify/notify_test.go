@@ -217,6 +217,9 @@ func TestSlowServiceIsAskedOnce(t *testing.T) {
 		t.Fatalf("%d Notify calls, want 1", got)
 	}
 	f.setDelay(0)
+	// The usual time limit again: on a busy computer the fake bus may still be sending the late answer, and the
+	// short limit was there only for the slow call above.
+	timeout = saved
 	if !n.Show("fast", "text") || len(f.messages()) != 2 {
 		t.Error("the next notification was not shown")
 	}
