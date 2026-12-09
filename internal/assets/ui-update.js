@@ -133,8 +133,9 @@
   watchAlive();
   api('state').then((m) => {
     fill(m); paint(m.status);
-    // the changelog shows once for each new version (a new install too); the version button shows it any time
-    if (m.app.seenVersion !== m.version) { showChangelog(false); later(async () => { try { model = await api('save', { app: { seenVersion: m.version } }); } catch (_) {} }); }
+    // the changelog shows once for each new version; the version button shows it any time. A new install shows the welcome card
+    // instead (an install from before it counts as having seen it), so only the version is noted there.
+    if (m.app.seenVersion !== m.version) { if (m.app.welcomeSeen) showChangelog(false); later(async () => { try { model = await api('save', { app: { seenVersion: m.version } }); } catch (_) {} }); }
     showUpdate(m.update, false);
   }).catch((e) => { document.body.replaceChildren(el('main', {}, el('p', { textContent: 'Could not reach the program: ' + e.message }))); });
   timers = [setInterval(poll, POLL_MS), setInterval(pollLog, LOG_POLL_MS), setInterval(pollConns, CONNS_POLL_MS)];

@@ -41,7 +41,9 @@ func TestTrayTooltip(t *testing.T) {
 	}{
 		{engine.Status{}, "MPRP - Not showing on Discord"},
 		{engine.Status{Running: true, NowPlaying: &title}, "MPRP - Sample Show S01E02"},
-		{engine.Status{Running: true, Discord: "standby"}, "MPRP - Ready"},
+		{engine.Status{Running: true, Discord: "standby"}, "MPRP - No player found"},
+		{engine.Status{Running: true, Discord: "connected"}, "MPRP - No player found"},
+		{engine.Status{Running: true, Discord: "connected", PlayerAnswers: true}, "MPRP - Nothing playing"},
 		{engine.Status{Running: true, Discord: "waiting"}, "MPRP - Waiting for Discord"},
 		{engine.Status{Running: true, NowPlaying: &long}, ("MPRP - " + long)[:62]},
 	} {

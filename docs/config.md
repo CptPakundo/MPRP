@@ -198,7 +198,7 @@ whether you are signed in).
 | `plexKey` | `""` | The `plexJwt` sign-in: this install's private signing key for Plex. A secret, like `plexToken`; removed by **Sign out**. |
 | `stremioKey` | `""` | **Sign in to Stremio:** the key of the account's session. Empty: Stremio is not followed and its servers are never contacted. **Sign out** ends the session on Stremio's side and removes it. |
 | `jellyfinToken`, `jellyfinUser`, `jellyfinUserName`, `jellyfinServerName`, `jellyfinProduct`, `jellyfinDevice` | `""` | **Jellyfin / Emby** sign-in: the server's access token, the user's id and name, the server's name, whether it is Jellyfin or Emby, and this install's device id (made at the first sign-in, kept by **Sign out** and **Restore defaults**). Empty `jellyfinToken`: the server is never contacted. **Sign out** and **Restore defaults** end the session on the server and remove the sign-in; `jellyfinDevice` is kept. A password is sent to your own server once and never stored. |
-| `seenVersion` | (none) | Under `"app"`: the version whose changes the window last showed; a different version (an update, a new install) shows its changes once. **Restore defaults** keeps it. |
+| `seenVersion` | (none) | Under `"app"`: the version whose changes the window last showed; a different version (an update) shows its changes once. A new install notes the version without showing them, as the welcome card greets it. **Restore defaults** keeps it. |
 | `welcomeSeen` | `false` | Under `"app"`: whether the first-run welcome card was closed. **Restore defaults** shows the card again. |
 
 ## For testing

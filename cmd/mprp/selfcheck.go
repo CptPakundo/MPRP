@@ -86,11 +86,11 @@ func discordLines(running bool, s engine.Status) []checkItem {
 	case !s.Running:
 		return line("ok", "Discord is running. Show on Discord is off.")
 	case s.Discord == "connected":
-		return line("ok", "Discord is running and connected.")
+		return line("ok", "Discord is running and connected. Not on your profile? In Discord, turn on Share my activity (User Settings > Activity Privacy).")
 	case s.Discord == "waiting":
 		return line("problem", "Discord is running, but did not take the connection yet.")
 	}
-	return line("ok", "Discord is running. It is contacted once something plays.")
+	return line("ok", "Discord is running. It is contacted once something plays. Not on your profile? In Discord, turn on Share my activity (User Settings > Activity Privacy).")
 }
 
 // noPlayerHint names the players of the running system, and what to do when none answers.

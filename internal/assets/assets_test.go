@@ -76,6 +76,47 @@ func TestPageBehaviour(t *testing.T) {
 	t.Logf("%s", out)
 }
 
+// The start of the page: a new install (the welcome card shows) saves the version and shows no What's new box over the
+// card; an update (the card was seen) shows the box once and saves the version.
+func TestPageStartShowsWhatsNewOnlyAfterAnUpdate(t *testing.T) {
+	node, err := exec.LookPath("node")
+	if err != nil {
+		t.Skip("node is not installed; the page's script cannot be run here")
+	}
+	dir := t.TempDir()
+	for _, c := range []struct {
+		name, seen  string
+		welcomeSeen bool
+	}{
+		{"first-run", "", false},
+		{"update", "", true}, // an install from before changelogs: counted as having seen the welcome card
+	} {
+		state := map[string]any{
+			"version": "0.0.0", "schema": store.SectionsFor("windows"), "os": "windows", "values": map[string]any{},
+			"app":       map[string]any{"seenVersion": c.seen, "welcomeSeen": c.welcomeSeen},
+			"status":    map[string]any{"running": true, "discord": "connected", "playerAnswers": true, "player": "MPC-HC"},
+			"autoStart": false, "dataDir": "", "update": nil, "stats": nil, "tray": false,
+			"changelog": []any{map[string]any{"version": "9.9.9", "date": "2026-01-01", "items": []string{"A sample change"}}},
+		}
+		b, err := json.Marshal(state)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files := map[string]string{"ui.html": UI, "ui.js": JS, c.name + ".json": string(b)}
+		for n, text := range files {
+			if err := os.WriteFile(filepath.Join(dir, n), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := exec.Command(node, filepath.Join("testdata", "page_test.js"), filepath.Join(dir, "ui.html"), filepath.Join(dir, "ui.js"),
+			filepath.Join(dir, c.name+".json"), filepath.Join("..", "core", "testdata", "lines.json"), c.name).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", c.name, err, out)
+		}
+		t.Logf("%s", out)
+	}
+}
+
 // The page policy (script-src 'self', style-src 'self') allows no inline script or style: the markup must hold none,
 // and must load the two files the server serves. The script reads the token from the meta tag.
 func TestPageHasNoInlineCode(t *testing.T) {

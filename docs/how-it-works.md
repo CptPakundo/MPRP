@@ -7,7 +7,7 @@ covers and episode names come from, and how each player is read. Every setting w
 
 ## The window and the menu
 **The tray menu** (Windows) and **the menu bar menu** (macOS) hold:
-- a status line (what plays, or what is missing);
+- a status line (what plays, or what is missing: "No player found", "Nothing playing", "Waiting for Discord");
 - **Open settings**;
 - **Show on Discord** / **Stop showing on Discord**;
 - **Hide what I'm watching** (ticked when on);
@@ -68,7 +68,7 @@ tray.
   back.
 - **Fallbacks.** If Discord ever rejects the Watching format for a title, that title gets a basic status instead. A
   status Discord does not take at all is tried again after a growing wait (5 seconds, up to a minute).
-- **What's new.** After an update (and on a new install) the window shows the new version's changes once; the version
+- **What's new.** After an update the window shows the new version's changes once (a new install shows the welcome card instead); the version
   number at the bottom of the window shows every version's.
 - **Updates.** The program looks for a new version as it starts and every six hours, and asks or installs it by itself:
   see [Troubleshooting > Updates](troubleshooting.md#updates).

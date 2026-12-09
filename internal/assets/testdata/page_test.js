@@ -1,12 +1,13 @@
 'use strict';
 // Behaviour tests for the settings page's script (ui.js), run by TestPageBehaviour (assets_test.go) with Node.js:
-//   node page_test.js <ui.html> <ui.js> <state.json> <lines.json>
+//   node page_test.js <ui.html> <ui.js> <state.json> <lines.json> [first-run|update]
+// With the last argument only the start is checked: the What's new box and the version saved (see below).
 // ui.js runs in a small fake DOM built from ui.html, with a stubbed fetch that plays the program's local API. It
 // prints one line per check and exits 1 when one fails.
 const fs = require('fs');
 const vm = require('vm');
 
-const [htmlPath, jsPath, statePath, linesPath] = process.argv.slice(2);
+const [htmlPath, jsPath, statePath, linesPath, startup] = process.argv.slice(2);
 
 // ---- a small DOM: enough of it for ui.js ------------------------------------------------------------------------
 const camel = (s) => s.replace(/-([a-z])/g, (m, c) => c.toUpperCase());
@@ -247,6 +248,20 @@ const lastSave = () => saves()[saves().length - 1];
 const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.value = v; el.dispatch('change'); };
 
 (async () => {
+  // Only the start: a new install (the welcome card shows) notes the version and shows no What's new box; an update
+  // (the welcome card was seen) shows the box once and notes the version.
+  if (startup) {
+    const welcomeShown = await until(() => !$('welcome').classList.contains('hidden'), 1000);
+    const wantWelcome = startup === 'first-run';
+    await until(() => saves().length > 0, 1000);
+    await sleep(300);
+    const box = () => doc.querySelector('.dlg-back');
+    check(welcomeShown === wantWelcome, startup + ': the welcome card ' + (wantWelcome ? 'shows' : 'stays closed'));
+    check(wantWelcome ? !box() : !!box() && box().textContent.includes("What's new in 9.9.9"), startup + ': the What\'s new box ' + (wantWelcome ? 'does not cover the welcome card' : 'shows'), box() && box().textContent);
+    check(saves().length === 1 && JSON.stringify(saves()[0].body) === '{"app":{"seenVersion":"0.0.0"}}', startup + ': the version is saved', saves().map((c) => c.body));
+    process.exit(failed ? 1 : 0);
+  }
+
   // 1. the shared table of text lines
   const tab = JSON.parse(fs.readFileSync(linesPath, 'utf8'));
   const L = vm.runInContext('MPRP_LINES', ctx);
