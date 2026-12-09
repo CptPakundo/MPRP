@@ -2,6 +2,7 @@ package store
 
 import (
 	"errors"
+	"log/slog"
 	"os"
 	"strings"
 	"testing"
@@ -138,7 +139,7 @@ func TestBrokenCopyFailureIsLogged(t *testing.T) {
 	dir := t.TempDir()
 	s := openStore(t, dir)
 	var lines []string
-	s.Log = func(level, msg string) { lines = append(lines, level+": "+msg) }
+	s.Log = func(level slog.Level, msg string) { lines = append(lines, level.String()+": "+msg) }
 	s.readFile = func(string) ([]byte, error) { return []byte("not json"), nil }
 	if err := os.RemoveAll(dir); err != nil { // the folder is gone: the copy cannot be written
 		t.Fatal(err)

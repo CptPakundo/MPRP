@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"runtime"
 	"slices"
@@ -183,7 +184,7 @@ func reaches(ctx context.Context, targets []target) []bool {
 	var wg sync.WaitGroup
 	for i, t := range targets {
 		wg.Add(1)
-		engine.Go(func(string, string) {}, "A reachability check", func() {
+		engine.Go(func(slog.Level, string) {}, "A reachability check", func() {
 			defer wg.Done()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.url, nil)
 			if err != nil {

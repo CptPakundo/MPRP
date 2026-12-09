@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
@@ -103,7 +104,7 @@ func TestSignOutAllTellsEveryService(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var logs []string
-	lg := func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }
+	lg := func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	a := &app{st: st, eng: eng, log: lg,
 		plex: &plexAccount{st: st, eng: eng, log: lg, tv: f.URL, every: servicesCheckEvery,

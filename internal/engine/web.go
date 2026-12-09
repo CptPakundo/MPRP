@@ -2,6 +2,7 @@ package engine
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -70,7 +71,7 @@ func (e *Engine) fetchWeb(ctx context.Context, cfg core.Config, name string) *co
 	in, _, problem := w.query(ctx, cfg)
 	e.locked(func(out *pendingLog) {
 		if problem != w.problem && problem != "" {
-			out.add("WARN", problem)
+			out.add(slog.LevelWarn, problem)
 		}
 		w.problem = problem
 	})

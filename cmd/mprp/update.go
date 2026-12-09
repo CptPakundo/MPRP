@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,16 +96,16 @@ func (a *app) checkUpdates(manual bool) (*updater.Info, error) {
 		return r, nil
 	}
 	a.upd.set(r)
-	a.log("INFO", fmt.Sprintf("Update available: %s (you have %s).", r.Latest, version))
+	a.log(slog.LevelInfo, fmt.Sprintf("Update available: %s (you have %s).", r.Latest, version))
 	if a.autoInstall() || manual || a.windows.Load() > 0 {
 		// installed by itself at a quiet moment (it says so afterwards instead), or the window says it
 		return r, nil
 	}
 	if a.upd.firstNotice(r.Latest) {
 		if a.notify("MPRP "+r.Latest+" is available", "You have "+version+". Click here to see what's new and install it.") {
-			a.log("INFO", "Showed an update notice.")
+			a.log(slog.LevelInfo, "Showed an update notice.")
 		} else {
-			a.log("WARN", "The update notice was not shown (no notifications here, or the system refused it).")
+			a.log(slog.LevelWarn, "The update notice was not shown (no notifications here, or the system refused it).")
 		}
 	}
 	return r, nil
@@ -168,10 +169,10 @@ func (a *app) autoInstall() bool {
 				return // gone meanwhile: a check found nothing newer, or the settings were restored
 			}
 			latest := i.Latest
-			a.log("INFO", "Installing "+latest+" by itself (Install updates automatically is on).")
+			a.log(slog.LevelInfo, "Installing "+latest+" by itself (Install updates automatically is on).")
 			marker := filepath.Join(a.st.Dir, autoMarker)
 			if err := os.WriteFile(marker, []byte(version), 0o644); err != nil {
-				a.log("WARN", "Could not leave the automatic-update marker ("+err.Error()+"): the new version starts with its window.")
+				a.log(slog.LevelWarn, "Could not leave the automatic-update marker ("+err.Error()+"): the new version starts with its window.")
 			}
 			err := a.installUpdate(quiet)
 			if err == nil {
@@ -179,10 +180,10 @@ func (a *app) autoInstall() bool {
 			}
 			_ = os.Remove(marker)
 			if errors.Is(err, errNotQuiet) {
-				a.log("INFO", "Something started while "+latest+" was downloaded: the update waits for the next quiet moment.")
+				a.log(slog.LevelInfo, "Something started while "+latest+" was downloaded: the update waits for the next quiet moment.")
 				continue
 			}
-			a.log("WARN", "The automatic update to "+latest+" failed: "+err.Error()+" The next check tries again.")
+			a.log(slog.LevelWarn, "The automatic update to "+latest+" failed: "+err.Error()+" The next check tries again.")
 			return
 		}
 	})
@@ -249,7 +250,7 @@ func (u *updates) due(now time.Time) bool {
 func (a *app) scheduleUpdateChecks() {
 	engine.Go(a.log, "The update check", func() {
 		if err := tryCheck(func() error { _, err := a.checkUpdates(false); return err }, firstRetries, time.Sleep); err != nil {
-			a.log("WARN", "Update check failed: "+err.Error())
+			a.log(slog.LevelWarn, "Update check failed: "+err.Error())
 		}
 		for range time.Tick(checkLook) {
 			if a.upd.due(time.Now()) {
@@ -300,7 +301,7 @@ func (a *app) installUpdate(quiet func() bool) error {
 	if info == nil || !info.Newer {
 		return errors.New("You already have the latest version.")
 	}
-	a.log("INFO", fmt.Sprintf("Downloading %s...", info.Latest))
+	a.log(slog.LevelInfo, fmt.Sprintf("Downloading %s...", info.Latest))
 	next, err := updater.Download(nil, info, a.exePath())
 	if err != nil {
 		return err
@@ -319,7 +320,7 @@ func (a *app) installUpdate(quiet func() bool) error {
 func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver bool, err error) {
 	wasRunning := a.eng.Status().Running
 	a.eng.Stop()
-	a.log("INFO", "Update downloaded; restarting.")
+	a.log(slog.LevelInfo, "Update downloaded; restarting.")
 	a.removeIPCFiles()
 	// goOn puts this copy back to work when the new one cannot take over
 	goOn := func() {
@@ -331,17 +332,17 @@ func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver
 		}
 	}
 	if err := updater.Swap(a.exePath(), next); err != nil {
-		a.log("ERROR", "Update failed: "+err.Error())
+		a.log(slog.LevelError, "Update failed: "+err.Error())
 		goOn()
 		return false, err
 	}
 	child, err := a.upd.system().start(a.exePath(), "--after-update")
 	if err != nil {
 		if rerr := updater.Restore(a.exePath()); rerr != nil {
-			a.log("ERROR", "The old version could not be put back: "+rerr.Error())
+			a.log(slog.LevelError, "The old version could not be put back: "+rerr.Error())
 		}
 		err = fmt.Errorf("The new version could not be started: %v", err)
-		a.log("ERROR", "Update failed: "+err.Error())
+		a.log(slog.LevelError, "Update failed: "+err.Error())
 		goOn()
 		return false, err
 	}
@@ -403,19 +404,19 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 		leave(0)
 		return
 	}
-	a.log("ERROR", "The new version "+latest+" did not start. Going back to "+version+".")
+	a.log(slog.LevelError, "The new version "+latest+" did not start. Going back to "+version+".")
 	_ = child.Kill() // it may hang instead of having ended; its file can only be moved once it is gone
 	select {
 	case <-gone:
 	case <-time.After(childGoneWait):
 	}
 	if err := updater.Restore(a.exePath()); err != nil {
-		a.log("ERROR", "The old version could not be put back: "+err.Error())
+		a.log(slog.LevelError, "The old version could not be put back: "+err.Error())
 		leave(1)
 		return
 	}
 	if err := os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte(latest), 0o644); err != nil {
-		a.log("ERROR", "Could not note that "+latest+" failed ("+err.Error()+"): the next check may offer it again.")
+		a.log(slog.LevelError, "Could not note that "+latest+" failed ("+err.Error()+"): the next check may offer it again.")
 	}
 	_ = os.Remove(filepath.Join(a.st.Dir, autoMarker))
 	args := []string{"--update-failed"}
@@ -423,7 +424,7 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 		args = append(args, "--background") // it updated itself in the background, so it comes back there
 	}
 	if _, err := sys.start(a.exePath(), args...); err != nil {
-		a.log("ERROR", "The old version is back in place but could not be started: "+err.Error())
+		a.log(slog.LevelError, "The old version is back in place but could not be started: "+err.Error())
 		leave(1)
 		return
 	}

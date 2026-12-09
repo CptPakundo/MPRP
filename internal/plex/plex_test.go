@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -232,7 +233,7 @@ func TestWatcherSharedServer(t *testing.T) {
 	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
 	var logs []string
 	w := &Watcher{Client: &Client{ClientID: "test-client", TVBase: tv.URL, ResourcesBase: tv.URL}, Token: "account-token", Account: 12345, Server: "srv-b",
-		Log: func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }, now: clock}
+		Log: func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }, now: clock}
 	if w.Now() != nil {
 		t.Fatal("nothing before connecting")
 	}

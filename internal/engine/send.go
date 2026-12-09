@@ -2,6 +2,7 @@ package engine
 
 import (
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/artwork"
@@ -51,7 +52,7 @@ func (e *Engine) sendFailed(r *run, rpc *discord.Client, st stamp, msg string, o
 	e.backoff.fails++
 	e.backoff.at = time.Now().Add(min(wait, sendBackoffCap*e.pace.retryAfter))
 	if !again {
-		out.add("ERROR", "Failed to update the status: "+msg)
+		out.add(slog.LevelError, "Failed to update the status: "+msg)
 	}
 }
 
@@ -98,7 +99,7 @@ func (e *Engine) logShown(info *core.Info, cfg *core.Config, b built) {
 		word = "Playing"
 	}
 	if cfg.HideTitle {
-		e.log("INFO", fmt.Sprintf("%s: (title hidden)", word))
+		e.log(slog.LevelInfo, fmt.Sprintf("%s: (title hidden)", word))
 		return
 	}
 	tag := ""
@@ -110,5 +111,5 @@ func (e *Engine) logShown(info *core.Info, cfg *core.Config, b built) {
 	if b.fromFolder {
 		src += ", show name from its folder"
 	}
-	e.log("INFO", fmt.Sprintf("%s: %s%s (%s)", word, b.display, tag, src))
+	e.log(slog.LevelInfo, fmt.Sprintf("%s: %s%s (%s)", word, b.display, tag, src))
 }

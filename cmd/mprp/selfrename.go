@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -70,28 +71,28 @@ func renameTarget(goos, goarch, exe string) string {
 //   - other bytes: both stay as they are, and the start says so in the log.
 //
 // A folder that cannot be written to (Program Files without the rights) leaves the file as it is, with a warning.
-func renameProgramFile(goos, goarch, exe string) (now, level, msg string) {
+func renameProgramFile(goos, goarch, exe string) (now string, level slog.Level, msg string) {
 	to := renameTarget(goos, goarch, exe)
 	if to == "" {
-		return exe, "", ""
+		return exe, slog.LevelInfo, ""
 	}
 	name := filepath.Base(to)
 	if _, err := os.Lstat(to); err == nil {
 		if !sameContent(exe, to) {
-			return exe, "INFO", "The program file keeps its former name " + filepath.Base(exe) + ": a different " + name + " is already in its folder."
+			return exe, slog.LevelInfo, "The program file keeps its former name " + filepath.Base(exe) + ": a different " + name + " is already in its folder."
 		}
 		old := exe + ".old"
 		_ = os.Remove(old)
 		if err := os.Rename(exe, old); err != nil {
-			return exe, "WARN", "The program file " + filepath.Base(exe) + " is a second copy of " + name + " next to it but could not be moved aside: " + err.Error()
+			return exe, slog.LevelWarn, "The program file " + filepath.Base(exe) + " is a second copy of " + name + " next to it but could not be moved aside: " + err.Error()
 		}
 		_ = os.Remove(old) // Linux lets a running program's file go; on Windows it goes at the next start
-		return to, "INFO", "The program file " + filepath.Base(exe) + " was a second copy of " + name + " next to it, so the program now runs as " + name + "; shortcuts made to the old name need making again."
+		return to, slog.LevelInfo, "The program file " + filepath.Base(exe) + " was a second copy of " + name + " next to it, so the program now runs as " + name + "; shortcuts made to the old name need making again."
 	}
 	if err := renameNoReplace(exe, to); err != nil {
-		return exe, "WARN", "Could not rename the program file to " + name + " (" + err.Error() + "); it keeps working under its former name."
+		return exe, slog.LevelWarn, "Could not rename the program file to " + name + " (" + err.Error() + "); it keeps working under its former name."
 	}
-	return to, "INFO", "The program file was renamed to " + name + " (the program's new name); shortcuts made to the old name need making again."
+	return to, slog.LevelInfo, "The program file was renamed to " + name + " (the program's new name); shortcuts made to the old name need making again."
 }
 
 // sameContent says whether the files a and b hold the same bytes (a program file is a few MB).
@@ -143,7 +144,7 @@ func (a *app) followName() {
 		a.setExe(now)
 		setProgramFile(now)
 		if note := followRunEntry(old, now); note != "" {
-			a.log("INFO", note)
+			a.log(slog.LevelInfo, note)
 		}
 	}
 	removeFormerLeftovers(runtime.GOOS, runtime.GOARCH, now)

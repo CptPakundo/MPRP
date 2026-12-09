@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 	"testing"
@@ -17,7 +18,7 @@ func TestEpisodeStepsSaveAndLog(t *testing.T) {
 		var logged []string
 		a := New(&cfg, Options{
 			Client: &http.Client{Transport: &fakeAnimeCatalogs{jikanUp: up}},
-			Log:    func(level, msg string) { logged = append(logged, level+" "+msg) },
+			Log:    func(level slog.Level, msg string) { logged = append(logged, level.String()+" "+msg) },
 		})
 		j := a.newLookupJob(sagaEpisode(5))
 		ep := j.episode(sagaHit())

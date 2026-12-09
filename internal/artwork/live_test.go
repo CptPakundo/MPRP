@@ -3,6 +3,7 @@ package artwork
 import (
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"testing"
 	"time"
@@ -42,7 +43,7 @@ func TestLiveCatalogs(t *testing.T) {
 		var a *Artwork
 		for try := 1; ; try++ {
 			if a == nil {
-				a = New(&cfg, Options{Log: func(level, msg string) { t.Logf("%s: %s", level, msg) }})
+				a = New(&cfg, Options{Log: func(level slog.Level, msg string) { t.Logf("%s: %s", level, msg) }})
 			}
 			err := f(a)
 			if !pending(err) {
@@ -162,7 +163,7 @@ func TestLiveCatalogs(t *testing.T) {
 		scfg.ArtworkSources, scfg.EpisodeSources, scfg.RichInfo, scfg.ArtworkWaitMs = []string{"cinemeta"}, []string{"cinemeta"}, false, 30000
 		var art *core.Art
 		ask(t, func(*Artwork) error {
-			a := New(&scfg, Options{Log: func(level, msg string) { t.Logf("%s: %s", level, msg) }})
+			a := New(&scfg, Options{Log: func(level slog.Level, msg string) { t.Logf("%s: %s", level, msg) }})
 			if art = a.Lookup(core.ParseMedia(named, &scfg, nil)); art == nil && a.unavail.Load() > 0 {
 				return &FetchError{Name: "TimeoutError", Msg: "Cinemeta did not answer"}
 			}

@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -123,7 +124,7 @@ func legacyStore(t *testing.T) (*Store, *[]string) {
 	}
 	s := openStore(t, dir)
 	var logs []string
-	s.Log = func(level, msg string) { logs = append(logs, level+" "+msg) }
+	s.Log = func(level slog.Level, msg string) { logs = append(logs, level.String()+" "+msg) }
 	return s, &logs
 }
 

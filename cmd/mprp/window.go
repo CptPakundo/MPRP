@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log/slog"
 	"runtime"
 	"sync/atomic"
 	"time"
@@ -82,7 +83,7 @@ func (a *app) windowClosed() {
 	w := a.win()
 	quitIfClosed := func() {
 		if a.opened.Load() == opened && closeQuits(a.windows.Load(), a.appWindow.Load(), inTray, a.quitting.Load(), w.goos) {
-			a.log("INFO", "The settings window was closed: quitting.")
+			a.log(slog.LevelInfo, "The settings window was closed: quitting.")
 			w.quit(a)
 		}
 	}
@@ -147,16 +148,16 @@ func (a *app) watchMinimise() {
 			a.inTray.Store(true) // its going is not the X: the program stays
 			if w.close(h) {
 				closedAt = time.Now()
-				a.log("INFO", "The settings window was minimized to the tray.")
+				a.log(slog.LevelInfo, "The settings window was minimized to the tray.")
 			} else {
 				a.inTray.Store(false)
-				a.log("WARN", "The settings window could not be closed to the tray; it stays minimized.")
+				a.log(slog.LevelWarn, "The settings window could not be closed to the tray; it stays minimized.")
 			}
 		}
 		// a close that did not happen (the window stands again, restored) must not keep the X from quitting later
 		if !closedAt.IsZero() && !min && time.Since(closedAt) >= w.closeFailedAfter && a.inTray.CompareAndSwap(true, false) {
 			closedAt = time.Time{}
-			a.log("INFO", "The settings window did not close to the tray; its X quits again.")
+			a.log(slog.LevelInfo, "The settings window did not close to the tray; its X quits again.")
 		}
 		wasMin = min
 	}

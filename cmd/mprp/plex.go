@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -22,7 +23,7 @@ type plexAccount struct {
 	approval
 	st      *store.Store
 	eng     *engine.Engine
-	log     func(level, msg string)
+	log     func(level slog.Level, msg string)
 	tv      string            // tests: replaces plex.tv
 	openURL func(string) bool // tests: replaces the browser
 	every   time.Duration     // how often the approval is checked (0 = every two seconds)
@@ -72,7 +73,7 @@ func (p *plexAccount) signIn() (map[string]any, error) {
 			func() (bool, string) { return p.check(wctx, c, pin, key) })
 	})
 	openPage(p.openURL, u)
-	p.log("INFO", "Waiting for the Plex sign-in to be approved in the browser.")
+	p.log(slog.LevelInfo, "Waiting for the Plex sign-in to be approved in the browser.")
 	return p.state(), nil
 }
 
@@ -125,7 +126,7 @@ func (p *plexAccount) check(ctx context.Context, c *plex.Client, pin *plex.Pin, 
 		return true, "Could not save the Plex sign-in: " + err.Error()
 	}
 	applySettings(p.st, p.eng)
-	p.log("INFO", "Signed in to Plex.")
+	p.log(slog.LevelInfo, "Signed in to Plex.")
 	if pick.ID == "" {
 		return true, "Signed in, but this Plex account has no server to follow."
 	}
@@ -172,7 +173,7 @@ func (p *plexAccount) choose(id string) error {
 				return err
 			}
 			applySettings(p.st, p.eng)
-			p.log("INFO", "Plex server changed.")
+			p.log(slog.LevelInfo, "Plex server changed.")
 			return nil
 		}
 	}
@@ -213,14 +214,14 @@ func (p *plexAccount) renew(ctx context.Context) {
 	}
 	key, err := plex.ParseDeviceKey(cfg.PlexKey)
 	if err != nil {
-		p.log("WARN", "The saved Plex key cannot be read; sign in to Plex again.")
+		p.log(slog.LevelWarn, "The saved Plex key cannot be read; sign in to Plex again.")
 		return
 	}
 	rctx, cancel := context.WithTimeout(ctx, serviceRequestWait)
 	defer cancel()
 	token, err := p.client(cfg.PlexClient).Refresh(rctx, key)
 	if err != nil {
-		p.log("WARN", "Could not renew the Plex sign-in ("+err.Error()+"); trying again later.")
+		p.log(slog.LevelWarn, "Could not renew the Plex sign-in ("+err.Error()+"); trying again later.")
 		return
 	}
 	// The check and the write happen under the saving lock, which a sign-out holds too: a sign-out between them
@@ -235,11 +236,11 @@ func (p *plexAccount) renew(ctx context.Context) {
 		return
 	}
 	if err != nil {
-		p.log("WARN", "Could not save the renewed Plex sign-in: "+err.Error())
+		p.log(slog.LevelWarn, "Could not save the renewed Plex sign-in: "+err.Error())
 		return
 	}
 	applySettings(p.st, p.eng)
-	p.log("INFO", "Plex sign-in renewed.")
+	p.log(slog.LevelInfo, "Plex sign-in renewed.")
 }
 
 // revoke ends the saved sign-in at plex.tv, when there is one and plex.tv answers (signing out, and Restore
@@ -252,7 +253,7 @@ func (p *plexAccount) revoke() {
 	ctx, cancel := context.WithTimeout(context.Background(), signOutWait)
 	defer cancel()
 	if err := p.client(cfg.PlexClient).SignOut(ctx, cfg.PlexToken); err != nil && !errors.Is(err, plex.ErrToken) {
-		p.log("WARN", fmt.Sprintf("plex.tv did not confirm the sign-out (%v); the sign-in is forgotten here anyway.", err))
+		p.log(slog.LevelWarn, fmt.Sprintf("plex.tv did not confirm the sign-out (%v); the sign-in is forgotten here anyway.", err))
 	}
 }
 

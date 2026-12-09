@@ -3,6 +3,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"slices"
 	"strconv"
 	"strings"
@@ -252,7 +253,7 @@ func (j *lookupJob) run(f *lookupFlight) {
 		defer func() {
 			if r := recover(); r != nil {
 				result = nil
-				a.log("WARN", "A cover lookup failed unexpectedly.") // no title: it could be private
+				a.log(slog.LevelWarn, "A cover lookup failed unexpectedly.") // no title: it could be private
 			}
 		}()
 		result = j.body()
@@ -268,7 +269,7 @@ func (j *lookupJob) run(f *lookupFlight) {
 		func() {
 			defer func() {
 				if r := recover(); r != nil {
-					a.log("WARN", "A cover lookup failed unexpectedly.")
+					a.log(slog.LevelWarn, "A cover lookup failed unexpectedly.")
 				}
 			}()
 			a.opts.OnResolved(result)
@@ -435,7 +436,7 @@ func (j *lookupJob) logEpisode(ep *core.ArtEpisode) {
 	if ep.Via != "" {
 		via = ` (looked up as "` + ep.Via + `")`
 	}
-	a.log("INFO", `Episode: "`+media.Title+`" `+id+` = "`+ep.Title+`" via `+ep.Source+via+`.`)
+	a.log(slog.LevelInfo, `Episode: "`+media.Title+`" `+id+` = "`+ep.Title+`" via `+ep.Source+via+`.`)
 }
 
 func pad2(n int) string {

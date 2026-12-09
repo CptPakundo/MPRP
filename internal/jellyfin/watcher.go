@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
@@ -114,9 +115,9 @@ func (w *Watcher) Run(ctx context.Context) {
 			b.Grow()
 		} else {
 			if !ok && !seen {
-				w.Log.Print("INFO", "Following your "+w.product()+" server.")
+				w.Log.Print(slog.LevelInfo, "Following your "+w.product()+" server.")
 			} else if !ok {
-				w.Log.Print("INFO", "Your "+w.product()+" server answers again.")
+				w.Log.Print(slog.LevelInfo, "Your "+w.product()+" server answers again.")
 			}
 			seen = true
 			w.SetProblem("", w.Log)

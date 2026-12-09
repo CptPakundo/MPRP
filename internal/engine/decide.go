@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"log/slog"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -104,7 +105,7 @@ func decide(s checkState, w world, o observation) decision {
 		if o.live {
 			word = "began: the status is sent as Playing, so Discord names the stream after the title."
 		}
-		d.log.add("INFO", "Discord's screen share "+word)
+		d.log.add(slog.LevelInfo, "Discord's screen share "+word)
 	}
 	update := n.notePlayback(o.info, &o.cfg, o.at)
 	if !update && streamBar(o.info, &o.cfg) != n.barShown {
@@ -137,9 +138,9 @@ func (s *checkState) notePlayer(info *core.Info, out *pendingLog) {
 	if player != s.player {
 		s.player = player
 		if player != "" {
-			out.add("INFO", player+" detected.")
+			out.add(slog.LevelInfo, player+" detected.")
 		} else {
-			out.add("INFO", "No player reachable (closed, or its web interface or IPC is off).")
+			out.add(slog.LevelInfo, "No player reachable (closed, or its web interface or IPC is off).")
 		}
 	}
 }

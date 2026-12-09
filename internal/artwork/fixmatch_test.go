@@ -2,6 +2,7 @@ package artwork
 
 import (
 	"io"
+	"log/slog"
 	"net/http"
 	"regexp"
 	"strings"
@@ -64,7 +65,7 @@ func TestLegacyLinesActAsBefore(t *testing.T) {
 	}
 	// a pinned cover that is no image address is not used, as before
 	var warned []string
-	a = New(&cfg, Options{Log: func(_, m string) { warned = append(warned, m) }})
+	a = New(&cfg, Options{Log: func(_ slog.Level, m string) { warned = append(warned, m) }})
 	if art := a.Lookup(core.ParseMedia("Other.mkv", &cfg, nil)); art != nil {
 		t.Errorf("a bad cover address was used: %+v", art)
 	}
@@ -241,7 +242,7 @@ func TestPinnedEntryFallsBack(t *testing.T) {
 		var logs []string
 		var mu sync.Mutex
 		before := fake.count("api.tvmaze.com")
-		art := New(&cfg, Options{Client: &http.Client{Transport: fake}, Log: func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }}).Lookup(media)
+		art := New(&cfg, Options{Client: &http.Client{Transport: fake}, Log: func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }}).Lookup(media)
 		if art == nil || art.Name != "Sample Show" || art.Poster != "https://img.example/found.jpg" {
 			t.Errorf("off %v: no fallback: %+v", off, art)
 		}
@@ -379,7 +380,7 @@ func TestOffsets(t *testing.T) {
 
 	var warned []string
 	cfg.MatchFixes = []core.MatchFix{{Match: "Sample Show", SeasonOffset: -5}}
-	a = New(&cfg, Options{Log: func(_, msg string) { warned = append(warned, msg) }})
+	a = New(&cfg, Options{Log: func(_ slog.Level, msg string) { warned = append(warned, msg) }})
 	if got, shifted := a.Offset(m); shifted || got != m || len(warned) != 1 {
 		t.Errorf("below 1: %+v %v %q", got, shifted, warned)
 	}

@@ -2,6 +2,7 @@ package artwork
 
 import (
 	"context"
+	"log/slog"
 	"net/url"
 	"regexp"
 	"strings"
@@ -64,7 +65,7 @@ func (j *lookupJob) letterboxd(base *core.Art) {
 		page, ok := a.letterboxdPage(p)
 		if page != "" {
 			base.Letterboxd = page
-			a.log("INFO", `Letterboxd page for "`+base.Name+`" found.`)
+			a.log(slog.LevelInfo, `Letterboxd page for "`+base.Name+`" found.`)
 			return
 		}
 		failed = failed || !ok

@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"log/slog"
 	"reflect"
 	"time"
 
@@ -112,10 +113,10 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 	e.chk.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
 
 	if need&reachPlayers != 0 {
-		out.add("INFO", "Settings changed. Looking for a player on "+lookingOn(cfg)+".")
+		out.add(slog.LevelInfo, "Settings changed. Looking for a player on "+lookingOn(cfg)+".")
 	}
 	if drop != nil {
-		out.add("INFO", "Settings changed. Connecting to Discord again.")
+		out.add(slog.LevelInfo, "Settings changed. Connecting to Discord again.")
 	}
 	return drop, true
 }
@@ -123,7 +124,7 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 // closeDiscord clears the status on c (when clear is set) and closes the connection, waiting at most 1.5 s for each:
 // closing a pipe that is stuck in a write (Discord stopped reading) can block in Windows until the write ends, and
 // stopping, quitting or a settings change must not wait for that.
-func closeDiscord(log func(level, msg string), c *discord.Client, clear bool) {
+func closeDiscord(log func(level slog.Level, msg string), c *discord.Client, clear bool) {
 	if clear {
 		done := make(chan struct{})
 		go func() { _ = c.ClearActivity(); close(done) }()
@@ -137,6 +138,6 @@ func closeDiscord(log func(level, msg string), c *discord.Client, clear bool) {
 	select {
 	case <-closed:
 	case <-time.After(discordCloseWait):
-		log("WARN", "Discord did not let go of the connection; leaving it behind.")
+		log(slog.LevelWarn, "Discord did not let go of the connection; leaving it behind.")
 	}
 }

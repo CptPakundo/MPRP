@@ -1,6 +1,7 @@
 package artwork
 
 import (
+	"log/slog"
 	"net/http"
 	"sync"
 	"sync/atomic"
@@ -11,10 +12,10 @@ import (
 
 // Options configures an Artwork finder.
 type Options struct {
-	CacheFile  string                  // JSON file the answers are kept in (optional)
-	Log        func(level, msg string) // INFO / WARN lines for the log file
-	OnResolved func(art *core.Art)     // a lookup the caller stopped waiting for has arrived
-	Client     *http.Client            // HTTP client (tests plug a transport in)
+	CacheFile  string                             // JSON file the answers are kept in (optional)
+	Log        func(level slog.Level, msg string) // INFO / WARN lines for the log file
+	OnResolved func(art *core.Art)                // a lookup the caller stopped waiting for has arrived
+	Client     *http.Client                       // HTTP client (tests plug a transport in)
 }
 
 type diskEntry struct {
@@ -61,7 +62,7 @@ type Artwork struct {
 // New creates a finder for the given settings.
 func New(cfg *core.Config, opts Options) *Artwork {
 	if opts.Log == nil {
-		opts.Log = func(string, string) {}
+		opts.Log = func(slog.Level, string) {}
 	}
 	if opts.OnResolved == nil {
 		opts.OnResolved = func(*core.Art) {}
@@ -125,7 +126,7 @@ func (a *Artwork) Close() {
 	a.net.closed.Store(true)
 }
 
-func (a *Artwork) log(level, msg string) {
+func (a *Artwork) log(level slog.Level, msg string) {
 	if a.closed.Load() {
 		return
 	}
@@ -138,6 +139,6 @@ func (a *Artwork) warnOnce(k, msg string) {
 	a.warned[k] = true
 	a.mu.Unlock()
 	if !seen {
-		a.log("WARN", msg)
+		a.log(slog.LevelWarn, msg)
 	}
 }

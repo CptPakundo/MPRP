@@ -6,6 +6,7 @@ package engine
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"strings"
@@ -20,7 +21,7 @@ import (
 
 // Options are the engine's collaborators; all of them are optional.
 type Options struct {
-	Log          func(level, msg string)
+	Log          func(level slog.Level, msg string)
 	CacheFile    string
 	DiscordPaths []string     // nil = the usual IPC locations
 	HTTPClient   *http.Client // used for MPC-HC, VLC, Plex, Stremio, Jellyfin and artwork lookups
@@ -141,7 +142,7 @@ type pace struct {
 
 type Engine struct {
 	opts Options
-	log  func(level, msg string)
+	log  func(level slog.Level, msg string)
 	pace pace
 
 	mu         sync.Mutex
@@ -198,7 +199,7 @@ type Engine struct {
 func New(cfg core.Config, opts Options) *Engine {
 	lg := opts.Log
 	if lg == nil {
-		lg = func(string, string) {}
+		lg = func(slog.Level, string) {}
 	}
 	unit := opts.PauseUnit
 	if unit <= 0 {
@@ -248,12 +249,15 @@ var (
 )
 
 // logLine is a line the engine writes once e.mu is released: the log writes a file, and the window waits for e.mu.
-type logLine struct{ level, msg string }
+type logLine struct {
+	level slog.Level
+	msg   string
+}
 
 // pendingLog collects the lines written while e.mu is held, in order.
 type pendingLog []logLine
 
-func (p *pendingLog) add(level, msg string) { *p = append(*p, logLine{level, msg}) }
+func (p *pendingLog) add(level slog.Level, msg string) { *p = append(*p, logLine{level, msg}) }
 
 // locked runs fn with e.mu held (released by defer, also when fn panics), then writes the lines fn queued. Inside fn
 // nothing that takes e.mu (it is not reentrant), logs, or waits for Discord or a player (docs/development.md, The
@@ -307,7 +311,7 @@ func (e *Engine) start() {
 	if r == nil {
 		return // already running
 	}
-	e.log("INFO", "Sending the status to Discord. Looking for a player on "+lookingOn(cfg)+".")
+	e.log(slog.LevelInfo, "Sending the status to Discord. Looking for a player on "+lookingOn(cfg)+".")
 	go e.loop(r) // recovers from a panic in a check itself
 }
 
@@ -413,7 +417,7 @@ func (e *Engine) stop() {
 	})
 	e.writeStats(save)
 	e.folders.forget()
-	e.log("INFO", "Stopped sending the status to Discord.")
+	e.log(slog.LevelInfo, "Stopped sending the status to Discord.")
 }
 
 // ClearArtworkCache forgets every cover and title that was looked up (in memory and on disk). While presence is
@@ -475,11 +479,11 @@ func (e *Engine) Status() Status {
 // Go runs fn on a goroutine of its own and keeps a panic in it from ending the program: the panic is logged, named by
 // what, and only that goroutine ends (the check loop already does the same for a check). Everything the program runs
 // in the background goes through it, so a crash leaves a line in the log instead of a tray icon that vanished.
-func Go(log func(level, msg string), what string, fn func()) {
+func Go(log func(level slog.Level, msg string), what string, fn func()) {
 	go func() {
 		defer func() {
 			if p := recover(); p != nil && log != nil {
-				log("ERROR", fmt.Sprintf("%s stopped after an error: %v", what, p))
+				log(slog.LevelError, fmt.Sprintf("%s stopped after an error: %v", what, p))
 			}
 		}()
 		fn()

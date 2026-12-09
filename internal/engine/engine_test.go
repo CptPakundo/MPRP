@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -306,7 +307,11 @@ type logs struct {
 	l  []string
 }
 
-func (l *logs) add(lv, msg string) { l.mu.Lock(); l.l = append(l.l, lv+" "+msg); l.mu.Unlock() }
+func (l *logs) add(lv slog.Level, msg string) {
+	l.mu.Lock()
+	l.l = append(l.l, lv.String()+" "+msg)
+	l.mu.Unlock()
+}
 func (l *logs) has(sub string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()

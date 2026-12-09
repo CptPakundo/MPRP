@@ -4,6 +4,7 @@ package winsys
 
 import (
 	"fmt"
+	"log/slog"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -160,7 +161,7 @@ type iconKeeper struct {
 	listen      func() bool
 	unlisten    func()
 	wait        func(ms uintptr) uintptr
-	log         func(level, msg string)
+	log         func(level slog.Level, msg string)
 	end         func()
 	once        sync.Once
 	armed       atomic.Bool // the shell hook is registered
@@ -236,7 +237,7 @@ func (k *iconKeeper) keepIcon(hwnd uintptr) {
 	case iconsOurs:
 		if !k.confirmed {
 			k.confirmed = true
-			k.log("INFO", "The settings window got the program's taskbar icon.")
+			k.log(slog.LevelInfo, "The settings window got the program's taskbar icon.")
 		}
 	case iconsSet:
 		if k.fixes == nil {
@@ -320,7 +321,7 @@ func (k *iconKeeper) windowAsked(now time.Time) {
 // overdue reports the window asked for that has not appeared (it is still taken on if it does, for a while).
 func (k *iconKeeper) overdue() {
 	k.late = true
-	k.log("WARN", "The settings window was not found within 30 s; it gets the program's taskbar icon if it appears in the next minutes.")
+	k.log(slog.LevelWarn, "The settings window was not found within 30 s; it gets the program's taskbar icon if it appears in the next minutes.")
 }
 
 // setListening registers the shell hook, or deregisters it and drops what the keeping knew (with the hook off, the
@@ -349,7 +350,7 @@ func (k *iconKeeper) warn(kind, msg string) {
 	}
 	if !k.warned[kind] {
 		k.warned[kind] = true
-		k.log("WARN", msg)
+		k.log(slog.LevelWarn, msg)
 	}
 }
 

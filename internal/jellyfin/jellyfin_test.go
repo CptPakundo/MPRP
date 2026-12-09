@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -308,7 +309,7 @@ func TestWatcherProblems(t *testing.T) {
 	var mu sync.Mutex
 	var logs []string
 	w := &Watcher{Client: client(f), Token: "revoked", UserID: me, Every: 20 * time.Millisecond, retry: 20 * time.Millisecond,
-		Log: func(l, m string) { mu.Lock(); logs = append(logs, l+" "+m); mu.Unlock() }}
+		Log: func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }}
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go w.Run(ctx)

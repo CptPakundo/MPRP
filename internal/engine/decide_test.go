@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"log/slog"
 	"reflect"
 	"testing"
 	"time"
@@ -153,7 +154,7 @@ func TestDecide(t *testing.T) {
 			}
 			var lines []string
 			for _, l := range d.log {
-				if l.level != "INFO" {
+				if l.level != slog.LevelInfo {
 					t.Errorf("level %q for %q", l.level, l.msg)
 				}
 				lines = append(lines, l.msg)

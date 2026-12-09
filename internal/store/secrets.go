@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/base64"
+	"log/slog"
 	"reflect"
 	"strings"
 
@@ -59,7 +60,7 @@ func (s *Store) openSecrets(o *jsonx.Obj) {
 					s.unreadable = map[string]bool{}
 				}
 				s.unreadable[v] = true
-				s.logf("WARN", "The saved "+k+" cannot be decrypted (the settings file comes from another user or computer), so that sign-in counts as signed out: sign in again.")
+				s.logf(slog.LevelWarn, "The saved "+k+" cannot be decrypted (the settings file comes from another user or computer), so that sign-in counts as signed out: sign in again.")
 			}
 			continue
 		}
@@ -124,7 +125,7 @@ func (s *Store) sealSecrets(o *jsonx.Obj) *jsonx.Obj {
 			if err != nil {
 				if !s.sealFailed {
 					s.sealFailed = true
-					s.logf("WARN", "The sign-ins could not be encrypted ("+err.Error()+"), so they are saved as plain text.")
+					s.logf(slog.LevelWarn, "The sign-ins could not be encrypted ("+err.Error()+"), so they are saved as plain text.")
 				}
 				continue
 			}
@@ -150,7 +151,7 @@ func (s *Store) remember(sealed, plain string) {
 }
 
 // logf writes a line to the program's log, when the program gave the store one (Store.Log).
-func (s *Store) logf(level, msg string) {
+func (s *Store) logf(level slog.Level, msg string) {
 	if s.Log != nil {
 		s.Log(level, msg)
 	}

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -91,7 +92,7 @@ func (w *Watcher) connected(s Server, base, token string) {
 	w.mu.Unlock()
 	w.SetProblem("", w.Log)
 	if first {
-		w.Log.Print("INFO", "Following the Plex server"+quoted(s.Name)+".")
+		w.Log.Print(slog.LevelInfo, "Following the Plex server"+quoted(s.Name)+".")
 	}
 }
 
