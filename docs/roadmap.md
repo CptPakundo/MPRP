@@ -80,7 +80,7 @@ The updater checks a checksum from the same release, so anyone able to publish a
   - *Status:* done: `docs/decisions.md` (the non-goals stay below).
 - A short note on how AI was used (a file, not a banner) and an AI and pull-request section in CONTRIBUTING.md.
   - *Status:* done: `docs/ai.md`, linked once from the README.
-- No dependencies, and code kept together by what changes together: keep together what changes together, split a
+- No dependencies; keep together what changes together, split a
   file only when it holds two things a reader looks for by name (never to meet a size), and pass one struct instead
   of many positional values.
   - *Status:* two code analysers (staticcheck, deadcode) run on every change, and the four longest functions (the
