@@ -28,6 +28,11 @@ type updates struct {
 	// installing: the program file is being replaced (an install) or renamed (followName); each takes it with
 	// CompareAndSwap
 	installing atomic.Bool
+	// swapping is held while the program file is swapped and the new copy started, and while the old file is put back. A
+	// quit takes it and keeps it to the end, so the program never ends between two renames, with no program file in
+	// place; whoever gets it looks at quitting first
+	swapping   sync.Mutex
+	handedOver atomic.Bool  // the new copy was started: this one closes its window itself and leaves in handOverTo
 	auto       atomic.Bool  // an automatic install waits for a quiet moment
 	busyUntil  atomic.Int64 // until then (Unix nanoseconds) no update installs itself: see updateSys.settle
 	sys        *updateSys   // nil: systemUpdate (see system)
@@ -171,6 +176,9 @@ func (a *app) autoInstall() bool {
 				return
 			}
 			_ = os.Remove(marker)
+			if errors.Is(err, errQuitting) {
+				return
+			}
 			if errors.Is(err, errNotQuiet) {
 				a.log(slog.LevelInfo, "Something started while "+latest+" was downloaded: the update waits for the next quiet moment.")
 				continue
@@ -240,8 +248,15 @@ func (a *app) installUpdate(quiet func() bool) error {
 
 // swapAndStart puts the downloaded program file next in place of this one and starts it with --after-update; this copy
 // then hands over to it (handOverTo; auto: the update installed itself). It reports whether the new copy took over.
-// When it did not, this copy goes back to work (unless a quit began meanwhile) and the error says why.
+// When it did not, this copy goes back to work (unless a quit began meanwhile) and the error says why. A quit that
+// began first wins: nothing is installed, and the program file stays this version's.
 func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver bool, err error) {
+	a.upd.swapping.Lock()
+	defer a.upd.swapping.Unlock()
+	if a.quitting.Load() {
+		_ = os.Remove(next)
+		return false, errQuitting
+	}
 	wasRunning := a.eng.Status().Running
 	a.eng.Stop()
 	a.log(slog.LevelInfo, "Update downloaded; restarting.")
@@ -260,19 +275,37 @@ func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver
 		goOn()
 		return false, err
 	}
+	putBack := func() {
+		if err := updater.Restore(a.exePath()); err != nil {
+			a.log(slog.LevelError, "The old version could not be put back: "+oneLine(err))
+		}
+	}
+	if a.quitting.Load() { // the user quit during the swap: no new copy may come up
+		putBack()
+		return false, errQuitting
+	}
+	// a virus scanner that reads the new file first can make this take seconds
 	child, err := a.upd.system().start(a.exePath(), "--after-update")
 	if err != nil {
-		if rerr := updater.Restore(a.exePath()); rerr != nil {
-			a.log(slog.LevelError, "The old version could not be put back: "+oneLine(rerr))
-		}
+		putBack()
 		err = fmt.Errorf("The new version could not be started: %v", err)
 		a.log(slog.LevelError, "Update failed: "+err.Error())
 		goOn()
 		return false, err
 	}
-	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, info.Latest, auto) })
+	gone := childGone(child)
+	if a.quitting.Load() { // the user quit meanwhile; the new copy still waits for this one, so it has done nothing yet
+		endChild(child, gone)
+		putBack()
+		return false, errQuitting
+	}
+	a.upd.handedOver.Store(true)
+	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, gone, info.Latest, auto) })
 	return true, nil
 }
+
+// errQuitting is swapAndStart's answer when the program is quitting.
+var errQuitting = errors.New("The program is quitting.")
 
 // oneLine is err as one log line: an error that joins several (Swap and Restore, when their undo failed too) has
 // one line for each.
@@ -290,6 +323,23 @@ func startDetached(exe string, args ...string) (*os.Process, error) {
 // childGoneWait is how long a killed new copy gets to end before its program file is put back.
 const childGoneWait = 5 * time.Second
 
+// childGone gives a channel that closes once the new copy child has ended.
+func childGone(child *os.Process) <-chan struct{} {
+	gone := make(chan struct{})
+	go func() { _, _ = child.Wait(); close(gone) }()
+	return gone
+}
+
+// endChild ends the new copy child, which may hang, and waits until it is gone (childGone): only then can its program
+// file be moved.
+func endChild(child *os.Process, gone <-chan struct{}) {
+	_ = child.Kill()
+	select {
+	case <-gone:
+	case <-time.After(childGoneWait):
+	}
+}
+
 // copyCameUpPoll is how often copyCameUp looks for ipc.json.
 const copyCameUpPoll = 100 * time.Millisecond
 
@@ -297,8 +347,9 @@ const copyCameUpPoll = 100 * time.Millisecond
 // copy has shown that it runs (it wrote ipc.json, which it does once its server listens and its tray icon is up) and
 // only then leaves. A new version that ends at once, or never gets that far, would otherwise leave the user with a
 // program that does not start any more, at this start and at every login. In that case the old program file is put
-// back and started again, and the version is remembered so it is not installed by itself a second time.
-func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
+// back and started again, and the version is remembered so it is not installed by itself a second time. gone closes
+// when the new copy has ended (childGone).
+func (a *app) handOverTo(child *os.Process, gone <-chan struct{}, latest string, auto bool) {
 	sys := a.upd.system()
 	time.Sleep(sys.handOverDelay)
 	if a.srv != nil {
@@ -313,17 +364,16 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 		}
 		sys.exit(code)
 	}
-	gone := make(chan struct{})
-	go func() { _, _ = child.Wait(); close(gone) }()
 	if copyCameUp(a.ipcFile, child.Pid, gone, sys.proofWait) {
 		leave(0)
 		return
 	}
 	a.log(slog.LevelError, "The new version "+latest+" did not start. Going back to "+version+".")
-	_ = child.Kill() // it may hang instead of having ended; its file can only be moved once it is gone
-	select {
-	case <-gone:
-	case <-time.After(childGoneWait):
+	endChild(child, gone)
+	a.upd.swapping.Lock()
+	defer a.upd.swapping.Unlock()
+	if a.quitting.Load() {
+		return // the quit ends this copy, and the program file is whole
 	}
 	if err := updater.Restore(a.exePath()); err != nil {
 		a.log(slog.LevelError, "The old version could not be put back: "+oneLine(err))

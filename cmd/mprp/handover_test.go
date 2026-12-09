@@ -84,7 +84,7 @@ func runHandOver(t *testing.T, a *app, child *os.Process, auto bool, wait time.D
 		return os.FindProcess(os.Getpid())
 	}
 	a.upd.sys = &s
-	a.handOverTo(child, "9.9.9", auto)
+	a.handOverTo(child, childGone(child), "9.9.9", auto)
 	return code, restarted
 }
 
