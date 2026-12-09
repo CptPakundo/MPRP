@@ -72,6 +72,12 @@ func (u *updates) system() *updateSys {
 func (u *updates) get() *updater.Info  { u.mu.Lock(); defer u.mu.Unlock(); return u.last }
 func (u *updates) set(i *updater.Info) { u.mu.Lock(); u.last = i; u.mu.Unlock() }
 
+// waitForSwap returns once no swap of the program file runs: it is done, or the old file is back.
+func (u *updates) waitForSwap() {
+	u.swapping.Lock()
+	defer u.swapping.Unlock()
+}
+
 // newer is the last check's answer when it found a newer version, else nil.
 func (u *updates) newer() *updater.Info {
 	if i := u.get(); i != nil && i.Newer {
