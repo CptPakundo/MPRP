@@ -189,7 +189,9 @@ Wrong title or cover? Choose **Wrong title or cover?** under the preview while i
 the file was read as and what it matched, and searches the catalogs that are on under Privacy as you type (at most
 three, after a short pause), with each entry's cover, year, kind and catalog. Pick the right one and **Use this**:
 - The fix pins that catalog entry, so the cover, the catalog's spelling and the episode titles come from it. The last
-  row, **Search as ... instead**, searches under another name without pinning an entry.
+  row, **Search as ... instead**, searches under another name without pinning an entry. A pinned IMDb page is read from
+  IMDb, else from Cinemeta, else (shows only) from TVmaze, whichever of them is on under Privacy; a catalog that does not
+  answer is asked again later rather than replaced by a search.
 - It applies to **every file read as that title** (all episodes follow), or to **only this file** (its exact name; it
   stops matching if the file is renamed). A fix for the file wins.
 - **Fixed** then offers the cover: the entry's own, one of the same title from the other catalogs, or an image address

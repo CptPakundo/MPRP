@@ -52,4 +52,3 @@ Other tokens:
   the script parses.
 - Retake the README's screenshots only when the part of the window they show changed
   ([Screenshots](../maintaining.md#screenshots)).
-- The Fix a match redesign ([fix-a-match.md](fix-a-match.md)) is the next larger change to this page.

@@ -24,7 +24,7 @@ Start with the [README](../README.md) for what the program does and how to get i
 |---|---|
 | [Decisions](decisions.md) | the product decisions, each with its reason |
 | [Roadmap](roadmap.md) | principles, what comes next, what the program leaves out on purpose, open decisions |
-| [Designs](design/settings-window.md) | the settings window's look, and the designs behind [Fix a match](design/fix-a-match.md) and [Text lines](design/presence-templates.md) |
+| [Designs](design/settings-window.md) | the settings window's look |
 | [Research](research/discord-rich-presence.md) | what Discord's status card can show, and [immutable releases](research/immutable-releases.md) |
 
 The player logos in [players/](players/) have fixed addresses that every install fetches; they are not documentation.
