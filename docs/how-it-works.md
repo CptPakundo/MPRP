@@ -356,7 +356,7 @@ Resting needs no setting: with Discord closed there is nobody to show a status t
 on every change, with a stand-in for Discord (and a stand-in player for the media servers); "not yet" means nobody has
 tried it.
 
-The list of what has only run against fakes, or not at all, is in [Not yet tried for real](development.md#not-yet-tried-for-real).
+The list of what has only run against fakes, or not at all, is [below](#not-yet-tried-for-real).
 
 | Player or service | System | How |
 |---|---|---|
@@ -370,3 +370,26 @@ The list of what has only run against fakes, or not at all, is in [Not yet tried
 | Plex | any | CI: the official Plex Media Server without a Plex account, with a stand-in player; a real Plex account, shared servers and real Plex apps: not yet |
 | Stremio | any | against a stand-in for Stremio's servers built from Stremio's open-source core; a real Stremio account: not yet |
 | Jellyfin, Emby | any | unit tests against stand-ins, and CI against the official server images with a stand-in player; a real server and the real apps: not yet |
+
+### Not yet tried for real
+Everything below has only run against fakes, or not at all. Anyone with the setup can try it and report the result
+(then move the line to [What has been tried](#what-has-been-tried)):
+- A **pinned taskbar button** of the settings window: it shows the program's icon and starts the program.
+- A viewer seeing "Streaming <title>" with no other Playing program running.
+- The **update dialog** in the real settings window, the tray's update notice, and the tray icon's sharpness at 200 %
+  display scaling.
+- The **update notices on Linux and macOS**: a real desktop's notification service (GNOME, KDE Plasma, dunst), its
+  click and how it shows the logo, and the macOS notification centre for the ad-hoc signed app (its permission prompt and click). The D-Bus
+  messages are tested against a fake bus; the macOS code is only compiled on CI.
+- **Copy diagnostics** in a normal browser window (not the `--app=` window).
+- **Start with Windows** after it was switched off in Task Manager's Startup list.
+- **An install from before the rename** on a real system: its data folder moved (or copied while a file is held),
+  its run-at-login entry carried over (the Windows registry with a start switched off in Task Manager, a macOS
+  LaunchAgent, a Linux autostart file), and a second start while a copy of the former version still runs. The program
+  file's own rename on a real Linux desktop (its autostart file following it).
+- **Set up the player connection** end to end (it writes MPC-HC's registry values).
+- **MPC-QT's multi-window mode** with a portable build and the live engine test.
+- **mpv on a real Linux desktop.**
+- The settings window in **Chrome, Brave or Vivaldi** instead of Edge.
+- **Plex sign-out** against plex.tv.
+- A **Blu-ray's volume label** read from a real drive. (A real disc was recognised once in a real test.)

@@ -36,7 +36,7 @@ Optional tools:
 ## Picking up work
 - **Where the work is:** the roadmap's [Next up](docs/roadmap.md#next-up) (work anyone can take without a decision), its
   [Open decisions](docs/roadmap.md#open-decisions-the-maintainers) (they need the maintainer: ask before building),
-  [Not yet tried for real](docs/development.md#not-yet-tried-for-real) (checks that need a setup you may have) and the
+  [Not yet tried for real](docs/how-it-works.md#not-yet-tried-for-real) (checks that need a setup you may have) and the
   open pull requests.
 - **Work in progress is a branch and a pull request** (a draft is fine). Its description says what was done, what was
   tested and how (for real, against fakes, not at all), and what is next, in order, so that anyone can continue it
