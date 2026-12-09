@@ -50,7 +50,8 @@ type Section struct {
 
 func ip(n int) *int { return &n }
 
-// Sections is the settings window's layout. Adding a field here adds a control (and its validation).
+// Sections is the layout of the settings window's Players, Look, Titles & art, Privacy and Advanced tabs (General and
+// Help are written in ui.html). Adding a field here adds a control (and its validation).
 var Sections = []Section{
 	// Players: the players on this computer first, then the services followed through a sign-in.
 	{ID: "players", Title: "Players", Fields: []Field{

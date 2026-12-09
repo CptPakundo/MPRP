@@ -44,10 +44,6 @@ in the [docs index](README.md).
   refuses the password, or when something else answers at the address.
 - Kodi's web server uses port 8080, like VLC's: if both run, change one of them.
 
-**Smart App Control** (Windows 11, under Windows Security > App & browser control) blocks programs that are not
-code-signed until Microsoft's reputation service knows them, without a *Run anyway* choice, and each new version
-starts unknown. Where it is on, the program may not start, and an update may fail and put the old version back.
-Microsoft describes it in [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 - On Linux, Kodi is also found through MPRIS without any of this.
 - A pause in Kodi shows at once when Kodi's *Allow remote control from applications on this system* is on (the
   default; *on other systems* for a Kodi on another device): its notifications come on port 9090. Without it, the
@@ -176,7 +172,7 @@ To uninstall:
   tray icon (macOS: the menu bar icon) shows a red dot. **Update now** in the window does it at once.
 - **Safety:** every update is checked against its checksum. The copy that installed it waits until the new version has
   come up; if it has not within half a minute, the old version is put back and started again, and a notice says so.
-  That version is not installed by itself a second time (a newer one is). On Windows 11, Smart App Control (below) can
+  That version is not installed by itself a second time (a newer one is). On Windows 11, Smart App Control ([below](#is-the-download-safe)) can
   be why a new version does not start.
 - **macOS:** the window links to the download.
 - **Installed before the rename to MPRP?** The program file renames itself from `MPCvibedRPC.exe` to `MPRP.exe` (Linux:
@@ -192,6 +188,11 @@ The program isn't code-signed, so Windows may say "Windows protected your PC" th
 and an antivirus program may flag a new version for a while. Check the file before you allow it: each release file has
 a `.sha256` checksum and a signed build record, and [SECURITY.md](../SECURITY.md#checking-a-download) says how to check
 them.
+
+**Smart App Control** (Windows 11, under Windows Security > App & browser control) blocks programs that are not
+code-signed until Microsoft's reputation service knows them, without a *Run anyway* choice, and each new version
+starts unknown. Where it is on, the program may not start, and an update may fail and put the old version back.
+Microsoft describes it in [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
 ## Reporting a problem
 

@@ -47,7 +47,7 @@ progress bar that keeps up.
   without a name.
 - 🔒 **Private by design**: hide titles or whole folders, choose which services may see a title, or stay fully offline.
   No tracking.
-- 🪶 **Small and quiet**: one file under 10 MB, nothing to install, updates itself (on macOS it links to the download). While Discord is closed it
+- 🪶 **Small and quiet**: one file of about 10 MB, nothing to install, updates itself (on macOS it links to the download). While Discord is closed it
   rests and asks no player at all.
 
 ## 🚀 Getting started

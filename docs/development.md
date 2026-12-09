@@ -20,7 +20,7 @@ Terms these docs use:
 | canary | The weekly CI run against the newest players, server images, catalog services and Go release; it opens an issue when something outside changed. |
 
 ## Building and running
-The program is written in Go and uses only the standard library: one file under 10 MB (about 17 MB of memory while
+The program is written in Go and uses only the standard library: one file of about 10 MB (about 17 MB of memory while
 running, about 3 MB while resting), no runtime, nothing to install. Building needs [Go](https://go.dev/dl/) at the
 version in `go.mod` (the `go` line) and no internet beyond that.
 
@@ -131,6 +131,11 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `launch_other.go` | the same hooks as no-ops on other systems |
 
 ### Packages: `internal/`
+Imports run one way: `core` imports only `jsre`; the readers (`vlchttp`, `kodi`, `mpvipc`, `mpris`, `potplayer`, `plex`,
+`stremio`, `jellyfin`), `artwork`, `store` and `server` import `core`; `engine` imports the readers, `artwork` and
+`discord`; `diag` imports `engine` and `store`; `cmd/mprp` imports them all. Nothing imports `cmd/mprp`, and `core` imports
+no reader.
+
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
@@ -151,7 +156,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error and its output |
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
-| `store`, `jsonx` | `config.json`, the window's layout and the field kinds (`schema.go`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
+| `store`, `jsonx` | `config.json`, the fields of the window's settings tabs and the field kinds (`schema.go`; the General and Help tabs are written in `ui.html`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js` with `ui-fix.js`, `ui-panels.js`, `ui-update.js` joined into one script, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
 | `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`): the only code that closes other programs and writes their settings |
@@ -172,6 +177,14 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
 | `taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed). `taskbar_windows.go` is the hook thread and its message loop, `iconkeeper_windows.go` what the keeping does with each event (every Windows call given to it, so tests use fakes), `windowicons_windows.go` the identity and the icons it sets |
 | `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
+
+**One check, start to finish.** `engine.loop` (`tick.go`) calls `tick` every `pollInterval`. `tick` first lets the engine
+rest (`rest`), then `observe`s: `fetchPlayer` (`players.go`) asks the rows of `readers.go` in order, and the first
+player that plays wins, as a `core.Info` (file, state, position). `decide` turns that and the connection into a step,
+and `act` carries it out. For a send, `sendUpdate` (`send.go`) calls `buildActivity` (`build.go`): `core.ParseMedia`
+reads the file name into a `core.Media`, `artwork.Lookup` finds the cover and the episode title, and
+`core.BuildActivity` (`activity.go`) writes the status. `sendActivity` (`discord.go`) then hands it to
+`discord.Client.SetActivity`, which writes it to Discord's local pipe; `recordShown` books what is up.
 
 ### System-specific code
 1. **Choose by feature.** Something every system does has one untagged entry point that picks the system once, at its
@@ -197,7 +210,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `tools/downloads` | the project's own download count (on the `stats` branch; see [CI](#ci)) |
 | `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
 | `tools/ci` | the CI scripts, each listed in [maintaining.md > CI workflows](maintaining.md#scripts-in-toolsci) |
-| `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the window's look, and designs for coming work), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine. The shipped settings window also links fixed addresses on `master`: `docs/README.md`, `docs/ai.md`, `SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`; keep those paths and that anchor |
+| `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the settings window's look), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine. The shipped settings window also links fixed addresses on `master`: `docs/README.md`, `docs/ai.md`, `SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`; keep those paths and that anchor |
 
 ## How players are read
 `engine.fetchPlayer` asks the players in the order of the table `readers` (`engine/readers.go`), which Run a check
@@ -563,8 +576,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
   (`inBubble`, `cmd/mprp/bubble_test.go`); the sign-in tests (fake servers on real sockets) and the hand-over tests
   (a real second process) keep the real clock.
 - `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is
-  only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so test sockets go in a short
-  folder under /tmp there (`sockDir`).
+  only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so tests that listen on a socket make
+  a short folder under /tmp (`os.MkdirTemp("/tmp", ...)`) instead of `t.TempDir()`.
 - Run `go test -race` somewhere that supports it (Linux CI) after concurrency changes.
 - **Window script changes need the real page opened** ([how](#running-the-program-safely)): unit tests cover the
   server side, `TestPageScriptParses` only catches a script that does not parse, and `TestPageBehaviour` checks a
