@@ -234,3 +234,18 @@ func TestReportExplainsTheTitle(t *testing.T) {
 		t.Error("the section should be left out when there is nothing to explain")
 	}
 }
+
+// TestReportVlcAndEmptyLog pins the VLC web interface line (off without a password, the port with one) and the empty log.
+func TestReportVlcAndEmptyLog(t *testing.T) {
+	cfg := core.DefaultConfig()
+	cfg.VlcPassword = ""
+	if got := Report(Input{Config: cfg}); !strings.Contains(got, "VLC web interface: off (no password)") || !strings.Contains(got, "  (empty)") {
+		t.Errorf("no password and no log:\n%s", got)
+	}
+	cfg.VlcPassword = "sample"
+	cfg.VlcPort = 8099
+	got := Report(Input{Config: cfg, Log: []string{"Sample Show S01E02"}})
+	if !strings.Contains(got, "VLC web interface: port 8099") || strings.Contains(got, "(empty)") || !strings.Contains(got, "  Sample Show S01E02") {
+		t.Errorf("a password and a log line:\n%s", got)
+	}
+}

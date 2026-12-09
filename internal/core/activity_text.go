@@ -293,12 +293,29 @@ func episodeDetails(media *Media, cfg *Config, art *Art, title string, effSeason
 type epParts struct{ label, epTitle, seasonName, eraName string }
 
 func episodeParts(media *Media, art *Art, title string, effSeason int) epParts {
-	eraName := ""
+	eraName, seasonLabel := eraAndSeasonLabel(media, art, title)
+	sn := ""
+	if seasonLabel != "" && !strings.Contains(normText(title), normText(seasonLabel)) {
+		sn = seasonLabel
+	}
+	var ep *ArtEpisode
+	if art != nil {
+		ep = art.Episode
+	}
+	label := media.Label
+	if media.Season == NA && effSeason != NA && reEpLabel.Test(label) {
+		label = "S" + pad2n(effSeason) + "E" + pad2n(media.Episode)
+	}
+	return epParts{label: label, epTitle: episodeTitle(media, ep), seasonName: sn, eraName: eraName}
+}
+
+// eraAndSeasonLabel gives the era name that replaces the status name ("" if none) and the season's own name, for the
+// Pokemon series whose seasons are named after their era.
+func eraAndSeasonLabel(media *Media, art *Art, title string) (eraName, seasonLabel string) {
 	var em *jsre.Match
 	if art != nil && art.SeasonName != "" && rePokemon.Test(title) {
 		em = reGenre.Exec(art.SeasonName)
 	}
-	seasonLabel := ""
 	if art != nil {
 		seasonLabel = art.SeasonName
 	}
@@ -325,18 +342,12 @@ func episodeParts(media *Media, art *Art, title string, effSeason int) epParts {
 		eraName = media.Title + ": " + xy
 		seasonLabel = ""
 	}
-	sn := ""
-	if seasonLabel != "" && !strings.Contains(normText(title), normText(seasonLabel)) {
-		sn = seasonLabel
-	}
-	var ep *ArtEpisode
-	if art != nil {
-		ep = art.Episode
-	}
-	label := media.Label
-	if media.Season == NA && effSeason != NA && reEpLabel.Test(label) {
-		label = "S" + pad2n(effSeason) + "E" + pad2n(media.Episode)
-	}
+	return eraName, seasonLabel
+}
+
+// episodeTitle picks the episode's title: the catalog's when the file's title is only the first part of it ("Title
+// Part 2" for "Title"), else the file's own, else the catalog's.
+func episodeTitle(media *Media, ep *ArtEpisode) string {
 	continued := false
 	if media.EpTitleBase != "" && ep != nil && ep.Title != "" {
 		nt, nb := normKey(ep.Title), normKey(media.EpTitleBase)
@@ -355,7 +366,7 @@ func episodeParts(media *Media, art *Art, title string, effSeason int) epParts {
 	case ep != nil:
 		epTitle = ep.Title
 	}
-	return epParts{label: label, epTitle: epTitle, seasonName: sn, eraName: eraName}
+	return epTitle
 }
 
 // movieDetails is the first text line of a film: its year (the file's, else the catalog's) and the genres.

@@ -2,6 +2,7 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -215,5 +216,22 @@ func TestCleanTextLines(t *testing.T) {
 	}
 	if d := core.DefaultConfig(); d.TextLines != "standard" || len(d.CustomLines) != 0 || d.MatchFixes != nil {
 		t.Errorf("the defaults must change nothing: %q %v %v", d.TextLines, d.CustomLines, d.MatchFixes)
+	}
+}
+
+// TestMigrateMatchFixesKeepsAtMostMaxFixes: titles beyond the limit are left out, and the limit itself is kept.
+func TestMigrateMatchFixesKeepsAtMostMaxFixes(t *testing.T) {
+	dir := t.TempDir()
+	var lines []string
+	for i := 0; i < maxFixes+1; i++ {
+		lines = append(lines, fmt.Sprintf(`"sample title %d": "Sample Film %d"`, i, i))
+	}
+	old := `{"artworkAliases": {` + strings.Join(lines, ",") + `}}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(t, dir)
+	if n, wrote, err := s.MigrateMatchFixes(); err != nil || n != maxFixes || !wrote {
+		t.Fatalf("migrated %d (written %v, %v), want %d", n, wrote, err, maxFixes)
 	}
 }

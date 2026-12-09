@@ -134,44 +134,16 @@ func (p *parser) parseTerm() (*node, error) {
 		}
 	case '(':
 		if p.lookingAt("(?=") || p.lookingAt("(?!") || p.lookingAt("(?<=") || p.lookingAt("(?<!") {
-			behind := p.lookingAt("(?<")
-			neg := false
-			if behind {
-				neg = p.src[p.pos+3] == '!'
-				p.pos += 4
-			} else {
-				neg = p.src[p.pos+2] == '!'
-				p.pos += 3
-			}
-			sub, err := p.parseDisjunction()
-			if err != nil {
-				return nil, err
-			}
-			if !p.eat(')') {
-				return nil, fmt.Errorf("unterminated group")
-			}
-			return &node{kind: nLook, subs: []*node{sub}, neg: neg, behind: behind}, nil
+			return p.parseLookaround()
 		}
 		if p.lookingAt("(?<") {
 			return nil, fmt.Errorf("unsupported named group")
 		}
-		kind, idx := nGroup, 0
-		if p.lookingAt("(?:") {
-			p.pos += 3
-			kind = nNonCap
-		} else {
-			p.pos++
-			p.ncap++
-			idx = p.ncap
-		}
-		sub, err := p.parseDisjunction()
+		a, err := p.parseGroup()
 		if err != nil {
 			return nil, err
 		}
-		if !p.eat(')') {
-			return nil, fmt.Errorf("unterminated group")
-		}
-		atom = &node{kind: kind, idx: idx, subs: []*node{sub}}
+		atom = a
 	case '.':
 		p.pos++
 		atom = &node{kind: nAny}
@@ -197,6 +169,48 @@ func (p *parser) parseTerm() (*node, error) {
 		}
 	}
 	return p.parseQuantifier(atom, capBefore)
+}
+
+// parseLookaround parses a lookahead or lookbehind group, positive or negative; p is at its "(?".
+func (p *parser) parseLookaround() (*node, error) {
+	behind := p.lookingAt("(?<")
+	neg := false
+	if behind {
+		neg = p.src[p.pos+3] == '!'
+		p.pos += 4
+	} else {
+		neg = p.src[p.pos+2] == '!'
+		p.pos += 3
+	}
+	sub, err := p.parseDisjunction()
+	if err != nil {
+		return nil, err
+	}
+	if !p.eat(')') {
+		return nil, fmt.Errorf("unterminated group")
+	}
+	return &node{kind: nLook, subs: []*node{sub}, neg: neg, behind: behind}, nil
+}
+
+// parseGroup parses a capturing or "(?:" group; p is at its "(".
+func (p *parser) parseGroup() (*node, error) {
+	kind, idx := nGroup, 0
+	if p.lookingAt("(?:") {
+		p.pos += 3
+		kind = nNonCap
+	} else {
+		p.pos++
+		p.ncap++
+		idx = p.ncap
+	}
+	sub, err := p.parseDisjunction()
+	if err != nil {
+		return nil, err
+	}
+	if !p.eat(')') {
+		return nil, fmt.Errorf("unterminated group")
+	}
+	return &node{kind: kind, idx: idx, subs: []*node{sub}}, nil
 }
 
 func (p *parser) parseQuantifier(atom *node, capBefore int) (*node, error) {

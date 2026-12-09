@@ -228,43 +228,15 @@ func (re *Regexp) compileQuant(n *node) matcher {
 	min, max, greedy := n.min, n.max, n.greedy
 	sub := n.subs[0]
 	if pred := re.single(sub); pred != nil {
-		// fast path: one rune per iteration
-		return func(s *state, i int, k func(int) bool) bool {
-			limit := len(s.in) - i
-			if max >= 0 && max < limit {
-				limit = max
-			}
-			if greedy {
-				c := 0
-				for c < limit && pred(s.in[i+c]) {
-					c++
-				}
-				s.scan(c)
-				for ; c >= min; c-- {
-					if k(i + c) {
-						return true
-					}
-				}
-				return false
-			}
-			c := 0
-			for ; c < min; c++ {
-				if c >= limit || !pred(s.in[i+c]) {
-					return false
-				}
-			}
-			for {
-				if k(i + c) {
-					return true
-				}
-				if c >= limit || !pred(s.in[i+c]) {
-					return false
-				}
-				c++
-				s.scan(1)
-			}
-		}
+		return quantOneRune(pred, min, max, greedy)
 	}
+	return re.quantGeneral(n)
+}
+
+// quantGeneral matches a repeated sub-pattern of any shape, by recursion, one iteration at a time.
+func (re *Regexp) quantGeneral(n *node) matcher {
+	min, max, greedy := n.min, n.max, n.greedy
+	sub := n.subs[0]
 	inner := re.compile(sub)
 	capLo, capHi := n.capLo, n.capHi
 	var rep func(s *state, i int, k func(int) bool, count int) bool
@@ -309,6 +281,46 @@ func (re *Regexp) compileQuant(n *node) matcher {
 		return tryMore()
 	}
 	return func(s *state, i int, k func(int) bool) bool { return rep(s, i, k, 0) }
+}
+
+// quantOneRune matches a repeat of a one-rune pattern (pred) without recursion.
+func quantOneRune(pred func(rune) bool, min, max int, greedy bool) matcher {
+	// fast path: one rune per iteration
+	return func(s *state, i int, k func(int) bool) bool {
+		limit := len(s.in) - i
+		if max >= 0 && max < limit {
+			limit = max
+		}
+		if greedy {
+			c := 0
+			for c < limit && pred(s.in[i+c]) {
+				c++
+			}
+			s.scan(c)
+			for ; c >= min; c-- {
+				if k(i + c) {
+					return true
+				}
+			}
+			return false
+		}
+		c := 0
+		for ; c < min; c++ {
+			if c >= limit || !pred(s.in[i+c]) {
+				return false
+			}
+		}
+		for {
+			if k(i + c) {
+				return true
+			}
+			if c >= limit || !pred(s.in[i+c]) {
+				return false
+			}
+			c++
+			s.scan(1)
+		}
+	}
 }
 
 type complexErr struct{}

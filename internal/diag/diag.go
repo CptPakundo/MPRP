@@ -192,9 +192,22 @@ func yn(b bool) string {
 }
 
 // Report builds the text.
+// lineWriter writes one formatted line of the report.
+type lineWriter func(f string, a ...any)
+
 func Report(in Input) string {
 	var b strings.Builder
-	w := func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...) }
+	w := lineWriter(func(f string, a ...any) { fmt.Fprintf(&b, f+"\n", a...) })
+	writeHeader(w, in)
+	writeConnections(w, in)
+	writeState(w, in.Status)
+	writeAppSettings(w, in.App)
+	writeChangedSettings(w, in.Config)
+	writeLog(w, in.Log)
+	return b.String()
+}
+
+func writeHeader(w lineWriter, in Input) {
 	w("MPRP diagnostics")
 	w("Version: %s", in.Version)
 	w("System: %s", in.System)
@@ -203,6 +216,10 @@ func Report(in Input) string {
 	} else {
 		w("Players running: none found")
 	}
+}
+
+// writeConnections writes the web interface, player connection and sign-in lines and the player hint.
+func writeConnections(w lineWriter, in Input) {
 	vlc := "off (no password)"
 	if in.Config.VlcPassword != "" {
 		vlc = fmt.Sprintf("port %d", in.Config.VlcPort)
@@ -235,53 +252,64 @@ func Report(in Input) string {
 	if in.Status.Hint != "" {
 		w("Player hint: %s", Redact(in.Status.Hint))
 	}
+}
+
+func writeState(w lineWriter, st engine.Status) {
 	w("")
 	w("State")
-	w("  Showing on Discord: %s", yn(in.Status.Running))
-	w("  Discord: %s", in.Status.Discord)
-	if in.Status.PlayerAnswers && in.Status.Player != "" {
-		w("  Player reachable: yes (%s)", in.Status.Player)
+	w("  Showing on Discord: %s", yn(st.Running))
+	w("  Discord: %s", st.Discord)
+	if st.PlayerAnswers && st.Player != "" {
+		w("  Player reachable: yes (%s)", st.Player)
 	} else {
-		w("  Player reachable: %s", yn(in.Status.PlayerAnswers))
+		w("  Player reachable: %s", yn(st.PlayerAnswers))
 	}
-	w("  Something playing: %s (paused: %s, hidden: %s, cleared while paused: %s)", yn(in.Status.NowPlaying != nil), yn(in.Status.Paused), yn(in.Status.Hidden), yn(in.Status.PauseCleared))
-	if in.Status.NowPlaying != nil {
-		w("  Now playing: %s", *in.Status.NowPlaying)
+	w("  Something playing: %s (paused: %s, hidden: %s, cleared while paused: %s)", yn(st.NowPlaying != nil), yn(st.Paused), yn(st.Hidden), yn(st.PauseCleared))
+	if st.NowPlaying != nil {
+		w("  Now playing: %s", *st.NowPlaying)
 	}
-	if in.Status.LastError != nil && *in.Status.LastError != "" {
-		w("  Last error: %s", Redact(*in.Status.LastError))
+	if st.LastError != nil && *st.LastError != "" {
+		w("  Last error: %s", Redact(*st.LastError))
 	}
-	if len(in.Status.Why) > 0 {
+	if len(st.Why) > 0 {
 		w("")
 		w("Why this title")
-		for _, l := range in.Status.Why {
+		for _, l := range st.Why {
 			w("  %s", Redact(l))
 		}
 	}
+}
+
+func writeAppSettings(w lineWriter, app store.App) {
 	w("")
 	w("App settings")
-	w("  start with Windows: %s, show on Discord when the app opens: %s, show window at launch: %s, minimize to the tray: %s, check for updates: %s, install them automatically: %s", yn(in.App.AutoStart), yn(in.App.StartPresence), yn(in.App.OpenWindow), yn(in.App.MinimizeToTray), yn(in.App.CheckUpdates), yn(in.App.AutoUpdate))
-	if in.App.UpdateRepo != store.DefaultUpdateRepo {
+	w("  start with Windows: %s, show on Discord when the app opens: %s, show window at launch: %s, minimize to the tray: %s, check for updates: %s, install them automatically: %s", yn(app.AutoStart), yn(app.StartPresence), yn(app.OpenWindow), yn(app.MinimizeToTray), yn(app.CheckUpdates), yn(app.AutoUpdate))
+	if app.UpdateRepo != store.DefaultUpdateRepo {
 		w("  update source: (custom)")
 	}
+}
+
+func writeChangedSettings(w lineWriter, cfg core.Config) {
 	w("")
 	w("Settings that differ from the defaults")
-	if c := changed(in.Config); len(c) == 0 {
+	if c := changed(cfg); len(c) == 0 {
 		w("  (none)")
 	} else {
 		for _, l := range c {
 			w("  %s", l)
 		}
 	}
+}
+
+func writeLog(w lineWriter, log []string) {
 	w("")
 	w("Recent log (titles and file names kept; folder paths and web address details left out)")
-	if len(in.Log) == 0 {
+	if len(log) == 0 {
 		w("  (empty)")
 	}
-	for _, l := range in.Log {
+	for _, l := range log {
 		w("  %s", Redact(l))
 	}
-	return b.String()
 }
 
 func orNone(s string) string {
