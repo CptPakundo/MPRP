@@ -122,7 +122,7 @@ func (e *Engine) startRemote(r *run) {
 		Go(e.log, "The "+name+" watcher", func() { w.Run(ctx) })
 	}
 	if cfg.PlexToken != "" {
-		add("Plex", &plex.Watcher{
+		add(core.Plex.Name(), &plex.Watcher{
 			Client:  &plex.Client{HTTP: e.opts.HTTPClient, ClientID: cfg.PlexClient, Version: e.opts.Version, TVBase: e.opts.PlexTV, ResourcesBase: e.opts.PlexTV},
 			Token:   cfg.PlexToken,
 			Account: cfg.PlexAccount,
@@ -132,7 +132,7 @@ func (e *Engine) startRemote(r *run) {
 		})
 	}
 	if cfg.StremioKey != "" {
-		add("Stremio", &stremio.Watcher{
+		add(core.Stremio.Name(), &stremio.Watcher{
 			Client: &stremio.Client{HTTP: e.opts.HTTPClient, APIBase: e.opts.StremioAPI, LinkBase: e.opts.StremioAPI},
 			Key:    cfg.StremioKey,
 			Log:    e.log,

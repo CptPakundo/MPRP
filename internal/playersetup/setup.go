@@ -183,11 +183,11 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 		var procs []string
 		if len(exes) > 0 {
 			for _, p := range players {
-				procs = append(procs, p.procs...)
+				procs = append(procs, p.procs()...)
 			}
 		}
 		if len(vlc.exes) > 0 {
-			procs = append(procs, vlcPlayer.procs...)
+			procs = append(procs, vlcPlayer.procs()...)
 		}
 		for _, n := range procs {
 			proc.Run("taskkill", "/IM", n+".exe")
@@ -286,7 +286,7 @@ func setUpMpcFamily(exes []string, port int) mpcSetup {
 			}
 		}
 		if present {
-			done = append(done, p.name)
+			done = append(done, p.name())
 		}
 	}
 	return mpcSetup{ok: ok, edited: edited, done: done, locked: locked}
@@ -357,7 +357,7 @@ func describeSetup(port int, mpc mpcSetup, mpcReopened bool, mpv mpvResult, vlc 
 	var parts []string
 	if len(done) > 0 || (mpv.Message == "" && vlc.Message == "" && !qtFound) {
 		if len(done) == 0 { // nothing found: the MPC-HC values were still written, as they always were
-			done = append(done, players[0].name)
+			done = append(done, players[0].name())
 		}
 		m := fmt.Sprintf("%s web interface switched on (port %d).", strings.Join(done, " and "), port)
 		if mpc.locked {

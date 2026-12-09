@@ -7,15 +7,16 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
-// player describes where one supported player keeps its web-interface switch.
+// player is setup's row for one player of the player table (core.Players): where it keeps its web-interface switch,
+// its settings files and its folders. Its name and process names come from the table.
 type player struct {
-	name        string
-	procs       []string // process names without .exe
-	regKey      string   // registry key that holds the two values
-	section     string   // the same two values inside the player's .ini file
+	id          core.PlayerID
+	regKey      string // registry key that holds the two values
+	section     string // the same two values inside the player's .ini file
 	enableKey   string
 	portKey     string
 	localKey    string // "answer this PC only"
@@ -30,20 +31,26 @@ const regKeyDepth = 3
 
 var players = []player{
 	{
-		name: "MPC-HC", procs: []string{"mpc-hc", "mpc-hc64"},
+		id:     core.MPCHC,
 		regKey: `HKCU\Software\MPC-HC\MPC-HC\Settings`, section: "Settings", enableKey: "EnableWebServer", portKey: "WebServerPort", localKey: "WebServerLocalhostOnly",
 		iniNames:    []string{"mpc-hc.ini", "mpc-hc64.ini"},
 		installDirs: []string{"MPC-HC", `K-Lite Codec Pack\MPC-HC64`, `K-Lite Codec Pack\MPC-HC`},
 		always:      true,
 	},
 	{
-		name: "MPC-BE", procs: []string{"mpc-be", "mpc-be64"},
+		id:     core.MPCBE,
 		regKey: `HKCU\Software\MPC-BE\WebServer`, section: "WebServer", enableKey: "EnableWebServer", portKey: "Port", localKey: "LocalhostOnly",
 		iniNames:    []string{"mpc-be.ini", "mpc-be64.ini"},
 		installDirs: []string{"MPC-BE", "MPC-BE x64"},
 		userIniDir:  "MPC-BE",
 	},
 }
+
+// name is what the player is called ("MPC-HC").
+func (p player) name() string { return p.id.Name() }
+
+// procs are the player's process names, without .exe.
+func (p player) procs() []string { return p.id.Row().Procs }
 
 func (p player) iniCandidates(extraDirs []string) []string {
 	var dirs []string
@@ -99,7 +106,7 @@ func (p player) installed(running []string, inis []string) bool {
 func (p player) belongs(exe string) bool {
 	base := strings.ToLower(exe[strings.LastIndexAny(exe, `\/`)+1:])
 	base = strings.TrimSuffix(base, ".exe")
-	for _, n := range p.procs {
+	for _, n := range p.procs() {
 		if base == n {
 			return true
 		}
@@ -107,36 +114,16 @@ func (p player) belongs(exe string) bool {
 	return false
 }
 
-// otherPlayers are only looked for (diagnostics, the setup of mpv and VLC): they have no web interface switch of MPC's
-// kind. Only VLC is ever closed, and only when its settings have to change.
+// otherPlayers are the players Windows setup looks at besides the MPC family (the setup of mpv and VLC): they have no
+// web interface switch of MPC's kind. Only VLC is ever closed, and only when its settings have to change.
 var otherPlayers = []player{mpcQTPlayer, mpvPlayer, vlcPlayer}
 
-// readOnlyPlayers need no setup and are only named in diagnostics.
-var readOnlyPlayers = []player{{name: "PotPlayer", procs: []string{"potplayermini64", "potplayermini", "potplayer64", "potplayer"}}}
-
 var (
-	mpcQTPlayer = player{name: "MPC-QT", procs: []string{"mpc-qt"}, installDirs: []string{"MPC-QT"}, userIniDir: "mpc-qt"}
-	mpvPlayer   = player{name: "mpv", procs: []string{"mpv"}}
-	vlcPlayer   = player{name: "VLC", procs: []string{"vlc"}, installDirs: []string{"VideoLAN\\VLC"}, userIniDir: "vlc"}
+	mpcQTPlayer = player{id: core.MPCQT, installDirs: []string{"MPC-QT"}, userIniDir: "mpc-qt"}
+	mpvPlayer   = player{id: core.Mpv}
+	vlcPlayer   = player{id: core.VLC, installDirs: []string{"VideoLAN\\VLC"}, userIniDir: "vlc"}
+	iinaPlayer  = player{id: core.IINA}
 )
-
-var iinaPlayer = player{name: "IINA", procs: []string{"iina"}}
-
-// unixPlayers are the players looked for on macOS and Linux, besides mpv, VLC and MPC-QT (diagnostics only).
-var unixPlayers = []player{
-	iinaPlayer,
-	{name: "Celluloid", procs: []string{"celluloid"}},
-	{name: "Haruna", procs: []string{"haruna"}},
-	{name: "SMPlayer", procs: []string{"smplayer"}},
-	{name: "GNOME Videos", procs: []string{"totem"}},
-	{name: "Showtime", procs: []string{"showtime"}},
-	{name: "Clapper", procs: []string{"clapper"}},
-	{name: "Dragon Player", procs: []string{"dragonplayer"}},
-	{name: "Kodi", procs: []string{"kodi", "kodi.bin"}},
-	{name: "Parole", procs: []string{"parole"}},
-	{name: "Xplayer", procs: []string{"xplayer"}},
-	{name: "QMPlay2", procs: []string{"qmplay2"}},
-}
 
 // runningExes lists the paths of the running programs of the given players.
 func runningExes(list []player) []string {
@@ -145,7 +132,7 @@ func runningExes(list []player) []string {
 	}
 	var names []string
 	for _, p := range list {
-		for _, n := range p.procs {
+		for _, n := range p.procs() {
 			names = append(names, "'"+n+"'")
 		}
 	}
@@ -171,7 +158,7 @@ func RunningNames() []string {
 	for _, p := range all {
 		for _, e := range exes {
 			if p.belongs(e) {
-				out = append(out, p.name)
+				out = append(out, p.name())
 				break
 			}
 		}
@@ -179,11 +166,14 @@ func RunningNames() []string {
 	return out
 }
 
-// lookedFor are the players diagnostics looks for on the system goos, in the order RunningNames names them.
+// lookedFor are the players diagnostics looks for on the system goos, in the order RunningNames names them: the rows
+// of the player table whose programs are looked for there.
 func lookedFor(goos string) []player {
-	all := append(append(append([]player{}, players...), otherPlayers...), readOnlyPlayers...)
-	if goos != "windows" {
-		all = append(all, unixPlayers...)
+	var all []player
+	for _, p := range core.Players() {
+		if len(p.Procs) > 0 && p.ProcsOn.Has(goos) {
+			all = append(all, player{id: p.ID})
+		}
 	}
 	return all
 }

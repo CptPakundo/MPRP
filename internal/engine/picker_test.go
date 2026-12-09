@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -107,4 +108,49 @@ func label(in *core.Info) string {
 		return "nothing"
 	}
 	return in.Player
+}
+
+// Every player of the player table is answered by a reader row of its own, except the players read only through MPRIS,
+// which only the MPRIS row answers; the rows keep their order (MPC-HC's web interface first, the accounts last).
+func TestEveryPlayerHasAReader(t *testing.T) {
+	var viaMPRIS []core.PlayerID
+	for _, p := range core.Players() {
+		if len(p.MPRIS) > 0 {
+			viaMPRIS = append(viaMPRIS, p.ID)
+		}
+	}
+	want := [][]core.PlayerID{
+		{core.MPCHC, core.MPCBE, core.MPCQT},
+		{core.MPCQT, core.Mpv, core.IINA},
+		{core.VLC},
+		viaMPRIS,
+		{core.PotPlayer},
+		{core.Kodi},
+		{core.Plex, core.Stremio, core.Jellyfin, core.Emby},
+	}
+	if len(readers) != len(want) {
+		t.Fatalf("%d reader rows, want %d", len(readers), len(want))
+	}
+	own := map[core.PlayerID]int{}   // rows of its own that answer as the player
+	mpris := map[core.PlayerID]int{} // the MPRIS row
+	for i, r := range readers {
+		if !slices.Equal(r.answers, want[i]) {
+			t.Errorf("row %d answers as %v, want %v", i, r.answers, want[i])
+		}
+		for _, id := range r.answers {
+			if i == 3 {
+				mpris[id]++
+			} else {
+				own[id]++
+			}
+		}
+	}
+	for _, p := range core.Players() {
+		switch {
+		case p.MPRISOnly && (own[p.ID] > 0 || mpris[p.ID] == 0):
+			t.Errorf("%s is read only through MPRIS: %d rows of its own, MPRIS %d", p.Name, own[p.ID], mpris[p.ID])
+		case !p.MPRISOnly && own[p.ID] == 0:
+			t.Errorf("%s has no reader row of its own", p.Name)
+		}
+	}
 }

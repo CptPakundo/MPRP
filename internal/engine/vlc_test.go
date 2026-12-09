@@ -116,7 +116,7 @@ func TestVLCInThePlayerOrder(t *testing.T) {
 	web.set(func(m *mpc) { m.state = -1 }) // MPC-HC open, nothing playing
 	m := newFakeMpv(t, map[string]any{"idle-active": true})
 	v := newFakeVLCWeb(t, "pw")
-	e, _, _ := vlcEngine(t, web.port, []engine.PlayerPipe{{"mpv", m.path}}, v, "pw")
+	e, _, _ := vlcEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}, v, "pw")
 	e.Start()
 	eventually(t, "VLC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "VLC" })
 

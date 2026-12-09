@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
-
 	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
@@ -155,7 +155,7 @@ func TestMpvOverItsPipe(t *testing.T) {
 		"path": `D:\Videos\Movies\Sample Movie (2001).mkv`, "filename": "Sample Movie (2001).mkv",
 		"pause": false, "time-pos": 60.0, "duration": 1500.0, "speed": 1.0, "idle-active": false,
 	})
-	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"mpv", m.path}})
+	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}})
 	e.Start()
 	eventually(t, "mpv shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "mpv" && s.PlayerAnswers })
 	if !l.has("mpv detected.") {
@@ -181,7 +181,7 @@ func TestWebInterfaceWinsOverPipes(t *testing.T) {
 	t.Parallel()
 	web := newMPC(t)
 	m := newFakeMpv(t, map[string]any{"path": "/v/other.mkv", "pause": false, "idle-active": false})
-	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{"mpv", m.path}})
+	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}})
 	e.Start()
 	eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
 
@@ -196,7 +196,7 @@ func TestPlayingPlayerWinsOverIdleOnes(t *testing.T) {
 	web.set(func(m *mpc) { m.state = -1 }) // MPC-HC open, nothing playing
 	qt := newFakeMpv(t, map[string]any{"idle-active": true})
 	m := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Movie (2001).mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
-	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{"MPC-QT", qt.path}, {"mpv", m.path}})
+	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{ID: core.MPCQT, Path: qt.path}, {ID: core.Mpv, Path: m.path, Events: true}})
 	e.Start()
 	eventually(t, "mpv shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "mpv" })
 
@@ -213,7 +213,7 @@ func TestPlayingPlayerWinsOverPausedOne(t *testing.T) {
 	web := newMPC(t)
 	web.set(func(m *mpc) { m.state = 1 }) // MPC-HC open and paused
 	m := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Movie (2001).mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
-	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{"mpv", m.path}})
+	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}})
 	e.Start()
 	eventually(t, "mpv shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "mpv" && !s.Paused })
 
@@ -226,7 +226,7 @@ func TestMusicIsListening(t *testing.T) {
 	t.Parallel()
 	song := newFakeMpv(t, map[string]any{"path": `D:\Music\01 Sample Artist - Sample Song.flac`, "pause": false, "time-pos": 5.0, "duration": 200.0, "speed": 1.0, "idle-active": false})
 	video := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Movie (2001).mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
-	e, d, _ := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"mpv", song.path}, {"MPC-QT", video.path}})
+	e, d, _ := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.Mpv, Path: song.path, Events: true}, {ID: core.MPCQT, Path: video.path}})
 	e.Start()
 	eventually(t, "the video shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
 
@@ -246,7 +246,7 @@ func TestMusicIsListening(t *testing.T) {
 func TestMissingPipesMeanNoPlayer(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
-		e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{"MPC-QT", pipetest.Path(t) + "-none"}})
+		e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.MPCQT, Path: pipetest.Path(t) + "-none"}})
 		e.Start()
 		time.Sleep(700 * time.Millisecond)
 		if s := e.Status(); s.PlayerAnswers || s.Player != "" || s.NowPlaying != nil {
@@ -315,7 +315,7 @@ func TestMpcQtPipePreferredOverItsWebPage(t *testing.T) {
 	defer srv.Close()
 	port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
 	q := newFakeMpv(t, map[string]any{"path": `C:\Videos\Pipe.Name.mkv`, "pause": false, "time-pos": 1.0, "duration": 900.0, "speed": 1.5, "idle-active": false})
-	e, d, _ := pipeEngine(t, port, []engine.PlayerPipe{{"MPC-QT", q.path}})
+	e, d, _ := pipeEngine(t, port, []engine.PlayerPipe{{ID: core.MPCQT, Path: q.path}})
 	e.Start()
 	eventually(t, "shown from the pipe", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
 	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })

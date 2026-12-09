@@ -292,7 +292,7 @@ func TestProcessNamesPerSystem(t *testing.T) {
 	describe := func(list []player) []string {
 		var out []string
 		for _, p := range list {
-			out = append(out, p.name+": "+strings.Join(p.procs, " "))
+			out = append(out, p.name()+": "+strings.Join(p.procs(), " "))
 		}
 		return out
 	}

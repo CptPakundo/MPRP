@@ -12,13 +12,13 @@ import (
 func TestMatchExes(t *testing.T) {
 	mac := "/sbin/launchd\n/Applications/IINA.app/Contents/MacOS/IINA\n/Applications/VLC.app/Contents/MacOS/VLC\n/usr/libexec/xpcproxy\n/opt/homebrew/bin/mpv\n"
 	linux := "systemd\nbash\ncelluloid\nvlc\nharuna\nmpvpaper\n"
-	all := append(append(append([]player{}, otherPlayers...), unixPlayers...), players...)
+	all := lookedFor("linux")
 	names := func(exes []string) []string {
 		var out []string
 		for _, p := range all {
 			for _, e := range exes {
 				if p.belongs(e) {
-					out = append(out, p.name)
+					out = append(out, p.name())
 					break
 				}
 			}

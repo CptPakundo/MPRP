@@ -194,7 +194,7 @@ func livePauser(t *testing.T, cfg core.Config, name, how string) func(paused boo
 	case "pipe":
 		var path string
 		for _, p := range engine.PlayerPipes(cfg) {
-			if p.Name == name {
+			if p.ID.Name() == name {
 				path = p.Path
 			}
 		}

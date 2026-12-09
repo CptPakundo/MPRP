@@ -35,7 +35,7 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 		"path": "/v/Sample Movie (2001).mkv", "filename": "Sample Movie (2001).mkv",
 		"pause": false, "time-pos": 60.0, "duration": 1500.0, "speed": 1.0, "idle-active": false,
 	})
-	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{"mpv", m.path}}), func(cfg *core.Config, _ *engine.Options) {
+	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}), func(cfg *core.Config, _ *engine.Options) {
 		cfg.PollInterval = 60000
 	})
 	e.Start()

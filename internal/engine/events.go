@@ -59,8 +59,9 @@ type eventSource struct {
 	open func() (io.Closer, func() error)
 }
 
-// eventSources are the players that can tell of a change themselves: mpv and IINA (mpv's own IPC; MPC-QT's pipe is
-// only asked), the MPRIS players on Linux (D-Bus signals) and Kodi (its JSON-RPC over TCP, port 9090).
+// eventSources are the players that can tell of a change themselves: the pipes with events (mpv's own IPC: mpv and
+// IINA; MPC-QT's pipe is only asked), the MPRIS players on Linux (D-Bus signals) and Kodi (its JSON-RPC over TCP, port
+// 9090).
 func (e *Engine) eventSources(cfg core.Config) []eventSource {
 	var out []eventSource
 	pipes := PlayerPipes
@@ -68,7 +69,7 @@ func (e *Engine) eventSources(cfg core.Config) []eventSource {
 		pipes = e.opts.Pipes
 	}
 	for _, p := range pipes(cfg) {
-		if p.Name != "mpv" && p.Name != "IINA" {
+		if !p.Events {
 			continue
 		}
 		path := p.Path

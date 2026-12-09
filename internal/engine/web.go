@@ -13,7 +13,7 @@ import (
 // and the problem that needs the user: logged once, shown in the window (Status.Hint) until an answer without one, a
 // settings change that reaches the players, a new run or a rest.
 type webPlayer struct {
-	name     string                         // the name Run a check shows ("VLC")
+	id       core.PlayerID                  // the player; Run a check shows its name ("VLC")
 	on       func(cfg core.Config) bool     // asked at all (its password is set)
 	place    func(cfg core.Config) []string // its part of "Looking for a player on ..."
 	newQuery func(c *http.Client) webQuery  // a new asker: the check keeps one, Run a check makes its own each time
@@ -25,7 +25,7 @@ type webQuery func(ctx context.Context, cfg core.Config) (in *core.Info, short, 
 
 // webState is the check's side of one web player: its asker (fixed in New) and its problem (e.mu).
 type webState struct {
-	name    string
+	id      core.PlayerID
 	query   webQuery
 	problem string
 }
@@ -35,15 +35,16 @@ type webState struct {
 func (w webPlayer) row() reader {
 	return reader{
 		on:  func(cfg core.Config, _ *Options) bool { return w.on(cfg) },
-		ask: func(e *Engine, r *round, offer func(*core.Info) bool) { offer(e.fetchWeb(r.ctx, r.cfg, w.name)) },
+		ask: func(e *Engine, r *round, offer func(*core.Info) bool) { offer(e.fetchWeb(r.ctx, r.cfg, w.id)) },
 		probe: func(e *Engine, ctx context.Context, cfg core.Config) []probeStep {
 			return []probeStep{func() []PlayerProbe {
 				in, short, _ := w.newQuery(e.opts.HTTPClient)(ctx, cfg)
-				return probeRow(w.name, in, short)
+				return probeRow(w.id.Name(), in, short)
 			}}
 		},
-		place: w.place,
-		web:   &w,
+		place:   w.place,
+		web:     &w,
+		answers: []core.PlayerID{w.id},
 	}
 }
 
@@ -53,18 +54,17 @@ func newWebStates(c *http.Client) []*webState {
 	var webs []*webState
 	for _, r := range readers {
 		if r.web != nil {
-			webs = append(webs, &webState{name: r.web.name, query: r.web.newQuery(c)})
+			webs = append(webs, &webState{id: r.web.id, query: r.web.newQuery(c)})
 		}
 	}
 	return webs
 }
 
-// fetchWeb asks the web player called name for the check. A problem that needs the user is logged once and kept for the
-// window.
-func (e *Engine) fetchWeb(ctx context.Context, cfg core.Config, name string) *core.Info {
+// fetchWeb asks the web player id for the check. A problem that needs the user is logged once and kept for the window.
+func (e *Engine) fetchWeb(ctx context.Context, cfg core.Config, id core.PlayerID) *core.Info {
 	var w *webState
 	for _, s := range e.webs {
-		if s.name == name {
+		if s.id == id {
 			w = s
 		}
 	}
