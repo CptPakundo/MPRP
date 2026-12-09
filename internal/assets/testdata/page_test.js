@@ -288,6 +288,10 @@ const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.
   ep.focus();
   chip.click();
   check(ep.value === '{code} · {titel} · {rating}', 'a placeholder goes in with a separator', ep.value);
+  const mc = field('input[data-line="movieCover"]'), mcText = mc.value;
+  mc.value = ''; mc.dispatch('input');
+  check(custom.querySelector('.tl-covertext').textContent === 'Shown when you point at the cover: ' + L.expand(L.COVER, L.SAMPLE.movie), 'an empty cover text shows the default in the sample', custom.querySelector('.tl-covertext').textContent);
+  mc.value = mcText; mc.dispatch('input');
   const k = saves().length;
   check(!(await until(() => saves().length > k, 500)), 'no save on each key');
   check(await until(() => saves().length > k, 1500) && lastSave().body.settings.customLines.episodeDetails === '{code} · {titel} · {rating}', 'the line saves after a pause', lastSave().body);
@@ -370,6 +374,44 @@ const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.
   await until(() => sheet());
   key('Escape');
   check(await until(() => !sheet()), 'Escape closes Fix this match');
+
+  // 9b. the arrow keys, the scope radio, a double click on a row, Undo on the Fixed step; and the line when nothing matched yet
+  $('fixMatch').click();
+  check(await until(() => sheet() && opts().length === 4), 'Fix this match opens again');
+  const q2 = sheet().querySelector('input[type="text"]'), use2 = [...sheet().querySelectorAll('button')].find((b) => b.textContent === 'Use this');
+  const arrow = (k) => q2.dispatch('keydown', { key: k });
+  const picked = () => opts().findIndex((o) => o.getAttribute('aria-selected') === 'true');
+  arrow('ArrowDown'); arrow('ArrowDown');
+  check(picked() === 1 && use2.disabled, 'the arrow keys walk down the rows (the current match cannot be used)', picked());
+  arrow('ArrowUp');
+  check(picked() === 0 && !use2.disabled, 'and back up', picked());
+  const scope2 = sheet().querySelectorAll('.scope input');
+  scope2[1].checked = true; scope2[1].dispatch('change');
+  opts()[0].dispatch('dblclick');
+  check(await until(() => sheet() && sheet().querySelector('h2').textContent === 'Fixed'), 'a double click on a row uses it');
+  const fileFix = lastSave().body.settings.matchFixes.find((x) => x.file && x.match === 'sample.show.s01e02.1080p.mkv');
+  check(!!fileFix && fileFix.entry === 'https://www.imdb.com/title/tt0000003/', 'with "Only this file" the fix is for the file', lastSave().body.settings.matchFixes);
+  [...sheet().querySelectorAll('button')].find((b) => b.textContent === 'Undo').click();
+  check(await until(() => !sheet()) && $('msg').textContent === 'Fix undone.', 'Undo on the Fixed step puts the list back and says so', $('msg').textContent);
+  state.status.match.now = '';
+  await sleep(1300); // the next status poll
+  $('fixMatch').click();
+  await until(() => sheet());
+  check(sheet().querySelector('.from').textContent === 'From sample.show.s01e02.1080p.mkv, read as Sample Show, season 1, episode 2. Nothing matched it yet.', 'a title with no match yet says so', sheet().querySelector('.from').textContent);
+  key('Escape');
+  await until(() => !sheet());
+  // the first search runs even for a start term too short to search for by typing
+  state.status.match = { file: 'x.mkv', title: 'X', season: 0, episode: 0, now: '' };
+  await sleep(1300); // the next status poll
+  const s0 = searches().length;
+  $('fixMatch').click();
+  check(await until(() => sheet() && searches().length === s0 + 1) && searches()[s0].body.q === 'X', 'a one-character start term is still searched once at the start', searches().slice(s0).map((c) => c.body));
+  const q3 = sheet().querySelector('input[type="text"]');
+  q3.value = 'Y'; q3.dispatch('input');
+  await sleep(700);
+  check(searches().length === s0 + 1, 'typing a one-character term sends no search', searches().length - s0);
+  key('Escape');
+  await until(() => !sheet());
 
   // 10. About (Help tab): the version the program reports, and links to the project's own pages only
   check($('aboutVer').textContent === 'Version ' + state.version, 'About shows the version', $('aboutVer').textContent);
