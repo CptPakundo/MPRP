@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -141,7 +142,8 @@ func TestOpenPlayersMessage(t *testing.T) {
 // vlcrc is in a temp folder and no program is named, so nothing outside it is touched.
 func TestSetUpVlcLeftAlone(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "vlc", "vlcrc")
-	r := setUpVlc(vlcSpot{file: file}, 8081, "sample-pass")
+	noReopen := func(exes []string) { t.Errorf("a VLC that was left alone was reopened: %v", exes) }
+	r := setUpVlc(vlcSpot{file: file}, 8081, "sample-pass", noReopen)
 	want := "VLC web interface switched on (port 8081, for this PC only). It takes effect the next time VLC starts."
 	if r.Message != want || r.Edited != file || !r.OK || r.Port != 8081 || r.Password != "sample-pass" {
 		t.Fatalf("a vlcrc without the web interface: %+v", r)
@@ -160,9 +162,78 @@ func TestSetUpVlcLeftAlone(t *testing.T) {
 	// already on: no sentence about a restart, the file is not Edited
 	spot := vlcSpot{file: file}
 	spot.read()
-	r = setUpVlc(spot, 8081, "other")
+	r = setUpVlc(spot, 8081, "other", noReopen)
 	if r.Message != "VLC's web interface was already on (port 8081)." || r.Edited != "" || !r.OK || r.Password != "sample-pass" {
 		t.Errorf("a vlcrc with the web interface on: %+v", r)
+	}
+}
+
+// A VLC that was closed for the setup: reopen is handed its programs once, and the answer says it was reopened; it is
+// reopened even when its vlcrc could not be written. reopen only records, so no program is started.
+func TestSetUpVlcReopens(t *testing.T) {
+	exes := []string{"sample/vlc", "sample/vlc"}
+	var got [][]string
+	record := func(e []string) { got = append(got, e) }
+
+	file := filepath.Join(t.TempDir(), "vlc", "vlcrc")
+	r := setUpVlc(vlcSpot{file: file, exes: exes}, 8081, "sample-pass", record)
+	want := "VLC web interface switched on (port 8081, for this PC only). VLC was reopened."
+	if r.Message != want || r.Edited != file || !r.OK {
+		t.Errorf("a VLC that was closed: %+v", r)
+	}
+	if !reflect.DeepEqual(got, [][]string{exes}) {
+		t.Errorf("reopen calls: %v, want one with %v", got, exes)
+	}
+
+	got = nil
+	blocker := filepath.Join(t.TempDir(), "not-a-folder")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r = setUpVlc(vlcSpot{file: filepath.Join(blocker, "vlcrc"), exes: exes}, 8081, "sample-pass", record)
+	if r.OK || r.Edited != "" || !strings.HasPrefix(r.Message, "VLC: could not create ") {
+		t.Errorf("a vlcrc that cannot be written: %+v", r)
+	}
+	if !reflect.DeepEqual(got, [][]string{exes}) {
+		t.Errorf("a VLC that was closed must be reopened when the write fails: reopen calls %v", got)
+	}
+
+	got = nil
+	if r = setUpVlc(vlcSpot{exes: exes}, 8081, "sample-pass", record); r != (vlcResult{}) || got != nil {
+		t.Errorf("no vlcrc: %+v, reopen calls %v", r, got)
+	}
+}
+
+// Whether VLC is closed for the setup: only when its vlcrc has to change and it is running. A VLC that is not closed
+// loses its programs, so it is not reopened either.
+func TestVlcDecideClose(t *testing.T) {
+	ready := "extraintf=http\nhttp-password=sample\n"
+	running := []string{"sample/vlc"}
+	for _, c := range []struct {
+		name string
+		v    vlcSpot
+		want bool
+	}{
+		{"running, vlcrc to change", vlcSpot{file: "vlcrc", exes: running}, true},
+		{"no vlcrc", vlcSpot{exes: running}, false},
+		{"vlcrc ready", vlcSpot{file: "vlcrc", text: ready, exes: running}, false},
+		{"not running", vlcSpot{file: "vlcrc"}, false},
+	} {
+		if got := c.v.mustClose(); got != c.want {
+			t.Errorf("%s: mustClose = %v", c.name, got)
+		}
+		v := c.v
+		if got := v.decideClose(); got != c.want || (len(v.exes) > 0) != c.want {
+			t.Errorf("%s: decideClose = %v, programs kept %v", c.name, got, v.exes)
+		}
+	}
+}
+
+// The answer on macOS while VLC has to be closed first names VLC alone.
+func TestVlcNeedsCloseMac(t *testing.T) {
+	want := Result{NeedsClose: true, Message: "VLC is open and has to be closed for a moment (it will reopen)."}
+	if got := vlcNeedsCloseMac(); !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v, want %+v", got, want)
 	}
 }
 

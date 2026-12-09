@@ -18,8 +18,11 @@ import (
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
-// isWindows is true on Windows.
-const isWindows = runtime.GOOS == "windows"
+// isWindows is true on Windows, isMac on macOS.
+const (
+	isWindows = runtime.GOOS == "windows"
+	isMac     = runtime.GOOS == "darwin"
+)
 
 // When the players are closed for the setup, they are looked at every closeCheckStep; the polite request gets
 // closeGraceWait to take effect before the players are forced, which gets closeForceWait.
@@ -83,12 +86,9 @@ func SetUp(r Request) Result {
 	exes := runningPlayers()
 	others := runningExes(otherPlayers)
 	vlcAt := findVlc(others)
-	closeVlc := vlcAt.file != "" && !vlcReady(vlcAt.text) && len(vlcAt.exes) > 0
+	closeVlc := vlcAt.decideClose()
 	if (len(exes) > 0 || closeVlc) && !r.MayClose {
 		return Result{NeedsClose: true, Message: openPlayersMessage(len(exes) > 0, closeVlc)}
-	}
-	if !closeVlc {
-		vlcAt.exes = nil // left alone
 	}
 	closePlayers(exes, &vlcAt)
 	mpc := setUpMpcFamily(exes, r.Port)
@@ -102,7 +102,11 @@ func SetUp(r Request) Result {
 	}
 
 	// VLC needs its web interface on (extraintf=http) with a password, in the vlcrc it reads
-	vlc := setUpVlc(vlcAt, r.VlcPort, r.VlcPassword)
+	vlc := setUpVlc(vlcAt, r.VlcPort, r.VlcPassword, func(exes []string) {
+		for _, e := range exes {
+			startDetached(e) // each program that was closed
+		}
+	})
 	if vlc.Edited != "" {
 		edited = append(edited, vlc.Edited)
 	}
@@ -123,6 +127,20 @@ func (v *vlcSpot) read() {
 	if b, err := os.ReadFile(v.file); err == nil {
 		v.text = string(b)
 	}
+}
+
+// mustClose reports whether VLC has to be closed for the setup: its vlcrc has to change and VLC is running (it
+// rewrites vlcrc when it exits).
+func (v vlcSpot) mustClose() bool { return v.file != "" && !vlcReady(v.text) && len(v.exes) > 0 }
+
+// decideClose settles, before anything is closed, whether VLC is closed for the setup (mustClose). A VLC that need not
+// be closed is left alone: its programs are dropped, so the setup neither closes nor reopens it.
+func (v *vlcSpot) decideClose() bool {
+	if !v.mustClose() {
+		v.exes = nil
+		return false
+	}
+	return true
 }
 
 // findVlc looks for VLC among the running programs: where they run from tells which vlcrc it reads.
@@ -308,8 +326,9 @@ func setUpMpv(others []string, mpvPipe string) (mpv mpvResult, qtFound bool) {
 	return enableMpvIPC(mpvPipe, mpvDirs), qtFound
 }
 
-// setUpVlc switches VLC's web interface on in its vlcrc (when there is one), then reopens the VLC that was closed for it.
-func setUpVlc(v vlcSpot, vlcPort int, vlcPassword string) vlcResult {
+// setUpVlc switches VLC's web interface on in its vlcrc (when there is one), then reopens the VLC that was closed for
+// it (v.exes; empty: VLC was left alone) with reopen: on Windows each closed program, on macOS the app once.
+func setUpVlc(v vlcSpot, vlcPort int, vlcPassword string, reopen func(exes []string)) vlcResult {
 	var vlc vlcResult
 	if v.file != "" {
 		vlc = enableVlcHTTP(v.file, v.text, vlcPort, vlcPassword)
@@ -320,8 +339,8 @@ func setUpVlc(v vlcSpot, vlcPort int, vlcPassword string) vlcResult {
 				vlc.Message += " It takes effect the next time VLC starts."
 			}
 		}
-		for _, e := range v.exes {
-			startDetached(e)
+		if len(v.exes) > 0 {
+			reopen(v.exes)
 		}
 	}
 	return vlc

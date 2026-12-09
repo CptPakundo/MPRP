@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 
@@ -18,8 +17,11 @@ import (
 // interface in vlcrc (VLC is closed for a moment when that has to change, after the user agrees). On Linux, VLC and
 // the other video players need nothing: they are read through MPRIS. MPC-QT needs nothing anywhere.
 
-// iinaDomain is IINA's settings domain (its bundle identifier).
-const iinaDomain = "com.colliderli.iina"
+// iinaDomain is IINA's settings domain (its bundle identifier); vlcBundleID is VLC's, which "open -b" starts.
+const (
+	iinaDomain  = "com.colliderli.iina"
+	vlcBundleID = "org.videolan.vlc"
+)
 
 // After VLC was asked to quit, it is looked at up to vlcQuitTries times, vlcQuitStep apart; one that is still open is
 // killed and given vlcKillSettle to go.
@@ -30,37 +32,18 @@ const (
 )
 
 func setUpUnix(r Request) Result {
-	mac := runtime.GOOS == "darwin"
 	home, _ := os.UserHomeDir()
 
 	// VLC on macOS: find out first whether it has to be closed
-	var vlcFile, vlcText string
-	var vlcExes []string
-	if mac {
-		if paths, present := vlcConfPathsMac(home); present {
-			vlcFile = paths[0]
-			if b, err := os.ReadFile(vlcFile); err == nil {
-				vlcText = string(b)
-			}
-			vlcExes = runningExes([]player{vlcPlayer})
-		}
+	var vlcAt vlcSpot
+	if isMac {
+		vlcAt = findVlcMac(home)
 	}
-	closeVlc := vlcFile != "" && !vlcReady(vlcText) && len(vlcExes) > 0
-	if closeVlc && !r.MayClose {
-		return Result{NeedsClose: true, Message: "VLC is open and has to be closed for a moment (it will reopen)."}
-	}
-	if closeVlc {
-		proc.Run("osascript", "-e", `tell application id "org.videolan.vlc" to quit`)
-		for i := 0; i < vlcQuitTries && len(runningExes([]player{vlcPlayer})) > 0; i++ {
-			time.Sleep(vlcQuitStep)
+	if vlcAt.decideClose() {
+		if !r.MayClose {
+			return vlcNeedsCloseMac()
 		}
-		if len(runningExes([]player{vlcPlayer})) > 0 {
-			proc.Run("pkill", "-x", "VLC")
-			time.Sleep(vlcKillSettle)
-		}
-		if b, err := os.ReadFile(vlcFile); err == nil {
-			vlcText = string(b) // VLC may have saved its settings on the way out
-		}
+		quitVlcMac(&vlcAt)
 	}
 
 	ok := true
@@ -75,7 +58,7 @@ func setUpUnix(r Request) Result {
 	}
 
 	var iina iinaResult
-	if mac {
+	if isMac {
 		iina = enableIINA(home, r.IinaPipe)
 		if iina.Message != "" {
 			parts = append(parts, iina.Message)
@@ -87,24 +70,16 @@ func setUpUnix(r Request) Result {
 	}
 
 	var vlc vlcResult
-	if vlcFile != "" {
-		vlc = enableVlcHTTP(vlcFile, vlcText, r.VlcPort, r.VlcPassword)
+	if vlcAt.file != "" {
+		vlc = setUpVlc(vlcAt, r.VlcPort, r.VlcPassword, func([]string) { proc.Run("open", "-b", vlcBundleID) })
 		if vlc.Edited != "" {
 			edited = append(edited, vlc.Edited)
-			if closeVlc {
-				vlc.Message += " VLC was reopened."
-			} else {
-				vlc.Message += " It takes effect the next time VLC starts."
-			}
-		}
-		if closeVlc {
-			proc.Run("open", "-b", "org.videolan.vlc")
 		}
 		parts = append(parts, vlc.Message)
 		ok = ok && vlc.OK
 	}
 
-	if !mac {
+	if !isMac {
 		parts = append(parts, "VLC, Celluloid, Haruna, SMPlayer and the other video players that offer MPRIS need no setup.")
 	} else if onPath("mpc-qt") || dirExists("/Applications/mpc-qt.app") {
 		parts = append(parts, "MPC-QT needs no setup.")
@@ -115,6 +90,35 @@ func setUpUnix(r Request) Result {
 	}
 	return Result{OK: ok, Message: strings.Join(parts, " "), Edited: edited, MpvPipe: mpv.Using,
 		VlcPort: vlc.Port, VlcPassword: vlc.Password, IinaPipe: iina.Using}
+}
+
+// findVlcMac looks for VLC on this Mac: the vlcrc it reads (when VLC seems to be here) and its running programs.
+func findVlcMac(home string) vlcSpot {
+	var v vlcSpot
+	if paths, present := vlcConfPathsMac(home); present {
+		v.file = paths[0]
+		v.read()
+		v.exes = runningExes([]player{vlcPlayer})
+	}
+	return v
+}
+
+// vlcNeedsCloseMac is the answer on macOS while VLC has to be closed for the setup and the user has not agreed yet.
+func vlcNeedsCloseMac() Result {
+	return Result{NeedsClose: true, Message: openPlayersMessage(false, true)}
+}
+
+// quitVlcMac asks VLC to quit, kills it when it is still open after vlcQuitTries looks, and reads its vlcrc again.
+func quitVlcMac(v *vlcSpot) {
+	proc.Run("osascript", "-e", `tell application id "org.videolan.vlc" to quit`)
+	for i := 0; i < vlcQuitTries && len(runningExes([]player{vlcPlayer})) > 0; i++ {
+		time.Sleep(vlcQuitStep)
+	}
+	if len(runningExes([]player{vlcPlayer})) > 0 {
+		proc.Run("pkill", "-x", "VLC")
+		time.Sleep(vlcKillSettle)
+	}
+	v.read() // VLC may have saved its settings on the way out
 }
 
 // onPath reports whether a program is on PATH, or in Homebrew's folders: a program started from the Finder or at login
