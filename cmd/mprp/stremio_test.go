@@ -67,7 +67,7 @@ func TestStremioSignInFlow(t *testing.T) {
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	opened := ""
 	s := &stremioAccount{st: st, eng: eng, log: lg, api: f.URL, every: 10 * time.Millisecond, openURL: func(u string) bool { opened = u; return true }}
-	t.Cleanup(s.stopWaiting)
+	t.Cleanup(s.StopWaiting)
 
 	got, err := s.signIn()
 	if err != nil || got["waiting"] != true || got["url"] != f.page || got["signedIn"] != false || opened != f.page {

@@ -19,68 +19,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
-// An automatic update only restarts the program when that interrupts nobody: nothing shown on Discord (a cleared
-// pause counts as nothing) and no settings window open.
-func TestQuietMoment(t *testing.T) {
-	title := "Sample Show - S01E02"
-	for _, c := range []struct {
-		windows int32
-		s       engine.Status
-		want    bool
-	}{
-		{0, engine.Status{}, true},
-		{0, engine.Status{NowPlaying: &title}, false},
-		{0, engine.Status{NowPlaying: &title, Paused: true}, false},
-		{0, engine.Status{NowPlaying: &title, Paused: true, PauseCleared: true}, true},
-		{1, engine.Status{}, false},
-	} {
-		if got := quietMoment(c.windows, c.s); got != c.want {
-			t.Errorf("windows %d, %+v: %v, want %v", c.windows, c.s, got, c.want)
-		}
-	}
-}
-
-// An update installs itself only with both switches on, a newer version the program can install, and not the version
-// that was installed and did not start.
-func TestAutoEnabled(t *testing.T) {
-	on := store.App{CheckUpdates: true, AutoUpdate: true}
-	newer := &updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"}
-	for _, c := range []struct {
-		name   string
-		s      store.App
-		i      *updater.Info
-		failed string
-		want   bool
-	}{
-		{"checks off", store.App{AutoUpdate: true}, newer, "", false},
-		{"auto off", store.App{CheckUpdates: true}, newer, "", false},
-		{"nothing newer", on, nil, "", false},
-		{"cannot install", on, &updater.Info{Newer: true, Latest: "9.9.9"}, "", false},
-		{"the failed version", on, newer, "9.9.9", false},
-		{"an older failed version", on, newer, "9.9.8", true},
-		{"all on", on, newer, "", true},
-	} {
-		if got := autoEnabled(c.s, c.i, c.failed); got != c.want {
-			t.Errorf("%s: %v, want %v", c.name, got, c.want)
-		}
-	}
-}
-
-// The marker an automatic update leaves is read once.
-func TestAutoMarker(t *testing.T) {
-	dir := t.TempDir()
-	if from := takeAutoMarker(dir); from != "" {
-		t.Fatalf("no marker: %q", from)
-	}
-	os.WriteFile(filepath.Join(dir, autoMarker), []byte("0.9.1\n"), 0o644)
-	if from := takeAutoMarker(dir); from != "0.9.1" {
-		t.Fatalf("marker: %q", from)
-	}
-	if from := takeAutoMarker(dir); from != "" {
-		t.Fatalf("read twice: %q", from)
-	}
-}
-
 func autoApp(t *testing.T) (*app, func() string) {
 	t.Helper()
 	st, err := store.New(t.TempDir())
@@ -145,7 +83,7 @@ func TestAutoInstallWaitsAndStops(t *testing.T) {
 			}
 			time.Sleep(10 * time.Millisecond)
 		}
-		if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
+		if _, err := os.Stat(filepath.Join(a.st.Dir, updater.AutoMarker)); err == nil {
 			t.Fatal("a marker was left without an install")
 		}
 	})
@@ -173,7 +111,7 @@ func TestAutoInstallAtQuietMoment(t *testing.T) {
 		if !strings.Contains(l, "Installing 9.9.9 by itself") || !strings.Contains(l, "The automatic update to 9.9.9 failed") {
 			t.Fatal(l)
 		}
-		if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
+		if _, err := os.Stat(filepath.Join(a.st.Dir, updater.AutoMarker)); err == nil {
 			t.Fatal("marker left after a failed install")
 		}
 	})

@@ -198,8 +198,8 @@ func inOrder(t *testing.T, name, body string, steps ...string) {
 func TestRunStepOrder(t *testing.T) {
 	run := funcBody(t, "app.go", "func run(m startMode) error {")
 	// held after an update only (as writeEarly waits only then): held at any other start, the start's writes would fail
-	inOrder(t, "run", run, "if m.afterUpdate {\n\t\tst.HoldWrites()", "st.FirstRun()", "waitForRunningCopy(st)", "newApp(", "takeAutoMarker(",
-		"failedVersion(", "planStart(", "a.logStart(", "a.tidyUp()", "a.writeEarly(", "a.serve()", "a.announce(",
+	inOrder(t, "run", run, "if m.afterUpdate {\n\t\tst.HoldWrites()", "st.FirstRun()", "waitForRunningCopy(st)", "newApp(", "updater.TakeAutoMarker(",
+		"updater.FailedVersion(", "planStart(", "a.logStart(", "a.tidyUp()", "a.writeEarly(", "a.serve()", "a.announce(",
 		"a.startServices()", "a.waitForQuit()")
 	// both hand-overs (a copy of the former version, a copy found by the wait) stay quiet for --background itself: the
 	// plan's background (also after an automatic update) is decided only later

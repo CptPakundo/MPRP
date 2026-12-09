@@ -72,7 +72,7 @@ func plexTestAccount(t *testing.T, tv *fakePlexTV) (*plexAccount, *store.Store, 
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	opened := ""
 	p := &plexAccount{st: st, eng: eng, log: lg, tv: tv.URL, every: 10 * time.Millisecond, openURL: func(u string) bool { opened = u; return true }}
-	t.Cleanup(p.stopWaiting)
+	t.Cleanup(p.StopWaiting)
 	t.Cleanup(func() {
 		if !strings.HasPrefix(opened, "https://app.plex.tv/auth#?") {
 			t.Errorf("opened %q", opened)
@@ -161,7 +161,7 @@ func TestPlexSignInCancelled(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, "a few checks", func() bool { tv.mu.Lock(); defer tv.mu.Unlock(); return tv.checks >= 2 })
-	p.stopWaiting()
+	p.StopWaiting()
 	if s := p.state(); s["waiting"] != false || s["url"] != "" {
 		t.Errorf("cancelled: %v", s)
 	}

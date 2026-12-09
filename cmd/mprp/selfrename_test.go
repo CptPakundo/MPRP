@@ -7,6 +7,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
 // The program file is renamed only at a normal start, or after an update once its hand-over is over; never in the
@@ -246,12 +248,12 @@ func TestAfterHandOverRenames(t *testing.T) {
 	a, logs, _ := renameApp(t)
 	old := a.exe
 	os.WriteFile(old+".old", []byte("the version before"), 0o755)
-	os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte("9.9.9"), 0o644)
+	os.WriteFile(filepath.Join(a.st.Dir, updater.FailedMarker), []byte("9.9.9"), 0o644)
 	a.afterHandOver()
 	if a.exePath() != filepath.Join(filepath.Dir(old), current) {
 		t.Fatalf("exe %q\n%s", a.exePath(), logs())
 	}
-	for _, f := range []string{old + ".old", filepath.Join(a.st.Dir, failedMarker)} {
+	for _, f := range []string{old + ".old", filepath.Join(a.st.Dir, updater.FailedMarker)} {
 		if _, err := os.Stat(f); err == nil {
 			t.Errorf("%s is still there", f)
 		}

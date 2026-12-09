@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -162,5 +163,61 @@ func TestRestoreDoesNotRetryOtherErrors(t *testing.T) {
 	}
 	if *calls != 1 {
 		t.Fatalf("rename calls = %d, want 1", *calls)
+	}
+}
+
+// failRenames replaces renameFile with one that fails for the moves failing says so for (the others really happen),
+// and gives the error it fails with. Restored when the test ends.
+func failRenames(t *testing.T, failing func(from, to string) bool) error {
+	t.Helper()
+	old := renameFile
+	t.Cleanup(func() { renameFile = old })
+	cause := errors.New("refused by the system")
+	renameFile = func(from, to string) error {
+		if failing(from, to) {
+			return &os.LinkError{Op: "rename", Old: from, New: to, Err: cause}
+		}
+		return os.Rename(from, to)
+	}
+	return cause
+}
+
+// When Swap cannot put the new file in place and cannot put the old one back either, the error carries both causes,
+// so what is logged says why the program file is gone.
+func TestSwapReportsAFailedRollback(t *testing.T) {
+	exe, next := twoFiles(t)
+	cause := failRenames(t, func(from, to string) bool { return to == exe }) // the new file and the way back
+	err := Swap(exe, next)
+	if err == nil || !errors.Is(err, cause) {
+		t.Fatalf("Swap: %v", err)
+	}
+	if !strings.Contains(err.Error(), "could not be put back") || strings.Count(err.Error(), cause.Error()) != 2 {
+		t.Errorf("the error names only one of the two failures: %q", err)
+	}
+}
+
+// A rollback that works leaves the error as the first failure alone.
+func TestSwapRollbackThatWorksAddsNothing(t *testing.T) {
+	exe, next := twoFiles(t)
+	failRenames(t, func(from, to string) bool { return from == next })
+	err := Swap(exe, next)
+	if err == nil || strings.Contains(err.Error(), "put back") {
+		t.Fatalf("Swap: %v", err)
+	}
+	if content(t, exe) != "old" {
+		t.Errorf("the old file is not back: %q", content(t, exe))
+	}
+}
+
+func TestRestoreReportsAFailedRollback(t *testing.T) {
+	exe, next := twoFiles(t)
+	if err := Swap(exe, next); err != nil {
+		t.Fatal(err)
+	}
+	// the old file cannot come back, and neither can the new one that was moved aside
+	cause := failRenames(t, func(from, to string) bool { return to == exe })
+	err := Restore(exe)
+	if err == nil || !errors.Is(err, cause) || !strings.Contains(err.Error(), "the new program file could not be put back") {
+		t.Fatalf("Restore: %v", err)
 	}
 }

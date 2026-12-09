@@ -20,7 +20,7 @@ var plexSignIn = []string{"plexToken", "plexAccount", "plexUser", "plexServer", 
 // plexAccount drives "Sign in to Plex": a code the user approves on plex.tv in their browser, after which the
 // account's token, name and server are saved with the settings and the engine follows that server.
 type plexAccount struct {
-	approval
+	remote.Approval
 	st      *store.Store
 	eng     *engine.Engine
 	log     func(level slog.Level, msg string)
@@ -36,10 +36,10 @@ func (p *plexAccount) client(clientID string) *plex.Client {
 // state is what the window shows. The token itself never leaves the program.
 func (p *plexAccount) state() map[string]any {
 	cfg := p.st.Config()
-	p.mu.Lock()
-	defer p.mu.Unlock()
+	p.Mu.Lock()
+	defer p.Mu.Unlock()
 	return map[string]any{"signedIn": cfg.PlexToken != "", "user": cfg.PlexUser, "server": cfg.PlexServer, "serverName": cfg.PlexServerName,
-		"waiting": p.waiting, "url": p.shown, "problem": p.problem}
+		"waiting": p.Waiting, "url": p.Shown, "problem": p.Problem}
 }
 
 // signIn asks plex.tv for a code, opens the page that approves it, and waits for the approval in the background.
@@ -67,9 +67,9 @@ func (p *plexAccount) signIn() (map[string]any, error) {
 		return nil, fmt.Errorf("Could not reach plex.tv to sign in (%s).", remote.Reason(err))
 	}
 	u := c.AuthURL(pin)
-	wctx, wcancel := p.begin(plexSignInLimit, u)
+	wctx, wcancel := p.Begin(plexSignInLimit, u)
 	engine.Go(p.log, "The Plex sign-in", func() {
-		p.poll(wctx, wcancel, p.every, p.log, "The Plex sign-in was not approved in time. Press Sign in to Plex to try again.",
+		p.Poll(wctx, wcancel, p.every, p.log, "The Plex sign-in was not approved in time. Press Sign in to Plex to try again.",
 			func() (bool, string) { return p.check(wctx, c, pin, key) })
 	})
 	openPage(p.openURL, u)
@@ -115,7 +115,7 @@ func (p *plexAccount) check(ctx context.Context, c *plex.Client, pin *plex.Pin, 
 	if key != nil {
 		keyText = key.String()
 	}
-	saved, err := p.save(ctx, func() error {
+	saved, err := p.Save(ctx, func() error {
 		return p.st.SetHidden(append(plexSignIn, "plexClient"), map[string]any{"plexToken": token, "plexAccount": acc.ID,
 			"plexUser": acc.Name, "plexServer": pick.ID, "plexServerName": pick.Name, "plexClient": c.ClientID, "plexKey": keyText})
 	})
@@ -163,12 +163,12 @@ func (p *plexAccount) choose(id string) error {
 	for _, s := range list {
 		if s["id"] == id {
 			// under the saving lock, so a sign-out at the same moment cannot be followed by this write
-			p.saving.Lock()
+			p.Saving.Lock()
 			err := errors.New("You are signed out of Plex.")
 			if p.st.Config().PlexToken != "" {
 				err = p.st.SetHidden([]string{"plexServer", "plexServerName"}, map[string]any{"plexServer": id, "plexServerName": s["name"]})
 			}
-			p.saving.Unlock()
+			p.Saving.Unlock()
 			if err != nil {
 				return err
 			}
@@ -226,12 +226,12 @@ func (p *plexAccount) renew(ctx context.Context) {
 	}
 	// The check and the write happen under the saving lock, which a sign-out holds too: a sign-out between them
 	// would otherwise leave the new token behind with no account.
-	p.saving.Lock()
+	p.Saving.Lock()
 	same := p.st.Config().PlexToken == cfg.PlexToken // else signed out or in again meanwhile
 	if same {
 		err = p.st.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": token})
 	}
-	p.saving.Unlock()
+	p.Saving.Unlock()
 	if !same {
 		return
 	}
@@ -259,5 +259,5 @@ func (p *plexAccount) revoke() {
 
 // signOut ends the sign-in at plex.tv (when it answers) and forgets it (the token is removed from the settings file).
 func (p *plexAccount) signOut() error {
-	return p.signOutWith(p.st, p.eng, p.log, plexSignIn, p.revoke, "Signed out of Plex.")
+	return signOutWith(&p.Approval, p.st, p.eng, p.log, plexSignIn, p.revoke, "Signed out of Plex.")
 }

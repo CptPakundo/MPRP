@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
 // brokenProgram builds a program that ends at once with an error: a new version that does not start.
@@ -118,7 +120,7 @@ func TestEndToEndUpdateRollback(t *testing.T) {
 	if got, _ := os.ReadFile(exe); !bytes.Equal(got, oldBytes) {
 		t.Error("the old program file is not back in place")
 	}
-	if v, _ := os.ReadFile(filepath.Join(home, failedMarker)); strings.TrimSpace(string(v)) != "3.0.1" {
+	if v, _ := os.ReadFile(filepath.Join(home, updater.FailedMarker)); strings.TrimSpace(string(v)) != "3.0.1" {
 		t.Errorf("the failed version was not remembered: %q", v)
 	}
 	logText, _ := os.ReadFile(filepath.Join(home, "mprp.log"))

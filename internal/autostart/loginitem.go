@@ -1,6 +1,7 @@
 package autostart
 
 import (
+	"errors"
 	"html"
 	"os"
 	"path/filepath"
@@ -120,23 +121,25 @@ func loginItemExeFor(goos, exe string) string {
 // downloaded to, before it was moved (to Applications), runs from a random read-only path that does not last.
 func translocated(exe string) bool { return strings.Contains(exe, "/AppTranslocation/") }
 
-// setLoginItem writes or removes the login item.
-func setLoginItem(enabled bool, exe string) bool {
+// setLoginItem writes or removes the login item; the error says why it could not.
+func setLoginItem(enabled bool, exe string) error {
 	p := userLoginItem()
 	if p == "" {
-		return false
+		return errors.New("the home folder is unknown")
 	}
 	if !enabled {
-		err := os.Remove(p)
-		return err == nil || os.IsNotExist(err)
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return nil
 	}
 	if translocated(exe) {
-		return false
+		return errors.New("the app runs from a temporary copy; move it to Applications first")
 	}
-	if os.MkdirAll(filepath.Dir(p), 0o755) != nil {
-		return false
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		return err
 	}
-	return os.WriteFile(p, []byte(loginItem(runtime.GOOS, exe, os.Getenv("MPRP_HOME"))), 0o644) == nil
+	return os.WriteFile(p, []byte(loginItem(runtime.GOOS, exe, os.Getenv("MPRP_HOME"))), 0o644)
 }
 
 // migrateLoginItem replaces the login item of the program's former name (macOS: io.github.cptpakundo.<former

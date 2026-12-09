@@ -15,7 +15,6 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/proc"
-	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/updater"
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
@@ -23,9 +22,9 @@ import (
 // updates is what the program knows about newer versions, and what it does about them.
 type updates struct {
 	mu       sync.Mutex
-	last     *updater.Info // the last check's answer
-	next     time.Time     // when the next check by itself is due (wall clock; zero: now)
-	notified string        // the newest version the user was told about (once per version per run)
+	last     *updater.Info    // the last check's answer
+	sched    updater.Schedule // when the next check by itself is due
+	notified string           // the newest version the user was told about (once per version per run)
 	// installing: the program file is being replaced (an install) or renamed (followName); each takes it with
 	// CompareAndSwap
 	installing atomic.Bool
@@ -87,7 +86,7 @@ func (a *app) checkUpdates(manual bool) (*updater.Info, error) {
 		return nil, nil
 	}
 	r, err := updater.Check(nil, s.UpdateRepo, version)
-	a.upd.checked(time.Now(), err == nil)
+	a.upd.sched.Checked(time.Now(), err == nil)
 	if err != nil {
 		return nil, err
 	}
@@ -120,37 +119,30 @@ func (u *updates) firstNotice(latest string) bool {
 	return first
 }
 
-// quietMoment: nothing is shown on Discord (nothing plays, or a pause was cleared) and no settings window is open,
-// so restarting into a new version interrupts nobody.
-func quietMoment(windows int32, s engine.Status) bool {
-	return windows == 0 && (s.NowPlaying == nil || s.PauseCleared)
-}
-
 // busy makes the next settle (updateSys) no quiet moment.
 func (a *app) busy() { a.upd.busyUntil.Store(time.Now().Add(a.upd.system().settle).UnixNano()) }
 
 // settleLeft is how much of that time is left (zero or less: none).
 func (a *app) settleLeft() time.Duration { return time.Until(time.Unix(0, a.upd.busyUntil.Load())) }
 
-// autoEnabled says whether the update i installs itself: "Check for updates automatically" and "Install updates
-// automatically" are on (s), i is a newer version the program can install, and it is not the version failed (the
-// one that was installed and did not start, failedVersion: it is not tried by itself again).
-func autoEnabled(s store.App, i *updater.Info, failed string) bool {
-	return s.CheckUpdates && s.AutoUpdate && i != nil && i.CanInstall && i.Latest != failed
-}
-
 // autoInstall installs a found update by itself, at the next quiet moment, when "Install updates automatically" is
 // on (with checks on, and where the program can replace itself: Windows and Linux). It reports whether it will. It
 // waits in the background, looking again every autoWait (updateSys); a failed install is left to the next check.
 func (a *app) autoInstall() bool {
-	enabled := func() bool { return autoEnabled(a.st.App(), a.upd.newer(), failedVersion(a.st.Dir)) }
+	enabled := func() bool {
+		s := a.st.App()
+		return updater.AutoEnabled(s.CheckUpdates, s.AutoUpdate, a.upd.newer(), updater.FailedVersion(a.st.Dir))
+	}
 	if !enabled() {
 		return false
 	}
 	if !a.upd.auto.CompareAndSwap(false, true) {
 		return true // already waiting
 	}
-	quiet := func() bool { return a.settleLeft() <= 0 && quietMoment(a.windows.Load(), a.eng.Status()) }
+	quiet := func() bool {
+		st := a.eng.Status()
+		return a.settleLeft() <= 0 && updater.QuietMoment(a.windows.Load(), st.NowPlaying != nil, st.PauseCleared)
+	}
 	engine.Go(a.log, "The automatic update", func() {
 		defer a.upd.auto.Store(false)
 		for {
@@ -170,7 +162,7 @@ func (a *app) autoInstall() bool {
 			}
 			latest := i.Latest
 			a.log(slog.LevelInfo, "Installing "+latest+" by itself (Install updates automatically is on).")
-			marker := filepath.Join(a.st.Dir, autoMarker)
+			marker := filepath.Join(a.st.Dir, updater.AutoMarker)
 			if err := os.WriteFile(marker, []byte(version), 0o644); err != nil {
 				a.log(slog.LevelWarn, "Could not leave the automatic-update marker ("+err.Error()+"): the new version starts with its window.")
 			}
@@ -190,87 +182,19 @@ func (a *app) autoInstall() bool {
 	return true
 }
 
-// autoMarker is the file an automatic update leaves for the new copy: it then starts in the background (no window)
-// and says once that it was updated. It holds the version it was updated from.
-const autoMarker = "auto-updated"
-
-// takeAutoMarker reads and removes the marker; it returns the version updated from, or "".
-func takeAutoMarker(dir string) string {
-	p := filepath.Join(dir, autoMarker)
-	b, err := os.ReadFile(p)
-	if err != nil {
-		return ""
-	}
-	_ = os.Remove(p)
-	return strings.TrimSpace(string(b))
-}
-
-const (
-	// checkEvery is how often the program looks for a newer version while it runs. One small request: GitHub answers
-	// "unchanged" to all but the first after a release.
-	checkEvery = 6 * time.Hour
-	// checkRetry is how long a check that failed (no network) waits for its next try.
-	checkRetry = 30 * time.Minute
-	// checkLook is how often the program looks at the clock for that. It reads the wall clock rather than counting
-	// six hours itself: a timer does not count the same on every system while the computer sleeps, and a laptop that
-	// sleeps most of the day would otherwise go days without a check.
-	checkLook = 10 * time.Minute
-)
-
-// firstRetries are the waits before the check at the start is tried again: a copy started at login may have no
-// network yet. A variable only because Go has no constant slices; nothing assigns it.
-var firstRetries = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
-
-// checked books a check that went out at now: the next one by itself is due checkEvery later, or checkRetry later
-// when it failed.
-func (u *updates) checked(now time.Time, ok bool) {
-	wait := checkEvery
-	if !ok {
-		wait = checkRetry
-	}
-	u.mu.Lock()
-	u.next = now.Round(0).Add(wait) // Round(0): the wall clock alone
-	u.mu.Unlock()
-}
-
-// clockSlack is how much further away than checkEvery a booked check may be before the clock counts as set back.
-const clockSlack = 2 * time.Hour
-
-// due says whether a check by itself is due at now: none went out yet, its time has come, or the clock was set far
-// back (the time booked is then further away than a wait can be; the two hours leave the end of summer time alone).
-func (u *updates) due(now time.Time) bool {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	now = now.Round(0)
-	return !now.Before(u.next) || u.next.Sub(now) > checkEvery+clockSlack
-}
-
 // scheduleUpdateChecks looks for a new version as the program starts (an open window offers it as soon as it is
 // known), then every six hours while it runs. The check at the start is tried again a few times when it fails.
 func (a *app) scheduleUpdateChecks() {
 	engine.Go(a.log, "The update check", func() {
-		if err := tryCheck(func() error { _, err := a.checkUpdates(false); return err }, firstRetries, time.Sleep); err != nil {
+		if err := updater.TryCheck(func() error { _, err := a.checkUpdates(false); return err }, updater.FirstRetries, time.Sleep); err != nil {
 			a.log(slog.LevelWarn, "Update check failed: "+err.Error())
 		}
-		for range time.Tick(checkLook) {
-			if a.upd.due(time.Now()) {
+		for range time.Tick(updater.CheckLook) {
+			if a.upd.sched.Due(time.Now()) {
 				_, _ = a.checkUpdates(false)
 			}
 		}
 	})
-}
-
-// tryCheck runs check, and again after each of waits while it fails; it gives the last error.
-func tryCheck(check func() error, waits []time.Duration, sleep func(time.Duration)) error {
-	err := check()
-	for _, w := range waits {
-		if err == nil {
-			break
-		}
-		sleep(w)
-		err = check()
-	}
-	return err
 }
 
 // errNotQuiet is installUpdate's answer when the moment stopped being quiet while the update was downloaded.
@@ -332,14 +256,14 @@ func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver
 		}
 	}
 	if err := updater.Swap(a.exePath(), next); err != nil {
-		a.log(slog.LevelError, "Update failed: "+err.Error())
+		a.log(slog.LevelError, "Update failed: "+oneLine(err))
 		goOn()
 		return false, err
 	}
 	child, err := a.upd.system().start(a.exePath(), "--after-update")
 	if err != nil {
 		if rerr := updater.Restore(a.exePath()); rerr != nil {
-			a.log(slog.LevelError, "The old version could not be put back: "+rerr.Error())
+			a.log(slog.LevelError, "The old version could not be put back: "+oneLine(rerr))
 		}
 		err = fmt.Errorf("The new version could not be started: %v", err)
 		a.log(slog.LevelError, "Update failed: "+err.Error())
@@ -349,6 +273,10 @@ func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver
 	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, info.Latest, auto) })
 	return true, nil
 }
+
+// oneLine is err as one log line: an error that joins several (Swap and Restore, when their undo failed too) has
+// one line for each.
+func oneLine(err error) string { return strings.ReplaceAll(err.Error(), "\n", "; ") }
 
 // startDetached starts the program file exe, detached, and gives its process (updateSys.start).
 func startDetached(exe string, args ...string) (*os.Process, error) {
@@ -364,19 +292,6 @@ const childGoneWait = 5 * time.Second
 
 // copyCameUpPoll is how often copyCameUp looks for ipc.json.
 const copyCameUpPoll = 100 * time.Millisecond
-
-// failedMarker is the file in the data folder that names a version that was installed and did not start. That
-// version is not installed by itself again (a newer one is); an update that starts removes the file.
-const failedMarker = "update-failed"
-
-// failedVersion is the version failedMarker names, or "".
-func failedVersion(dir string) string {
-	b, err := os.ReadFile(filepath.Join(dir, failedMarker))
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(b))
-}
 
 // handOverTo is the old copy's last task after an update: it gets out of the new copy's way, then waits until that
 // copy has shown that it runs (it wrote ipc.json, which it does once its server listens and its tray icon is up) and
@@ -411,14 +326,14 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 	case <-time.After(childGoneWait):
 	}
 	if err := updater.Restore(a.exePath()); err != nil {
-		a.log(slog.LevelError, "The old version could not be put back: "+err.Error())
+		a.log(slog.LevelError, "The old version could not be put back: "+oneLine(err))
 		leave(1)
 		return
 	}
-	if err := os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte(latest), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(a.st.Dir, updater.FailedMarker), []byte(latest), 0o644); err != nil {
 		a.log(slog.LevelError, "Could not note that "+latest+" failed ("+err.Error()+"): the next check may offer it again.")
 	}
-	_ = os.Remove(filepath.Join(a.st.Dir, autoMarker))
+	_ = os.Remove(filepath.Join(a.st.Dir, updater.AutoMarker))
 	args := []string{"--update-failed"}
 	if auto {
 		args = append(args, "--background") // it updated itself in the background, so it comes back there

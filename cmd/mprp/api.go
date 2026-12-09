@@ -170,18 +170,10 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 	applySettings(a.st, a.eng)
 	after := a.st.App()
 	if pa, ok := body.M["app"].(*jsonx.Obj); ok {
-		if _, has := pa.M["autoStart"]; has && !autostart.Set(after.AutoStart, a.exePath()) {
-			// the switch would only flip back at the next redraw, with "Saved." shown: say so, and keep the saved value
-			// matching the system
-			if err := a.st.ChangeApp(func(s *store.App) { s.AutoStart = !after.AutoStart }); err != nil {
-				a.log(slog.LevelWarn, "Could not set the saved value back ("+err.Error()+").")
+		if _, has := pa.M["autoStart"]; has {
+			if err := autostart.Set(after.AutoStart, a.exePath()); err != nil {
+				return nil, a.autoStartRefused(after.AutoStart, err)
 			}
-			name := "Start at login"
-			if winsys.IsWindows {
-				name = "Start with Windows"
-			}
-			a.log(slog.LevelWarn, "Could not change "+name+".")
-			return nil, errors.New("Could not change " + name + ": the system refused it.")
 		}
 	}
 	if after.UpdateRepo != before.UpdateRepo {
@@ -193,6 +185,21 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 	}
 	a.log(slog.LevelInfo, "Settings saved.")
 	return a.fullState(), nil
+}
+
+// autoStartRefused handles the system refusing to change run-at-login (cause says why): the switch would only flip
+// back at the next redraw, with "Saved." shown, so the saved value is put back to match the system, the refusal is
+// logged with its cause and the window gets the error.
+func (a *app) autoStartRefused(want bool, cause error) error {
+	if err := a.st.ChangeApp(func(s *store.App) { s.AutoStart = !want }); err != nil {
+		a.log(slog.LevelWarn, "Could not set the saved value back ("+err.Error()+").")
+	}
+	name := "Start at login"
+	if winsys.IsWindows {
+		name = "Start with Windows"
+	}
+	a.log(slog.LevelWarn, "Could not change "+name+": "+cause.Error()+".")
+	return errors.New("Could not change " + name + ": the system refused it.")
 }
 
 // reset is Restore defaults: every setting back to its default, signed out everywhere.

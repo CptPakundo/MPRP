@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 func TestRunName(t *testing.T) {
@@ -287,5 +288,14 @@ func TestRunNameFollowsTheFormerHomeVariable(t *testing.T) {
 	}
 	if got := formerRunName(); got != nameFor(core.FormerName, `C:\Temp\Home`) {
 		t.Errorf("formerRunName() = %q", got)
+	}
+}
+
+// A helper command that cannot run reports why, so a caller that logs the refusal can name the cause. The program
+// name is made up and no helper that exists is started.
+func TestRefusedCommandCarriesItsCause(t *testing.T) {
+	r := proc.Run("mprp-no-such-helper-command", "add")
+	if r.OK || r.Err == nil {
+		t.Fatalf("a command that cannot start: %+v", r)
 	}
 }

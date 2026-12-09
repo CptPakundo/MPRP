@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image/png"
 	"log/slog"
 	"net/http"
@@ -17,6 +18,7 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
+	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
@@ -195,7 +197,7 @@ func TestPageBodiesReachTheHandlers(t *testing.T) {
 	if s, _ := out.(map[string]any); err != nil || s["code"] != "654321" {
 		t.Errorf("jellyfin-signin: %v %v", out, err)
 	}
-	j.stopWaiting()
+	j.StopWaiting()
 
 	emby := newFakeJellyfinServer(t, true)
 	e, est, _ := jellyfinTestAccount(t)
@@ -224,5 +226,32 @@ func TestPageBodiesReachTheHandlers(t *testing.T) {
 	a2.handlers()["match-covers"].Fn(parseObj(t, `{"name":"Sample Show","year":2019,"kind":"series","catalog":"TVmaze","n":2}`))
 	if !strings.Contains(strings.Join(stub2.asked(), " "), "imdb") {
 		t.Errorf("match-covers without IMDb left out asked %v", stub2.asked())
+	}
+}
+
+// A refused run-at-login change is logged with the cause the system gave, the saved value goes back to match the
+// system, and the window's message stays as it was.
+func TestRefusedAutoStartIsLoggedWithItsCause(t *testing.T) {
+	a, logs := autoApp(t)
+	if err := a.st.ChangeApp(func(s *store.App) { s.AutoStart = true }); err != nil {
+		t.Fatal(err)
+	}
+	err := a.autoStartRefused(true, errors.New("exit status 1"))
+	if err == nil || !strings.HasPrefix(err.Error(), "Could not change Start ") || !strings.HasSuffix(err.Error(), ": the system refused it.") {
+		t.Errorf("the window's message changed: %v", err)
+	}
+	if got := logs(); !strings.Contains(got, ": exit status 1.") {
+		t.Errorf("the log line does not name the cause:\n%s", got)
+	}
+	if a.st.App().AutoStart {
+		t.Error("the saved value was not put back")
+	}
+}
+
+// A failed update step that also failed to undo itself is one log line with both causes.
+func TestOneLineJoinsBothCauses(t *testing.T) {
+	err := errors.Join(errors.New("the new file could not be moved"), errors.New("the old file could not be put back"))
+	if got := oneLine(err); strings.Contains(got, "\n") || !strings.Contains(got, "moved; the old file") {
+		t.Errorf("%q", got)
 	}
 }

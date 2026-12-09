@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -349,8 +350,7 @@ func Swap(exe, next string) error {
 		return err
 	}
 	if err := moveFile(next, exe); err != nil {
-		_ = moveFile(old, exe)
-		return err
+		return errors.Join(err, rollback(moveFile(old, exe), "the old program file could not be put back"))
 	}
 	return nil
 }
@@ -367,8 +367,8 @@ func Restore(exe string) error {
 		return err
 	}
 	if err := moveFile(old, exe); err != nil {
-		_ = moveFile(exe+".new", exe) // better the new file than none
-		return err
+		// better the new file than none
+		return errors.Join(err, rollback(moveFile(exe+".new", exe), "the new program file could not be put back"))
 	}
 	return nil
 }
@@ -403,4 +403,113 @@ func whatsNew(body string) string {
 		return s
 	}
 	return strings.TrimSpace(body)
+}
+
+// QuietMoment says whether restarting into a new version interrupts nobody: windows is how many settings windows are
+// open, playing whether something is shown on Discord, and pauseCleared whether a pause was cleared (that counts as
+// nothing shown).
+func QuietMoment(windows int32, playing, pauseCleared bool) bool {
+	return windows == 0 && (!playing || pauseCleared)
+}
+
+// AutoEnabled says whether the update i installs itself: "Check for updates automatically" (checks) and "Install
+// updates automatically" (auto) are on, i is a newer version the program can install, and it is not the version failed
+// (the one that was installed and did not start: it is not tried by itself again).
+func AutoEnabled(checks, auto bool, i *Info, failed string) bool {
+	return checks && auto && i != nil && i.CanInstall && i.Latest != failed
+}
+
+const (
+	// CheckEvery is how often the program looks for a newer version while it runs. One small request: GitHub answers
+	// "unchanged" to all but the first after a release.
+	CheckEvery = 6 * time.Hour
+	// CheckRetry is how long a check that failed (no network) waits for its next try.
+	CheckRetry = 30 * time.Minute
+	// CheckLook is how often the program looks at the clock for that. It reads the wall clock rather than counting
+	// six hours itself: a timer does not count the same on every system while the computer sleeps, and a laptop that
+	// sleeps most of the day would otherwise go days without a check.
+	CheckLook = 10 * time.Minute
+	// clockSlack is how much further away than CheckEvery a booked check may be before the clock counts as set back.
+	clockSlack = 2 * time.Hour
+)
+
+// FirstRetries are the waits before the check at the start is tried again: a copy started at login may have no
+// network yet. A variable only because Go has no constant slices; nothing assigns it.
+var FirstRetries = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
+
+// Schedule books when the next check by itself is due (wall clock; the zero value: now).
+type Schedule struct {
+	mu   sync.Mutex
+	next time.Time
+}
+
+// Checked books a check that went out at now: the next one by itself is due CheckEvery later, or CheckRetry later
+// when it failed.
+func (s *Schedule) Checked(now time.Time, ok bool) {
+	wait := CheckEvery
+	if !ok {
+		wait = CheckRetry
+	}
+	s.mu.Lock()
+	s.next = now.Round(0).Add(wait) // Round(0): the wall clock alone
+	s.mu.Unlock()
+}
+
+// Due says whether a check by itself is due at now: none went out yet, its time has come, or the clock was set far
+// back (the time booked is then further away than a wait can be; the two hours leave the end of summer time alone).
+func (s *Schedule) Due(now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	now = now.Round(0)
+	return !now.Before(s.next) || s.next.Sub(now) > CheckEvery+clockSlack
+}
+
+// TryCheck runs check, and again after each of waits while it fails; it gives the last error.
+func TryCheck(check func() error, waits []time.Duration, sleep func(time.Duration)) error {
+	err := check()
+	for _, w := range waits {
+		if err == nil {
+			break
+		}
+		sleep(w)
+		err = check()
+	}
+	return err
+}
+
+// AutoMarker is the file an automatic update leaves in the data folder for the new copy: it then starts in the
+// background (no window) and says once that it was updated. It holds the version it was updated from.
+const AutoMarker = "auto-updated"
+
+// TakeAutoMarker reads and removes the marker in dir; it returns the version updated from, or "".
+func TakeAutoMarker(dir string) string {
+	p := filepath.Join(dir, AutoMarker)
+	b, err := os.ReadFile(p)
+	if err != nil {
+		return ""
+	}
+	_ = os.Remove(p)
+	return strings.TrimSpace(string(b))
+}
+
+// FailedMarker is the file in the data folder that names a version that was installed and did not start. That
+// version is not installed by itself again (a newer one is); an update that starts removes the file.
+const FailedMarker = "update-failed"
+
+// FailedVersion is the version FailedMarker names in dir, or "".
+func FailedVersion(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, FailedMarker))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+// rollback names a failed undo (err from the move that was meant to put a file back, what says which); nil when it
+// worked.
+func rollback(err error, what string) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%s: %w", what, err)
 }
