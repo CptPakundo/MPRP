@@ -560,6 +560,11 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `TestWorkflowsFindTheirScripts` (`tools/doclinks`): every script, action and tool folder that `.github/` and `tools/ci` name
   exists (the canary's `paths:` list too), and a script a workflow runs directly keeps its executable bit.
 
+### Structuring code
+Keep together what changes together. Split a file only when it holds two things a reader looks for by name, never to
+meet a size. Pass one struct instead of many positional values (`lineCtx` in `internal/core` carries what the status's
+lines and images share). No test or CI step counts lines.
+
 ### Writing tests
 - `tools/ci/test-noskip.sh` fails CI when a test skips that should run on that OS. A new test that is Linux-only,
   Windows-only or opt-in must be added to the list in that script (`ci.yml` and `release.yml` both use it). The

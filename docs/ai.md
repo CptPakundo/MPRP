@@ -42,6 +42,8 @@ What has held up while developing this project with AI agents (any tool, any mod
 - **Audit the merged result against the whole project.** A file-scoped helper's change once broke the setup button
   through a shared helper; only the Windows smoke test caught it.
 - **Refactors by agents remove copies but rarely shrink the code:** say the gain is readability, not size.
+- **Structure follows cohesion, not size:** keep together what changes together; split a file only when it holds two
+  things a reader looks for by name, never to meet a size; pass one struct instead of many positional values.
 - **Independent reviews help most when they have not seen the reasoning:** give a reviewer the code and the docs, not
   the conclusion. Two reviews with different briefs (facts against the code; plain language for a newcomer) found
   different problems.

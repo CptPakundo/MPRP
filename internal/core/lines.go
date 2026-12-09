@@ -92,7 +92,8 @@ func Expand(tpl string, vals map[string]string) string {
 
 // lineValues are the placeholders' values for one status, from what BuildActivity already worked out. An episode
 // knows every name (empty where it has no value); a film has no episode names, so {code} stays as typed there.
-func lineValues(info *Info, media *Media, cfg *Config, art *Art, title string, effSeason int) map[string]string {
+func (c *lineCtx) lineValues() map[string]string {
+	info, media, cfg, art, title, effSeason := c.info, c.media, c.cfg, c.art, c.title, c.effSeason
 	genres, rating, director := richParts(media, cfg, art)
 	length := ""
 	if info.Duration > 0 {
