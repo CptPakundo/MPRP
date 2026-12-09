@@ -13,7 +13,7 @@ import (
 var errStale = errors.New("the run has ended")
 
 // clearStatus asks Discord to take the status down and returns its answer. Called with e.mu released (Discord is
-// asked without it); it takes e.mu for the bookkeeping, sets clearedAt when Discord took the clear, runs result
+// asked without it); it takes e.mu for the bookkeeping, sets clears.at when Discord took the clear, runs result
 // with e.mu held, and releases e.mu before it returns. The caller logs. A run that ended meanwhile (r is no longer
 // the current one) books nothing: the state belongs to the next run by then, and errStale says so.
 func (e *Engine) clearStatus(r *run, c *discord.Client, result func(err error)) error {
