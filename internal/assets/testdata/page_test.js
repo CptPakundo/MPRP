@@ -215,8 +215,15 @@ async function fakeFetch(url, init) {
 }
 
 // ---- run ui.js -----------------------------------------------------------------------------------------------------
+// The page runs on its own timers (the status poll every second, a waiting sign-in asked again after two seconds).
+// The test runs them, and its own waits below, TIME_SCALE times faster: the order of events is the same, the waiting
+// is shorter.
+const TIME_SCALE = 4;
+const scaled = (ms) => Math.max(0, (Number(ms) || 0) / TIME_SCALE);
+const fastTimeout = (f, ms, ...a) => setTimeout(f, scaled(ms), ...a);
+const fastInterval = (f, ms, ...a) => setInterval(f, scaled(ms), ...a);
 const ctx = {
-  document: doc, console, fetch: fakeFetch, setTimeout, clearTimeout, setInterval, clearInterval,
+  document: doc, console, fetch: fakeFetch, setTimeout: fastTimeout, clearTimeout, setInterval: fastInterval, clearInterval,
   history: { replaceState() {} }, location: { pathname: '/' },
   sessionStorage: { getItem: () => null, setItem() {} }, localStorage: { getItem: () => null, setItem() {} },
   navigator: { clipboard: { writeText: async (t) => { copied.push(t); } } },
@@ -231,8 +238,8 @@ vm.runInContext(fs.readFileSync(jsPath, 'utf8'), ctx, { filename: 'ui.js' });
 // ---- the checks ----------------------------------------------------------------------------------------------------
 let failed = 0;
 const check = (ok, what, detail) => { console.log((ok ? 'ok   ' : 'FAIL ') + what + (ok || detail === undefined ? '' : ': ' + JSON.stringify(detail))); if (!ok) failed++; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function until(cond, ms = 2000) { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await sleep(20); } return cond(); }
+const sleep = (ms) => new Promise((r) => fastTimeout(r, ms));
+async function until(cond, ms = 2000) { const end = Date.now() + scaled(ms); while (Date.now() < end) { if (cond()) return true; await sleep(20); } return cond(); }
 const $ = (id) => doc.getElementById(id);
 const field = (sel) => doc.querySelector(sel);
 const saves = () => calls.filter((c) => c.name === 'save');
