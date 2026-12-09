@@ -108,7 +108,7 @@ These skip unless their variable is set. CI sets them for its throwaway players 
 | `TestLiveJellyfin` (`internal/jellyfin`) | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD`, `_PRODUCT` (`Jellyfin` or `Emby`), `MPRP_LIVE_TITLE` | Signs in to a real server (a wrong password first, then the password, and Quick Connect on Jellyfin), follows what the user plays, signs out. |
 | `TestLivePotPlayer` (`internal/potplayer`, Windows) | `MPRP_LIVE_POTPLAYER=1` | Asks a real PotPlayer that plays a local file and checks that it sends the file's path. |
 | `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` | One long-known title per keyless catalog, through the program's own search and episode code (the canary; the real titles are kept in that file). |
-| `TestAutostartRegistryRoundTrip` (`internal/winsys`, Windows) | `MPRP_TEST_REGISTRY=1` | **Touches the real setup:** writes a real `HKCU\...\Run` value (for a throwaway data folder's value name, never the plain `MPRP` one) and removes it again. |
+| `TestAutostartRegistryRoundTrip` (`internal/autostart`, Windows) | `MPRP_TEST_REGISTRY=1` | **Touches the real setup:** writes a real `HKCU\...\Run` value (for a throwaway data folder's value name, never the plain `MPRP` one) and removes it again. |
 
 Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -run TestLivePlayer -v ./internal/engine`
 
@@ -155,6 +155,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js` with `ui-fix.js`, `ui-panels.js`, `ui-update.js` joined into one script, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
 | `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`): the only code that closes other programs and writes their settings |
+| `autostart` | **Start with Windows** (macOS and Linux: at login): `Get`, `Set` and `Refresh` in `autostart.go`, the registry's Run value and Windows' own switch for it read in `registry_windows.go` (written with `reg.exe`), a LaunchAgent (macOS) or XDG autostart entry (Linux) in `loginitem.go`; carrying an entry of the former name over (`Migrate`) and following the program file's rename (`FollowRename`). A copy with its own data folder gets an entry of its own (`core.CopyName`, also the single-instance lock's and the window's taskbar name): the only code that writes the Run key and the login items |
 | `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
 | `updater` | GitHub release check, download, checksum, swap and restore of the program file |
 | `logo` | the program's icon (a play triangle over a progress bar), drawn in whole numbers so every system makes the same pixels: `tools/mkico` and the macOS menu bar (`Template`) use it |
@@ -170,7 +171,6 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `window.go`, `browser.go`, `browser_windows.go` | the window's browser, opening a URL or folder |
 | `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
 | `taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed). `taskbar_windows.go` is the hook thread and its message loop, `iconkeeper_windows.go` what the keeping does with each event (every Windows call given to it, so tests use fakes), `windowicons_windows.go` the identity and the icons it sets |
-| `autostart*.go` | start at login: the registry's Run key, a LaunchAgent, XDG autostart (`autostart_unix.go`), carrying an entry of the former name over (`MigrateAutoStart`), and following the program file's rename (`FollowRename`) |
 | `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
 
 ### System-specific code
@@ -440,7 +440,7 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
   put its own file back until then); never with `--update-failed`, never while an update installs. A different file of
   the new name in the folder leaves both; the same bytes move the former one aside (`<former>.old`, deleted at the next
   start). Then the program's path (`a.exe`, `winsys.SetProgramFile` for the window's relaunch command, since Windows'
-  `os.Executable` keeps the old path) and the run-at-login entry that named the old file (`winsys.FollowRename`)
+  `os.Executable` keeps the old path) and the run-at-login entry that named the old file (`autostart.FollowRename`)
   follow.
 - **Red dot:** while an update waits, the tray and menu bar icon show a dot (`assets.IconUpdate`, made by
   `tools/mkico -dot`; macOS: `winsys.menuBarIcon`).

@@ -11,6 +11,7 @@ import (
 	"unsafe"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // The settings window is a browser window, so Windows takes its taskbar button for the browser's: the button's menu
@@ -63,7 +64,7 @@ func windowIdentity(exe, home string) (id, name, command, icon string) {
 	if home = strings.TrimRight(strings.TrimSpace(home), `\/`); home != "" {
 		command += ` --home "` + home + `"` // no trailing backslash: it would escape the closing quote
 	}
-	return runNameFor(home), runNameBase, command, exe + ",0"
+	return core.CopyName(core.Name, home), core.Name, command, exe + ",0"
 }
 
 // nameWindow gives one window the program's identity and icons; false when the identity was not taken.

@@ -15,7 +15,7 @@ $home_ = Join-Path $work 'home'; New-Item -ItemType Directory -Path $home_ | Out
 $app = Join-Path $work 'MPRP.exe'
 Copy-Item $Exe $app
 $env:MPRP_HOME = $home_
-# A copy with its own data folder gets its own run-at-login value (see winsys/autostart.go), so this test can never touch an installed program's.
+# A copy with its own data folder gets its own run-at-login value (see autostart/autostart.go), so this test can never touch an installed program's.
 $runName = 'MPRP-' + ([BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($home_.TrimEnd('\','/').ToLower()))).Replace('-','').Substring(0,8).ToLower())
 $port = 13591
 $env:MPRP_UPDATE_API = "http://127.0.0.1:$port"

@@ -1,4 +1,4 @@
-package winsys
+package autostart
 
 import (
 	"os"
@@ -245,6 +245,25 @@ func TestFollowLoginItem(t *testing.T) {
 		note := followLoginItem(goos, p, oldExe, newExe, "/data")
 		if b, _ := os.ReadFile(p); string(b) != loginItem(goos, newExe, "/data") || !strings.Contains(note, "now starts") {
 			t.Errorf("%s: login item %q, note %q", goos, b, note)
+		}
+	}
+}
+
+func TestStartupDisabled(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		data []byte
+		want bool
+	}{
+		{"nil", nil, false},
+		{"empty", []byte{}, false},
+		{"enabled 02", []byte{0x02, 0, 0, 0}, false},
+		{"disabled 03", []byte{0x03, 0, 0, 0}, true},
+		{"enabled 06", []byte{0x06, 0, 0, 0}, false},
+		{"disabled 07", []byte{0x07, 0, 0, 0}, true},
+	} {
+		if got := startupDisabled(c.data); got != c.want {
+			t.Errorf("%s: startupDisabled = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

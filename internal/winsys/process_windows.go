@@ -3,9 +3,12 @@
 package winsys
 
 import (
+	"os"
 	"runtime/debug"
 	"syscall"
 	"unsafe"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // errorAlreadyExists is Windows' ERROR_ALREADY_EXISTS: CreateMutex found a mutex of that name held already.
@@ -19,7 +22,11 @@ var instanceMutexes []syscall.Handle
 // next to an installed copy. The name under the program's former name is held too: a copy of the former version that
 // updates itself to this one releases that mutex as it hands over, and this copy waits for it as it always did.
 func instanceNames() []string {
-	return []string{`Local\` + runName() + `-single-instance`, `Local\` + formerRunName() + `-single-instance`}
+	home := os.Getenv("MPRP_HOME")
+	return []string{
+		`Local\` + core.CopyName(core.Name, home) + `-single-instance`,
+		`Local\` + core.CopyName(core.FormerName, home) + `-single-instance`,
+	}
 }
 
 // AcquireSingleInstance takes the process-wide named mutexes. It returns false when another copy already holds one of

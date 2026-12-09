@@ -1,6 +1,6 @@
 //go:build windows
 
-package winsys
+package autostart
 
 import (
 	"os"
@@ -40,27 +40,27 @@ func TestAutostartRegistryRoundTrip(t *testing.T) {
 		t.Fatal("the test must use a value name of its own")
 	}
 	exe := `C:\Test\MPRP.exe`
-	t.Cleanup(func() { SetAutoStart(false, exe) })
-	if GetAutoStart(exe) {
+	t.Cleanup(func() { Set(false, exe) })
+	if Get(exe) {
 		t.Fatal("on before it was set")
 	}
-	if !SetAutoStart(true, exe) {
+	if !Set(true, exe) {
 		t.Fatal("could not set the Run value")
 	}
-	if !GetAutoStart(exe) {
+	if !Get(exe) {
 		t.Error("the Run value that was just set is not read back")
 	}
-	if GetAutoStart(`C:\Test\SomethingElse.exe`) {
+	if Get(`C:\Test\SomethingElse.exe`) {
 		t.Error("a different program name must not match")
 	}
 	data, ok := registryRunValue(runName())
 	if !ok || data != runCommand(exe, os.Getenv("MPRP_HOME")) {
 		t.Errorf("stored command %q, want %q", data, runCommand(exe, os.Getenv("MPRP_HOME")))
 	}
-	if !SetAutoStart(false, exe) {
+	if !Set(false, exe) {
 		t.Error("removing the Run value reported a failure")
 	}
-	if GetAutoStart(exe) {
+	if Get(exe) {
 		t.Error("still on after removing it")
 	}
 }
@@ -87,7 +87,7 @@ func TestAutostartMigrationRegistry(t *testing.T) {
 	if !r.setRun(from, `"C:\Test\Old.exe" --background`) || !r.setApproved(from, []byte{3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}) {
 		t.Fatal("could not write the former values")
 	}
-	if note := MigrateAutoStart(exe); !strings.Contains(note, "stays switched off") {
+	if note := Migrate(exe); !strings.Contains(note, "stays switched off") {
 		t.Errorf("note %q", note)
 	}
 	if _, ok := registryRunValue(from); ok {
@@ -96,7 +96,7 @@ func TestAutostartMigrationRegistry(t *testing.T) {
 	if data, ok := registryRunValue(to); !ok || data != runCommand(exe, os.Getenv("MPRP_HOME")) {
 		t.Errorf("new Run value %q (%v)", data, ok)
 	}
-	if !startupDisabled(approvedData(to)) || GetAutoStart(exe) {
+	if !startupDisabled(approvedData(to)) || Get(exe) {
 		t.Error("the start switched off in Task Manager came back on")
 	}
 }

@@ -1,6 +1,6 @@
 //go:build !windows
 
-package winsys
+package autostart
 
 import (
 	"os"
@@ -22,17 +22,17 @@ func TestLoginItemEntryPoints(t *testing.T) {
 		t.Fatalf("the login item's path: %q", item)
 	}
 
-	if GetAutoStart(exe) {
+	if Get(exe) {
 		t.Error("a login item before any was written")
 	}
-	if !SetAutoStart(true, exe) || !GetAutoStart(exe) {
-		t.Fatal("SetAutoStart(true) did not write a login item that GetAutoStart finds")
+	if !Set(true, exe) || !Get(exe) {
+		t.Fatal("Set(true) did not write a login item that Get finds")
 	}
 	if b, err := os.ReadFile(item); err != nil || string(b) != loginItem(runtime.GOOS, exe, data) {
 		t.Errorf("the login item %s: %q, %v", item, b, err)
 	}
-	if !RefreshAutoStart(exe) || !GetAutoStart(exe) {
-		t.Error("RefreshAutoStart")
+	if !Refresh(exe) || !Get(exe) {
+		t.Error("Refresh")
 	}
 
 	note := FollowRename(exe, newExe)
@@ -42,17 +42,17 @@ func TestLoginItemEntryPoints(t *testing.T) {
 	if b, _ := os.ReadFile(item); string(b) != loginItem(runtime.GOOS, newExe, data) {
 		t.Errorf("the login item after the rename: %q", b)
 	}
-	if GetAutoStart(exe) || !GetAutoStart(newExe) {
+	if Get(exe) || !Get(newExe) {
 		t.Error("the login item should start the new program now")
 	}
 
-	if !SetAutoStart(false, newExe) || GetAutoStart(newExe) {
-		t.Error("SetAutoStart(false) left the login item")
+	if !Set(false, newExe) || Get(newExe) {
+		t.Error("Set(false) left the login item")
 	}
 	if _, err := os.Stat(item); !os.IsNotExist(err) {
 		t.Errorf("the login item is still there: %v", err)
 	}
-	if !SetAutoStart(false, newExe) {
+	if !Set(false, newExe) {
 		t.Error("removing a login item that is not there is not a failure")
 	}
 }

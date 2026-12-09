@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"time"
 	"unsafe"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // NameWindow is called when a settings window was just opened with profileDir: its taskbar button gets the program's
@@ -71,7 +73,7 @@ var (
 	})
 	// the class of the hidden window that gets them (nil: it could not be registered)
 	shellWindowClass = sync.OnceValue(func() *uint16 {
-		name, _ := syscall.UTF16PtrFromString(runNameBase + "-icon-keeper")
+		name, _ := syscall.UTF16PtrFromString(core.Name + "-icon-keeper")
 		inst, _, _ := pGetModuleHandle.Call(0)
 		wc := wndClassEx{lpfnWndProc: syscall.NewCallback(shellWindowProc), hInstance: inst, lpszClassName: name}
 		wc.cbSize = uint32(unsafe.Sizeof(wc))

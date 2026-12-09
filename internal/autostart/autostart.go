@@ -1,7 +1,11 @@
-package winsys
+// Package autostart starts the program at login: the registry's Run value on Windows (with the switch Windows keeps
+// for it under StartupApproved\Run, Task Manager > Startup apps), a LaunchAgent on macOS and an XDG autostart entry on
+// Linux. A copy with a data folder of its own (MPRP_HOME) gets an entry of its own, so it never switches the installed
+// program's on or off. It also carries an entry of the program's former name over (Migrate) and follows the program
+// file's rename (FollowRename). It is the only code that writes the Run key and the login items.
+package autostart
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
 	"os"
 	"runtime"
@@ -10,6 +14,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
+
+// isWindows is true on Windows.
+const isWindows = runtime.GOOS == "windows"
 
 // runNameBase is the name of the registry value that starts the program at login.
 const runNameBase = core.Name
@@ -35,22 +42,15 @@ func runNameFor(home string) string { return nameFor(runNameBase, home) }
 func formerRunName() string { return nameFor(core.FormerName, os.Getenv("MPRP_HOME")) }
 
 // nameFor is the name base, for the copy with the data folder home ("": the default one).
-func nameFor(base, home string) string {
-	home = strings.ToLower(strings.TrimRight(strings.TrimSpace(home), `\/`))
-	if home == "" {
-		return base
-	}
-	sum := sha256.Sum256([]byte(home))
-	return base + "-" + hex.EncodeToString(sum[:4])
-}
+func nameFor(base, home string) string { return core.CopyName(base, home) }
 
 // runKey is the registry key whose values start programs at login.
 const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 
-// GetAutoStart reports whether the registry's Run entry (macOS: the LaunchAgent; Linux: the autostart entry) is there
+// Get reports whether the registry's Run entry (macOS: the LaunchAgent; Linux: the autostart entry) is there
 // and names a program file with the same name as this one (it does not compare the full path).
-func GetAutoStart(exe string) bool {
-	if !IsWindows {
+func Get(exe string) bool {
+	if !isWindows {
 		return getLoginItem(exe)
 	}
 	data, ok := registryRunValue(runName())
@@ -91,20 +91,20 @@ func writeRunValue(name, exe string) bool {
 	return proc.Run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", want, "/f").OK
 }
 
-// RefreshAutoStart keeps the run-at-login entry pointing at this copy of the program, which may have been moved: the
-// program calls it at every start while the setting is on. Unlike SetAutoStart(true, ...) it leaves Windows' own
+// Refresh keeps the run-at-login entry pointing at this copy of the program, which may have been moved: the
+// program calls it at every start while the setting is on. Unlike Set(true, ...) it leaves Windows' own
 // switch alone: a user who turned the entry off in Task Manager meant it, and only turning the setting on in the
 // window turns it back on.
-func RefreshAutoStart(exe string) bool {
-	if !IsWindows {
+func Refresh(exe string) bool {
+	if !isWindows {
 		return setLoginItem(true, exe)
 	}
 	return writeRunValue(runName(), exe)
 }
 
-// SetAutoStart adds or removes the registry entry (or the login item).
-func SetAutoStart(enabled bool, exe string) bool {
-	if !IsWindows {
+// Set adds or removes the registry entry (or the login item).
+func Set(enabled bool, exe string) bool {
+	if !isWindows {
 		return setLoginItem(enabled, exe)
 	}
 	name := runName()
@@ -148,14 +148,14 @@ var systemRegistry = runRegistry{
 	deleteApproved: func(name string) bool { return proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f").OK },
 }
 
-// MigrateAutoStart carries run-at-login over from the program's former name: the Run value (Windows), the
+// Migrate carries run-at-login over from the program's former name: the Run value (Windows), the
 // LaunchAgent (macOS) or the autostart entry (Linux) of that name is replaced by one of the current name that starts
 // this program file. On Windows a start switched off in Task Manager stays switched off. The program calls it at every
 // start; it does nothing when there is no entry of the former name. It gives a sentence for the log ("" when there was
 // nothing to do).
-func MigrateAutoStart(exe string) string {
+func Migrate(exe string) string {
 	home := os.Getenv("MPRP_HOME")
-	if !IsWindows {
+	if !isWindows {
 		h, _ := os.UserHomeDir()
 		return migrateLoginItem(runtime.GOOS, h, os.Getenv("XDG_CONFIG_HOME"), exe, home)
 	}
@@ -206,7 +206,7 @@ func migrateRunValue(r runRegistry, from, to, command string) string {
 // Task Manager switch is not touched. It gives a sentence for the log ("" when no entry named oldExe).
 func FollowRename(oldExe, newExe string) string {
 	home := os.Getenv("MPRP_HOME")
-	if !IsWindows {
+	if !isWindows {
 		return followLoginItem(runtime.GOOS, userLoginItem(), oldExe, newExe, home)
 	}
 	return followRunValue(systemRegistry, runName(), oldExe, newExe, home)
