@@ -6,6 +6,8 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // formerFolder makes a data folder as the former version left it: settings, a log and a browser profile folder.
@@ -199,5 +201,17 @@ func TestMoveFormerDataCopiesWhenAFileIsHeld(t *testing.T) {
 	}
 	if !exists(filepath.Join(from, "config.json")) || exists(to+".moving") {
 		t.Error("the former folder should stay and the temporary copy should be gone")
+	}
+}
+
+// once main has adopted the variable (core.AdoptFormerEnv), and moves nothing.
+func TestDataDirFollowsTheFormerHomeVariable(t *testing.T) {
+	home := filepath.Join(t.TempDir(), "home")
+	t.Setenv("MPRP_HOME", "")
+	os.Unsetenv("MPRP_HOME")
+	t.Setenv("MPCRPC_HOME", home)
+	core.AdoptFormerEnv()
+	if DataDir() != home || FormerDataDir() != "" {
+		t.Errorf("DataDir() = %q, FormerDataDir() = %q; want %q and none", DataDir(), FormerDataDir(), home)
 	}
 }
