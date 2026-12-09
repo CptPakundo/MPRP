@@ -559,6 +559,7 @@ func TestHeldWritesFail(t *testing.T) {
 		{"SetSettings", func() error { return s.SetSettings(map[string]any{"vlcPort": 8081}) }},
 		{"SetHidden", func() error { return s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "sample-token"}) }},
 		{"MigrateMatchFixes", func() error { _, _, err := s.MigrateMatchFixes(); return err }},
+		{"ChangeApp", func() error { return s.ChangeApp(func(a *App) { a.WelcomeSeen = true }) }},
 		{"Reset", s.Reset},
 	}
 

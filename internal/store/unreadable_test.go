@@ -43,6 +43,9 @@ func TestUnreadableConfigIsNeverOverwritten(t *testing.T) {
 	if err := s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "x"}); err == nil {
 		t.Fatal("SetHidden on an unreadable file must fail")
 	}
+	if err := s.ChangeApp(func(a *App) { a.WelcomeSeen = true }); err == nil {
+		t.Fatal("ChangeApp on an unreadable file must fail")
+	}
 	if err := s.Reset(); err == nil {
 		t.Fatal("Reset on an unreadable file must fail")
 	}

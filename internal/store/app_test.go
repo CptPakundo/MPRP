@@ -129,3 +129,94 @@ func TestAppBoolsFromTheWindow(t *testing.T) {
 		t.Errorf("Clean(1) = %v, %v; want true", v, err)
 	}
 }
+
+// appChangeFiles are the config.json files the app changes are made on: none at all; an app block in no particular
+// order, with a key the program does not know, seenVersion and numbers in the file around it; a saved former update
+// source with a switch of the wrong kind; settings and no app block.
+var appChangeFiles = []struct{ name, file string }{
+	{"no file", ""},
+	{"partial block", `{"port":13579,"small":0.1,"big":1e21,"app":{"seenVersion":"0.9.1","welcomeSeen":false,"sampleOther":[1,2.50],"autoStart":true},"tail":"z"}`},
+	{"former source", `{"app":{"updateRepo":"CptPakundo/MPCvibedRPC","checkUpdates":"yes","autoStart":false}}`},
+	{"no app block", `{"hideTitle":true,"tiny":-0.000001}`},
+}
+
+// appChangeBytes are the exact bytes of config.json after each change to the app block, on each of appChangeFiles
+// (recorded from the program as it was before Store.ChangeApp; the key order and the numbers' form are kept).
+var appChangeBytes = map[string]string{
+	"no file / autoStart=false":          "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no file / autoStart=true":           "{\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no file / welcomeSeen=true":         "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": true\n  }\n}",
+	"no file / nothing":                  "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no file / checkUpdates=false":       "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": false,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no file / updateRepo":               "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"sample/repo\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no file / seenVersion":              "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.10\"\n  }\n}",
+	"partial block / autoStart=false":    "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / autoStart=true":     "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / welcomeSeen=true":   "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": true,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / nothing":            "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / checkUpdates=false": "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": false,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / updateRepo":         "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"sample/repo\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.1\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"partial block / seenVersion":        "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"big\": 1e+21,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.10\",\n    \"sampleOther\": [\n      1,\n      2.5\n    ]\n  },\n  \"tail\": \"z\"\n}",
+	"former source / autoStart=false":    "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"former source / autoStart=true":     "{\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"former source / welcomeSeen=true":   "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": true\n  }\n}",
+	"former source / nothing":            "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"former source / checkUpdates=false": "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": false,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"former source / updateRepo":         "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"sample/repo\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"former source / seenVersion":        "{\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": \"yes\",\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPCvibedRPC\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.10\"\n  }\n}",
+	"no app block / autoStart=false":     "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no app block / autoStart=true":      "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": true,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no app block / welcomeSeen=true":    "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": true\n  }\n}",
+	"no app block / nothing":             "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no app block / checkUpdates=false":  "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": false,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no app block / updateRepo":          "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"sample/repo\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false\n  }\n}",
+	"no app block / seenVersion":         "{\n  \"hideTitle\": true,\n  \"tiny\": -0.000001,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": true,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": false,\n    \"seenVersion\": \"0.9.10\"\n  }\n}",
+}
+
+// Every change the program makes to the app block writes config.json byte for byte as it always has: the window's
+// save (Update), and the program's own changes (Store.ChangeApp: an autoStart the system refused, set back; the
+// welcome card marked as seen at start; a change of nothing, which still writes the block out).
+func TestAppChangesWriteTheSameBytes(t *testing.T) {
+	changes := []struct {
+		name, patch string
+		change      func(*App)
+	}{
+		{"autoStart=false", `{"app":{"autoStart":false}}`, func(a *App) { a.AutoStart = false }},
+		{"autoStart=true", `{"app":{"autoStart":true}}`, func(a *App) { a.AutoStart = true }},
+		{"welcomeSeen=true", `{"app":{"welcomeSeen":true}}`, func(a *App) { a.WelcomeSeen = true }},
+		{"nothing", `{"app":{}}`, func(*App) {}},
+		{"checkUpdates=false", `{"app":{"checkUpdates":false}}`, func(a *App) { a.CheckUpdates = false }},
+		{"updateRepo", `{"app":{"updateRepo":" sample/repo "}}`, func(a *App) { a.UpdateRepo = " sample/repo " }},
+		{"seenVersion", `{"app":{"seenVersion":"0.9.10"}}`, func(a *App) { a.SeenVersion = "0.9.10" }},
+	}
+	for _, f := range appChangeFiles {
+		for _, c := range changes {
+			for _, how := range []string{"Update", "ChangeApp"} {
+				key := f.name + " / " + c.name
+				dir := t.TempDir()
+				if f.file != "" {
+					if err := os.WriteFile(dir+"/config.json", []byte(f.file), 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+				s := openStore(t, dir)
+				var err error
+				if how == "Update" {
+					err = s.Update(patchOf(t, c.patch))
+				} else {
+					err = s.ChangeApp(c.change)
+				}
+				if err != nil {
+					t.Fatal(how, key, err)
+				}
+				b, err := os.ReadFile(s.File)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if want, ok := appChangeBytes[key]; !ok || string(b) != want {
+					t.Errorf("%s, %s: config.json is\n%s\nwant\n%s", how, key, b, want)
+				}
+			}
+		}
+	}
+}

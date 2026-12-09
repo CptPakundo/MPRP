@@ -344,12 +344,9 @@ func (s *Store) Update(patch *jsonx.Obj) error {
 		return &ValidationError{strings.Join(errs, "\n")}
 	}
 	if pa, ok := patch.M["app"].(*jsonx.Obj); ok {
-		ca, _ := cur.M["app"].(*jsonx.Obj)
-		app, err := cleanApp(pa, ca)
-		if err != nil {
+		if err := putApp(next, pa); err != nil {
 			return err
 		}
-		next.Set("app", app)
 	}
 	return s.write(next)
 }

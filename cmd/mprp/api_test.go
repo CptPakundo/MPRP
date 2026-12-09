@@ -4,13 +4,19 @@ import (
 	"bytes"
 	"encoding/json"
 	"image/png"
+	"log/slog"
+	"net/http"
+	"reflect"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"unicode/utf8"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
+	"github.com/CptPakundo/MPRP/internal/jsonx"
 	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
@@ -94,5 +100,129 @@ func TestChangelog(t *testing.T) {
 				t.Errorf("%s: %d characters, keep it short: %q", v.Version, n, it)
 			}
 		}
+	}
+}
+
+// pageRequests are the endpoints whose handlers read their body into a request type, each with that type's decoding.
+var pageRequests = map[string]func(*jsonx.Obj) any{
+	"plex-server":       func(b *jsonx.Obj) any { return decodeBody[plexServerRequest](b) },
+	"jellyfin-signin":   func(b *jsonx.Obj) any { return decodeBody[jellyfinSignInRequest](b) },
+	"jellyfin-password": func(b *jsonx.Obj) any { return decodeBody[jellyfinPasswordRequest](b) },
+	"player-setup":      func(b *jsonx.Obj) any { return decodeBody[playerSetupRequest](b) },
+	"match-search":      func(b *jsonx.Obj) any { return decodeBody[matchSearchRequest](b) },
+	"match-covers":      func(b *jsonx.Obj) any { return decodeBody[matchCoversRequest](b) },
+}
+
+// Every request type's json tags are the keys the page sends to its endpoint, no more and no fewer (a tag the page
+// does not send would read as empty without a sound), and a body with every key filled fills every field.
+func TestPageBodiesDecode(t *testing.T) {
+	keyRe := regexp.MustCompile(`(?:^|,)\s*([A-Za-z_$][\w$]*)\s*:`)
+	for name, decode := range pageRequests {
+		calls := regexp.MustCompile(`(?:api|act)\('`+name+`', \{([^{}]*)\}`).FindAllStringSubmatch(assets.JS, -1)
+		if len(calls) == 0 {
+			t.Errorf("the page sends no body to %s", name)
+			continue
+		}
+		typ := reflect.TypeOf(decode(jsonx.NewObj()))
+		var tags []string
+		for i := 0; i < typ.NumField(); i++ {
+			tags = append(tags, typ.Field(i).Tag.Get("json"))
+		}
+		sort.Strings(tags)
+		for _, c := range calls {
+			var keys []string
+			for _, k := range keyRe.FindAllStringSubmatch(c[1], -1) {
+				keys = append(keys, k[1])
+			}
+			sort.Strings(keys)
+			if strings.Join(keys, ",") != strings.Join(tags, ",") {
+				t.Errorf("%s: the page sends the keys %v, %s reads %v", name, keys, typ.Name(), tags)
+			}
+		}
+		full := jsonx.NewObj()
+		for i := 0; i < typ.NumField(); i++ {
+			var v any = "sample"
+			switch typ.Field(i).Type.Kind() {
+			case reflect.Bool:
+				v = true
+			case reflect.Float64, reflect.Interface:
+				v = float64(7)
+			}
+			full.Set(typ.Field(i).Tag.Get("json"), v)
+		}
+		got := reflect.ValueOf(decode(full))
+		for i := 0; i < typ.NumField(); i++ {
+			if got.Field(i).IsZero() {
+				t.Errorf("%s: %s.%s stays empty with %s", name, typ.Name(), typ.Field(i).Name, jsonx.Stringify(full, 0))
+			}
+		}
+	}
+
+	// text arrives as sent; a value of another type, or none, reads as empty, as it always has; n comes back as sent
+	body := parseObj(t, `{"address":"http://a\"b\\c","user":" S\u00e4mple\u0001 ","password":"p\"w\\\u00e9\u2028\ud83d\ude00"}`)
+	if r := decodeBody[jellyfinPasswordRequest](body); r.Address != `http://a"b\c` || r.User != " S\u00e4mple\x01 " || r.Password != "p\"w\\\u00e9\u2028\U0001F600" {
+		t.Errorf("text: %+v", r)
+	}
+	if r := decodeBody[matchCoversRequest](parseObj(t, `{"name":7,"year":"2019","kind":null,"n":1.5}`)); r.Name != "" || r.Year != 0 || r.Kind != "" || r.N != 1.5 {
+		t.Errorf("other types: %+v", r)
+	}
+	if r := decodeBody[matchCoversRequest](parseObj(t, `{"year":2019.9}`)); int(r.Year) != 2019 || r.N != nil {
+		t.Errorf("a year with a fraction: %+v", r)
+	}
+	if r := decodeBody[playerSetupRequest](parseObj(t, `{"closePlayers":"true"}`)); r.ClosePlayers {
+		t.Error(`closePlayers "true" (text) reads as on`)
+	}
+}
+
+// The bodies the page sends reach what the handlers do: a Plex server chosen, a Jellyfin sign-in started, an Emby
+// password sign-in, the covers of the other catalogs. (Set up the player connection is left out: it changes the real
+// players' settings; TestPageBodiesDecode covers its body.)
+func TestPageBodiesReachTheHandlers(t *testing.T) {
+	tv := newFakePlexTV(t)
+	p, st, _ := plexTestAccount(t, tv)
+	if _, err := p.signIn(); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, "signed in to Plex", func() bool { s := p.state(); return s["signedIn"] == true && s["waiting"] == false })
+	h := (&app{plex: p}).handlers()
+	if _, err := h["plex-server"].Fn(parseObj(t, `{"id":"srv-b"}`)); err != nil || st.Config().PlexServer != "srv-b" {
+		t.Errorf("plex-server: %v, server %q", err, st.Config().PlexServer)
+	}
+
+	jf := newFakeJellyfinServer(t, false)
+	j, _, _ := jellyfinTestAccount(t)
+	out, err := (&app{jellyfin: j}).handlers()["jellyfin-signin"].Fn(parseObj(t, `{"address":"`+jf.URL+`"}`))
+	if s, _ := out.(map[string]any); err != nil || s["code"] != "654321" {
+		t.Errorf("jellyfin-signin: %v %v", out, err)
+	}
+	j.stopWaiting()
+
+	emby := newFakeJellyfinServer(t, true)
+	e, est, _ := jellyfinTestAccount(t)
+	out, err = (&app{jellyfin: e}).handlers()["jellyfin-password"].Fn(parseObj(t, `{"address":"`+emby.URL+`","user":" sample ","password":"secret"}`))
+	if s, _ := out.(map[string]any); err != nil || s["signedIn"] != true || est.Config().JellyfinToken != "tok-pw" {
+		t.Errorf("jellyfin-password: %v %v", out, err)
+	}
+
+	cfg := core.DefaultConfig()
+	cfg.RequestGapMs = map[string]int{}
+	stub := &catalogStub{}
+	a := &app{eng: engine.New(cfg, engine.Options{HTTPClient: &http.Client{Transport: stub}, Log: func(slog.Level, string) {}})}
+	out, _ = a.handlers()["match-covers"].Fn(parseObj(t, `{"name":"Sample Show","year":2019,"kind":"series","catalog":"IMDb","n":1}`))
+	asked := stub.asked()
+	if m := out.(map[string]any); m["n"] != float64(1) || len(asked) == 0 {
+		t.Errorf("match-covers: %v, asked %v", m, asked)
+	}
+	for _, host := range asked {
+		if strings.Contains(host, "imdb") {
+			t.Errorf("match-covers asked %s, the catalog the window left out", host)
+		}
+	}
+	// IMDb is asked when another catalog is left out
+	stub2 := &catalogStub{}
+	a2 := &app{eng: engine.New(cfg, engine.Options{HTTPClient: &http.Client{Transport: stub2}, Log: func(slog.Level, string) {}})}
+	a2.handlers()["match-covers"].Fn(parseObj(t, `{"name":"Sample Show","year":2019,"kind":"series","catalog":"TVmaze","n":2}`))
+	if !strings.Contains(strings.Join(stub2.asked(), " "), "imdb") {
+		t.Errorf("match-covers without IMDb left out asked %v", stub2.asked())
 	}
 }

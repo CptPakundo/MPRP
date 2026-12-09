@@ -13,11 +13,26 @@ import (
 // project about this". Each answer carries the request number n the window sent, so the window can drop an answer
 // to an older keystroke.
 
+// The bodies of the dialog's search and covers requests. n is the request number, sent back as it came.
+type (
+	matchSearchRequest struct {
+		Q string `json:"q"`
+		N any    `json:"n"`
+	}
+	matchCoversRequest struct {
+		Name    string         `json:"name"`
+		Year    float64        `json:"year"` // float64: a year sent with a fraction still reads, cut to the whole year
+		Kind    core.MediaKind `json:"kind"`
+		Catalog string         `json:"catalog"` // the catalog whose cover is shown already, left out
+		N       any            `json:"n"`
+	}
+)
+
 func (a *app) matchHandlers(h map[string]server.Handler) {
 	h["match-search"] = server.Handler{Fn: func(body *jsonx.Obj) (any, error) {
-		q, _ := body.M["q"].(string)
-		list, catalogs, err := a.eng.MatchSearch(q)
-		out := map[string]any{"n": body.M["n"], "results": list, "catalogs": catalogs}
+		req := decodeBody[matchSearchRequest](body)
+		list, catalogs, err := a.eng.MatchSearch(req.Q)
+		out := map[string]any{"n": req.N, "results": list, "catalogs": catalogs}
 		if list == nil {
 			out["results"] = []any{}
 		}
@@ -30,15 +45,9 @@ func (a *app) matchHandlers(h map[string]server.Handler) {
 		return out, nil
 	}}
 	h["match-covers"] = server.Handler{Fn: func(body *jsonx.Obj) (any, error) {
-		name, _ := body.M["name"].(string)
-		kind, _ := body.M["kind"].(string)
-		except, _ := body.M["catalog"].(string)
-		year := 0
-		if f, ok := body.M["year"].(float64); ok {
-			year = int(f)
-		}
-		covers := a.eng.MatchCovers(name, year, core.MediaKind(kind), except)
-		out := map[string]any{"n": body.M["n"], "covers": covers}
+		req := decodeBody[matchCoversRequest](body)
+		covers := a.eng.MatchCovers(req.Name, int(req.Year), req.Kind, req.Catalog)
+		out := map[string]any{"n": req.N, "covers": covers}
 		if covers == nil {
 			out["covers"] = []any{}
 		}

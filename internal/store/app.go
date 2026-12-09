@@ -181,6 +181,44 @@ func cleanApp(patch, cur *jsonx.Obj) (*jsonx.Obj, error) {
 	return app, nil
 }
 
+// putApp makes the app block of the file o the saved block with patch on top (cleanApp), in the saved block's place.
+func putApp(o, patch *jsonx.Obj) error {
+	saved, _ := o.M["app"].(*jsonx.Obj)
+	app, err := cleanApp(patch, saved)
+	if err != nil {
+		return err
+	}
+	o.Set("app", app)
+	return nil
+}
+
+// ChangeApp changes the program's own settings: change gets them as they are saved, and the fields it changes are
+// saved as the window's save saves them (Update with {"app": {...}}), so config.json keeps its key order, the keys the
+// program does not know and the form of its numbers. Like Update it writes the file even when nothing changed.
+func (s *Store) ChangeApp(change func(*App)) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	cur, err := s.read()
+	if err != nil {
+		return err
+	}
+	saved, _ := cur.M["app"].(*jsonx.Obj)
+	was := readApp(saved)
+	now := was
+	change(&now)
+	patch := jsonx.NewObj()
+	wv, nv := reflect.ValueOf(was), reflect.ValueOf(now)
+	for _, f := range appFields {
+		if v := nv.Field(f.index).Interface(); v != wv.Field(f.index).Interface() {
+			patch.Set(f.key, v)
+		}
+	}
+	if err := putApp(cur, patch); err != nil {
+		return err
+	}
+	return s.write(cur)
+}
+
 // keptApp is what Restore defaults keeps of the app block cur (nil: none): the kept field as saved, whatever its
 // value. Nil when there is nothing to keep, so that no empty block is written.
 func keptApp(cur *jsonx.Obj) *jsonx.Obj {

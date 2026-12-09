@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log/slog"
 	"runtime"
-	"strconv"
 	"strings"
 	"time"
 
@@ -32,6 +31,36 @@ const (
 	logLinesForLogView = 200
 	// logLinesForState is how many log lines the state request includes.
 	logLinesForState = 100
+)
+
+// decodeBody reads a request's body (parsed already, within the server's size limit) into the request type T by its
+// json tags. A key that is missing or holds a value of another type leaves its field empty, as the handlers have always
+// read it: the decoding error is not answered.
+func decodeBody[T any](body *jsonx.Obj) T {
+	var req T
+	if body != nil {
+		_ = json.Unmarshal([]byte(jsonx.Stringify(body, 0)), &req)
+	}
+	return req
+}
+
+// The request bodies the window sends (internal/assets/ui.js), each json tag the key the page sends
+// (TestPageBodiesDecode).
+type (
+	plexServerRequest struct {
+		ID string `json:"id"`
+	}
+	jellyfinSignInRequest struct {
+		Address string `json:"address"`
+	}
+	jellyfinPasswordRequest struct {
+		Address  string `json:"address"`
+		User     string `json:"user"`
+		Password string `json:"password"`
+	}
+	playerSetupRequest struct {
+		ClosePlayers bool `json:"closePlayers"`
+	}
 )
 
 // fn adapts a handler that needs no request body and cannot fail.
@@ -84,22 +113,19 @@ func (a *app) handlers() map[string]server.Handler {
 			return map[string]any{"servers": list}, nil
 		}},
 		"plex-server": {Fn: func(body *jsonx.Obj) (any, error) {
-			id, _ := body.M["id"].(string)
-			if err := a.plex.choose(id); err != nil {
+			req := decodeBody[plexServerRequest](body)
+			if err := a.plex.choose(req.ID); err != nil {
 				return nil, err
 			}
 			return a.plex.state(), nil
 		}},
 		"stremio-signin": {Fn: func(*jsonx.Obj) (any, error) { return a.stremio.signIn() }},
 		"jellyfin-signin": {Fn: func(body *jsonx.Obj) (any, error) {
-			address, _ := body.M["address"].(string)
-			return a.jellyfin.signIn(address)
+			return a.jellyfin.signIn(decodeBody[jellyfinSignInRequest](body).Address)
 		}},
 		"jellyfin-password": {Fn: func(body *jsonx.Obj) (any, error) {
-			address, _ := body.M["address"].(string)
-			user, _ := body.M["user"].(string)
-			password, _ := body.M["password"].(string)
-			return a.jellyfin.signInPassword(address, strings.TrimSpace(user), password)
+			req := decodeBody[jellyfinPasswordRequest](body)
+			return a.jellyfin.signInPassword(req.Address, strings.TrimSpace(req.User), req.Password)
 		}},
 	}
 	a.matchHandlers(h)
@@ -147,8 +173,7 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 		if _, has := pa.M["autoStart"]; has && !autostart.Set(after.AutoStart, a.exePath()) {
 			// the switch would only flip back at the next redraw, with "Saved." shown: say so, and keep the saved value
 			// matching the system
-			undo, _ := jsonx.Parse(`{"app":{"autoStart":` + strconv.FormatBool(!after.AutoStart) + `}}`)
-			if err := a.st.Update(undo.(*jsonx.Obj)); err != nil {
+			if err := a.st.ChangeApp(func(s *store.App) { s.AutoStart = !after.AutoStart }); err != nil {
 				a.log(slog.LevelWarn, "Could not set the saved value back ("+err.Error()+").")
 			}
 			name := "Start at login"
@@ -186,9 +211,9 @@ func (a *app) reset() (any, error) {
 // setUpPlayers is "Set up the player connection". A player that was already set up its own way (an mpv or IINA
 // connection name, VLC's password and port) is adopted into the settings.
 func (a *app) setUpPlayers(body *jsonx.Obj) (any, error) {
-	mayClose, _ := body.M["closePlayers"].(bool)
+	req := decodeBody[playerSetupRequest](body)
 	cfg := a.eng.Config()
-	r := playersetup.SetUp(playersetup.Request{Port: cfg.Port, MayClose: mayClose, MpvPipe: cfg.MpvPipe,
+	r := playersetup.SetUp(playersetup.Request{Port: cfg.Port, MayClose: req.ClosePlayers, MpvPipe: cfg.MpvPipe,
 		VlcPort: cfg.VlcPort, VlcPassword: cfg.VlcPassword, IinaPipe: cfg.IinaPipe})
 	take := map[string]any{}
 	var adopted []string
