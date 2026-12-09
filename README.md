@@ -25,7 +25,7 @@ progress bar that keeps up.
 
 <img src="docs/images/window-main.jpg" width="420" alt="The settings window: what is playing, and a preview of the status as Discord shows it">
 
-<sub>MPC-HC · MPC-BE · MPC-QT · mpv · VLC · PotPlayer · IINA · Kodi · Plex · Stremio · Jellyfin · Emby</sub>
+<sub>MPC-HC · VLC · mpv · Kodi · Plex · and [more](#-players)</sub>
 
 </div>
 
