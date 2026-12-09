@@ -196,28 +196,8 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `tools/screenshots` | `take.js` takes the README pictures, with `demo.js`'s made-up playback ([Screenshots](maintaining.md#screenshots)) |
 | `tools/downloads` | the project's own download count (on the `stats` branch; see [CI](#ci)) |
 | `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
-| `tools/ci` | the CI scripts; see the list below |
-| `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the window's look, and designs for coming work), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine |
-
-`tools/ci`:
-- `smoke.ps1`, `smoke-unix.sh`: the smoke tests (Windows: also DPI awareness, version details and resting).
-- `live-players.sh`, `live-windows.sh`, `live-servers.sh` (Plex, Jellyfin, Emby), `live-flathub.sh` (canary only): the live
-  jobs.
-- `reproduce.sh`: rebuilds the programs from a tag and compares them byte for byte (`sums` and `same` give the release
-  workflow's comparison).
-- `verify-release.ps1`: checks a release, first its draft, then the public one.
-- `former-names.txt`: the release file names (and environment variables) of the program's former name, which every
-  release still carries for copies installed before the rename, until the maintainer drops them.
-- `version.sh`: the version from `main.go` (see [maintaining.md](maintaining.md#releasing)).
-- `dev-download.sh`: every development download of a release file, recorded in the ledger.
-- `canary-report.sh`: the canary's issue. `go-current.sh`: the canary's check for a newer Go release.
-  `package-macos.sh`: the .app.
-- `apt-install.sh` and `retry.sh`: the installs a job makes before it tests anything, with retries (see
-  [Rules for CI files](#rules-for-ci-files)). `auto-retry.sh`: which failed runs `retry.yml` runs again.
-- `test-noskip.sh` (the list of tests allowed to skip, and `--only NAME` for the live tests), `run-annotated.sh`, `lib.sh`: see
-  [Writing tests](#writing-tests) and [Rules for CI files](#rules-for-ci-files).
-- `windows.swift`: lists the windows on screen on macOS (counts the settings window's windows, finds the menu bar
-  icon). `fake-discord.ps1`, `fake-http.ps1`: fakes for Discord and HTTP.
+| `tools/ci` | the CI scripts, each listed in [maintaining.md > CI workflows](maintaining.md#scripts-in-toolsci) |
+| `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the window's look, and designs for coming work), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine. The shipped settings window also links fixed addresses on `master`: `docs/README.md`, `docs/ai.md`, `SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`; keep those paths and that anchor |
 
 ## How players are read
 `engine.fetchPlayer` asks the players in the order of the table `readers` (`engine/readers.go`), which Run a check
@@ -289,8 +269,8 @@ reads what plays.
 - **Sign-in:** Jellyfin uses Quick Connect (`/QuickConnect/Initiate`, `Connect`, `/Users/AuthenticateWithQuickConnect`;
   the user enters the code in a Jellyfin app). Emby, or Quick Connect off: `/Users/AuthenticateByName` (the password is
   passed on once, never kept). Sign-out and Restore defaults call `/Sessions/Logout`.
-- **Headers:** every request carries `Authorization: MediaBrowser ...` (Jellyfin 12 ignores the legacy headers by
-  default) and `X-Emby-Authorization` / `X-Emby-Token` (Emby).
+- **Headers:** every request carries `Authorization: MediaBrowser ...` (Jellyfin 12 ignores the legacy
+  headers unless `EnableLegacyAuthorization` is on) and `X-Emby-Authorization` / `X-Emby-Token` (Emby).
 - **Playback:** `GET /Sessions` every 5 s; only the signed-in user's sessions count (`UserId`). The position is moved on
   by the server's `Date` minus `LastPlaybackCheckIn` (Emby sends no check-in time: an unchanged report keeps its first
   time base).
@@ -561,121 +541,20 @@ run a copy or a real player without touching an installed setup: [Running the pr
   few behaviours in a fake DOM, not the look.
 
 ## CI
-The workflows are in `.github/workflows/`. **CI is the only place macOS and Linux run for real**, so read those logs
-after every change that touches them. A Linux or cloud environment can run almost everything else; the tray, the
-window, the registry and the Windows players need Windows.
-
-`ci.yml` runs on every push to a branch other than `master` that changes more than documentation (top-level `.md`
-files, `docs/`, issue templates); `docs.yml` covers those changes (below). A pull request from this repository is tested by its branch's push run; only pull
-requests from forks are tested through the `pull_request` event. `master` is not tested on push (its commits come from
-a tested branch, and the tag run tests again). A newer push cancels a run still going on the same branch.
-
-| Job | When | What it does |
-|---|---|---|
-| `test` | every run | `go vet` and the tests on Linux (with `-race`), Windows and macOS |
-| `lint` | every run | Linux: the gofmt gate, `govulncheck` and `staticcheck` (for Linux and `GOOS=windows`; staticcheck also `GOOS=darwin`; without ST1005, because the error texts are sentences the window shows), and `deadcode -test` (every function must be reachable from the program or a test). No job needs it, but a failing gate fails the run and the canary. |
-| `windows` | after `test` | builds the exe (LF checkout, `CGO_ENABLED=0`) and runs `smoke.ps1` |
-| `reproduce` | after `windows` | rebuilds the exe on Linux (`reproduce.sh`); fails unless it is the same file byte for byte |
-| `unix` | after `test` | builds the Linux programs and the macOS app and runs `smoke-unix.sh` (API, login item, player setup, second start; on macOS opening the app through LaunchServices) |
-| `players` | live | `live-players.sh`: real mpv, VLC (MPRIS), mpv-mpris and Celluloid on Linux; mpv and IINA (set up by the real program first) on macOS |
-| `players-windows` | live | `live-windows.sh`: real PotPlayer and Kodi from Chocolatey, a generated video in each, the live engine test and `TestLivePotPlayer` |
-| `servers` (plex, jellyfin, emby) | live | `live-servers.sh plex\|jellyfin\|emby`: the official images; Plex unclaimed (no account) with a stand-in player reporting through `/:/timeline`; Jellyfin and Emby through the first-run wizard with a made-up user, a stand-in player (`/Sessions/Playing`), the real sign-in (password and Quick Connect) and the live engine test |
-
-"Live" jobs run **once per pull request** (when it is opened, reopened or marked ready), by hand (`workflow_dispatch`)
-and in the canary, not on every push ([decision](decisions.md#releases)). The build-and-smoke steps are the composite
-actions `.github/actions/build-windows` and `build-unix`, shared with `release.yml`.
-
-Other workflows:
-- **`docs.yml`** (every push to a branch other than `master` and every pull request, with no paths filter): runs only
-  the tests that read the documentation (`TestEverySettingIsDocumented`, `TestPlayersAreNamedEverywhere`,
-  `TestEveryHostIsListed`, `TestSecurityListsEveryHost`, `tools/relnotes`' tests and `tools/doclinks`, which also checks that the workflows find their scripts), because `ci.yml` skips a change
-  that touches only documentation.
-- **`release.yml`** (on a tag): tests, builds, smoke-tests and publishes; it does not run the lint gates (they gate the
-  pull request before the merge). See [maintaining.md](maintaining.md#releasing).
-- **`canary.yml`** (Mondays, and by hand): runs all of `ci.yml` (`workflow_call`) against the newest players and
-  server images, mpv, VLC and Celluloid from Flathub (`live-flathub.sh`), `TestLiveCatalogs`, and `go-current.sh`
-  (fails when a newer patch release of `go.mod`'s Go is out, or when that Go no longer gets security fixes).
-  A failed first try runs its failed jobs once more (`retry.yml`). `canary-report.sh` opens an issue labelled `canary`
-  (only on the schedule or a by-hand run with `report` ticked; a pull request that changes the canary does a dry run)
-  and closes it once a run passes. On the schedule it waits for the second try, unless `retry.yml` is off; when the
-  second try cannot start, `auto-retry.sh` reports the first. A by-hand run reports its first try at once. A failure
-  that says a newer Go release is out needs the one-line bump of `go.mod`'s `go` line. Treat a canary issue like a
-  bug report.
-- **`retry.yml`** (when the first attempt of a `ci`, `docs` or `canary` run of this repository fails): runs the
-  failed jobs once more, without anyone having to, when the runner failed rather than the change: a job that never
-  got a machine, or one that failed in a step named `Install ...` (or in checkout, setup-go or an artifact step).
-  A failed test, build or gate is not re-run, so a flaky test still shows, nor is a run whose branch has moved on; the
-  canary re-runs any failure once. When the second attempt of a `ci` or `docs` run fails only because no job got a
-  machine again, a third attempt follows five minutes later.
-- **macOS jobs fall back to Intel on a re-run.** `test`, `unix` and `players` start on `macos-latest` (Apple silicon),
-  which GitHub has run short of for hours; every re-run of them (by `retry.yml` or by hand) runs on `macos-26-intel`,
-  the same macOS from another pool of machines. The app is one program for both (`package-macos.sh`), so a re-run
-  tests its Intel half. The job keeps its name (`test (macos-latest)`). IINA mostly does not stay running on those
-  Intel machines (it crashes in macOS's window layout): there, its live check is let through with a notice when IINA
-  has quit by itself (it still fails when IINA runs and is not found). For the same reason a canary whose macOS job
-  failed its own step is reported at once, not re-run: an Intel re-run could not confirm what failed on Apple
-  silicon. When GitHub retires its Intel Macs, drop the
-  fallback (`runs-on` of those jobs in `ci.yml`).
-  `auto-retry.sh` decides (`RUN_ID=<id> WORKFLOW=ci tools/ci/auto-retry.sh` says what it would do for any past run).
-  It never re-runs a release run, which publishes.
-- **`downloads.yml`** (every three hours, and ten minutes after each release): the project's own download count
-  (people downloading the program files, not checksums or notices, without the project's own downloads), written to
-  the `stats` branch only; `master` is never written by a workflow. The README's badge shows GitHub's own count ([decision](decisions.md#releases)); the exact one is
-  `summary.json` on `stats`. It counts from `baseline.json` (run the workflow by hand with `baseline` ticked to start it again from the counts now) minus the ledger of development downloads
-  ([dev-download.sh](maintaining.md#downloading-release-files)). `notCountedYet` in its summary is a recorded download
-  GitHub has not counted yet (it lags by minutes); if it stays above 0, a recorded download never happened.
-
-A Go security fix means bumping the patch version in `go.mod` alone: every `setup-go` reads `go-version-file`.
-
-### Rules for CI files
-- **Actions are pinned by commit** (`uses: owner/action@<sha> # vX.Y.Z`); Dependabot updates the pins. A new action
-  gets the same form, and a job gets only the `permissions` it needs (workflows are read-only by default). The lint
-  tools are pinned in `tools/lint/go.mod`, which Dependabot updates too (one grouped pull request).
-- **Whatever a job downloads before it tests goes in a step of its own named `Install ...`,** with retries and a time
-  limit on each try: Ubuntu packages through `apt-install.sh` (three tries, no man-page index, an interrupted install
-  repaired), anything else through `retry.sh TRIES PAUSE timeout SECONDS command` (macOS has no `timeout`; Homebrew
-  goes without it), server images pulled ahead (`ci_image` in `lib.sh` names them). Then a download that fails for
-  longer than its tries is an install failure, which `retry.yml` runs once more, and not a test failure, which it
-  leaves alone. Where each try has a time limit, the step's `timeout-minutes` covers all of them (Homebrew's and
-  Chocolatey's tries have none: the step's limit stops them).
-- The CI scripts share `tools/ci/lib.sh` (the test video, `wait_socket`, `wait_bus`, `done_file`): a shared script
-  must source it. `run-annotated.sh` fails a step whose script did not reach `done_file` when `PASSED_FILE` is set: CI
-  scripts write `$PASSED_FILE` at their end and steps check it.
-- The concurrency group must include the event action.
-
-### Known flaky checks
-The runner's own failures need nobody: `retry.yml` runs them once more (a macOS job that never got a machine, which
-has happened most; a package mirror, Chocolatey or Flathub that hung or failed for longer than an install step's
-tries). The **Chocolatey installs** in `players-windows` (TLS errors from a mirror, seen for Kodi; its feed once did
-not find ffmpeg for minutes) are tried three times, a minute apart, and each try counts only when the program is really
-there afterwards (choco has answered success without it); a final failure prints the install log's relevant lines.
-A failed test is not re-run by itself. These have failed without a code change; read the log, then re-run once:
-- The macOS **IINA pause check** in `players` timed out once (5 s) and passed on a re-run.
-- `TestEpisodeWithoutTitleIsAskedAgainWhilePlaying` (it counts sends) and two timing tests each failed once in a
-  full-suite run that came right after heavy work. Run the single test again before suspecting the change.
-
-## Not yet tried for real
-Everything below has only run against fakes, or not at all. Anyone with the setup can try it and report the result
-(then move the line to [What has been tried](how-it-works.md#what-has-been-tried)):
-- A **pinned taskbar button** of the settings window: it shows the program's icon and starts the program.
-- A viewer seeing "Streaming <title>" with no other Playing program running.
-- The **update dialog** in the real settings window, the tray's update notice, and the tray icon's sharpness at 200 %
-  display scaling.
-- The **update notices on Linux and macOS**: a real desktop's notification service (GNOME, KDE Plasma, dunst), its
-  click and how it shows the logo, and the macOS notification centre for the ad-hoc signed app (its permission prompt and click). The D-Bus
-  messages are tested against a fake bus; the macOS code is only compiled on CI.
-- **Copy diagnostics** in a normal browser window (not the `--app=` window).
-- **Start with Windows** after it was switched off in Task Manager's Startup list.
-- **An install from before the rename** on a real system: its data folder moved (or copied while a file is held),
-  its run-at-login entry carried over (the Windows registry with a start switched off in Task Manager, a macOS
-  LaunchAgent, a Linux autostart file), and a second start while a copy of the former version still runs. The program
-  file's own rename on a real Linux desktop (its autostart file following it).
-- **Set up the player connection** end to end (it writes MPC-HC's registry values).
-- **MPC-QT's multi-window mode** with a portable build and the live engine test.
-- **mpv on a real Linux desktop.**
-- The settings window in **Chrome, Brave or Vivaldi** instead of Edge.
-- **Plex sign-out** against plex.tv.
-- A **Blu-ray's volume label** read from a real drive. (A real disc was recognised once in a real test.)
+The workflows are in `.github/workflows/`; what each does, the rules for CI files, the known flaky checks and the
+scripts in `tools/ci` are in [maintaining.md > CI workflows](maintaining.md#ci-workflows). In brief:
+- **CI is the only place macOS and Linux run for real**, so read those logs after every change that touches them. A
+  Linux or cloud environment can run almost everything else; the tray, the window, the registry and the Windows
+  players need Windows.
+- `ci.yml` runs on every push to a branch other than `master` that changes more than documentation; `docs.yml` runs
+  the tests that read the documentation. `test` runs `go vet` and the tests on Linux (with `-race`), Windows and
+  macOS; `lint` runs the gofmt gate, `govulncheck`, `staticcheck` and `deadcode -test`; the build and smoke jobs
+  follow, and the exe is rebuilt on Linux and must match byte for byte.
+- The jobs that run real players and the official server images ("live") run **once per pull request**, by hand and in
+  the weekly canary ([decision](decisions.md#releases)), not on every push; the canary also checks for a newer Go.
+- The project's own download count is written to the `stats` branch by `downloads.yml`; `master` is never written by a
+  workflow.
+- A Go security fix means bumping the patch version in `go.mod` alone: every `setup-go` reads `go-version-file`.
 
 ## Lessons
 Short rules learned on this project.
@@ -715,19 +594,6 @@ Catalogs and episodes:
   "Part" counts as its number. It also pins that a file name with `[ii part]` (the roman numeral "ii" and "part", as
   anime releases write a season) gets no season mark. New season rules must be narrow additions in `pickSeasonEntry`
   (the function that picks a catalog's season entry), checked against that data.
-
-CI:
-- The CI scripts run on macOS, which has bash 3.2: no negative array indexes, and no `${arr[@]}` of an empty array
-  under `set -u`. `defaults export <domain> -` (reading an app's settings) succeeds for apps that were never installed,
-  so it proves nothing about an install.
-- Chocolatey's package for PotPlayer (the live Windows job installs it from there) has a checksum that goes stale
-  whenever PotPlayer replaces its installer: CI installs it with `--ignore-checksums`.
-- When the live Emby job sets up its test server: Emby ignores files with "sample" in the name (the test videos are called "Example Show"); adding a library only
-  checks its folders (run the `RefreshLibrary` task); `/Sessions/Playing` needs a `PlaySessionId`; its logs go to
-  `/config/logs`.
-- Jellyfin 12 (the server the live job runs) ignores the legacy `X-Emby-*` headers unless `EnableLegacyAuthorization` is on: send
-  `Authorization: MediaBrowser ...`.
-- To learn a third-party server's API without an account, run its official image on a CI branch with a probe script.
 
 Working practice:
 - **Before building a sketched feature, check that it can do something for the user, and say its limits first.** For
