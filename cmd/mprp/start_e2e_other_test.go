@@ -1,3 +1,5 @@
+//go:build !windows
+
 package main
 
 import (
@@ -79,11 +81,9 @@ func fileExists(path string) bool { _, err := os.Stat(path); return err == nil }
 
 // The real program's start decisions, as the maintainer sees them in the log and the data folder: what a start after an
 // update, a stale marker, a failed update and a start in the background say and leave. One build, one throwaway data
-// folder per case.
+// folder per case. Not on Windows (by its file name): a start there would reach the computer's run-at-login value; the
+// Windows smoke test in CI covers the start there.
 func TestEndToEndStartModes(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("covered by the Windows smoke test in CI; a start there would reach this PC's run-at-login value")
-	}
 	exe := filepath.Join(t.TempDir(), "app")
 	build(t, "3.0.0", exe)
 	short := func(t *testing.T) string {
