@@ -19,6 +19,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 type mpc struct {
@@ -62,12 +64,6 @@ func newMPC(t *testing.T) *mpc {
 
 func (m *mpc) set(f func(*mpc)) { m.mu.Lock(); f(m); m.mu.Unlock() }
 
-// fakeListener accepts the engine's connections to the fake Discord: a Unix socket, or a named pipe on Windows.
-type fakeListener interface {
-	Accept() (io.ReadWriteCloser, error)
-	Close() error
-}
-
 type disc struct {
 	path   string
 	mu     sync.Mutex
@@ -87,19 +83,19 @@ type disc struct {
 	failClears bool
 	// hellos are the application ids of the handshakes, one per connection made
 	hellos []string
-	ln     fakeListener
+	ln     pipetest.Listener
 	conns  []io.ReadWriteCloser
 	// up is what each live connection shows: the last status it took, until it is cleared or the connection ends
 	// (Discord drops a status with its connection)
 	up map[io.ReadWriteCloser]map[string]any
 }
 
-func newDisc(t *testing.T) *disc { return newDiscAt(t, fakePath(sockDir(t))) }
+func newDisc(t *testing.T) *disc { return newDiscAt(t, pipetest.Path(t)) }
 
 // newDiscAt starts the fake Discord at a given path (a test that starts it later picks the path first).
 func newDiscAt(t *testing.T, path string) *disc {
 	d := &disc{path: path, up: map[io.ReadWriteCloser]map[string]any{}}
-	ln, err := listenFake(d.path)
+	ln, err := pipetest.Listen(d.path)
 	if err != nil {
 		t.Skip("cannot listen for the fake Discord: " + err.Error())
 	}
@@ -399,7 +395,7 @@ func TestBasicModeFallback(t *testing.T) {
 func TestDiscordLateAndReconnect(t *testing.T) {
 	t.Parallel()
 	m := newMPC(t)
-	path := fakePath(sockDir(t))
+	path := pipetest.Path(t)
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
 	l := &logs{}
@@ -412,7 +408,7 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 	}
 	// Discord starts later
 	d := &disc{path: path}
-	ln, err := listenFake(path)
+	ln, err := pipetest.Listen(path)
 	if err != nil {
 		t.Skip(err)
 	}

@@ -16,6 +16,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 func (m *mpc) count() int { m.mu.Lock(); defer m.mu.Unlock(); return m.asked }
@@ -24,7 +26,7 @@ func (m *mpc) count() int { m.mu.Lock(); defer m.mu.Unlock(); return m.asked }
 func TestRestWhileDiscordIsClosed(t *testing.T) {
 	t.Parallel()
 	m := newMPC(t)
-	path := fakePath(sockDir(t)) // the fake Discord starts later
+	path := pipetest.Path(t) // the fake Discord starts later
 	var mayRest atomic.Bool
 	mayRest.Store(true)
 	var rested atomic.Int32
@@ -75,7 +77,7 @@ func TestNoRestWithoutMayRest(t *testing.T) {
 	m := newMPC(t)
 	cfg := core.DefaultConfig()
 	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
-	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{fakePath(sockDir(t))}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
+	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{pipetest.Path(t)}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
 	t.Cleanup(e.Stop)
 	e.Start()
 	eventually(t, "the player asked", func() bool { return m.count() >= 2 })

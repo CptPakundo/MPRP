@@ -1,6 +1,6 @@
 //go:build windows
 
-package engine_test
+package pipetest
 
 import (
 	"errors"
@@ -15,8 +15,8 @@ import (
 	"unsafe"
 )
 
-// The fake Discord on Windows is a real named pipe, like Discord's own, so the engine tests exercise the same
-// dialing and reading code the program uses.
+// The fake Discord on Windows is a real named pipe, like Discord's own, so the tests exercise the same dialing and
+// reading code the program uses.
 
 var (
 	k32                  = syscall.NewLazyDLL("kernel32.dll")
@@ -37,8 +37,8 @@ const (
 	pipePollMaxInterval = 10 * time.Millisecond
 )
 
-// fakePath is a unique pipe name for one test.
-func fakePath(string) string {
+// Path is a unique pipe name for one test.
+func Path(*testing.T) string {
 	pipeCounterMu.Lock()
 	defer pipeCounterMu.Unlock()
 	pipeCounter++
@@ -54,11 +54,11 @@ type pipeListener struct {
 	next    syscall.Handle // an instance that is free for the next client, made before it is needed
 }
 
-// listenFake starts the fake's listener. Like a listening socket, the pipe exists, with a free instance, when it
+// Listen starts the fake's listener. Like a listening socket, the pipe exists, with a free instance, when it
 // returns, and a client that connects makes the next free instance at once (Accept makes it before it waits): a
 // client never finds the pipe missing or busy, however late the accepting goroutine runs. (A real server, mpv's
 // included, makes its next instance only after it accepted a client; the program's Dial waits for it.)
-func listenFake(path string) (fakeListener, error) {
+func Listen(path string) (Listener, error) {
 	name, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
 		return nil, err
@@ -188,6 +188,3 @@ func (p *serverPipe) Close() error {
 	pDisconnectNamedPipe.Call(uintptr(p.h))
 	return syscall.CloseHandle(p.h)
 }
-
-// sockDir is unused on Windows: the fakes are named pipes, not files.
-func sockDir(*testing.T) string { return "" }

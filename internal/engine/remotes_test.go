@@ -9,6 +9,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
+
+	"github.com/CptPakundo/MPRP/internal/pipe/pipetest"
 )
 
 // remoteRig is an engine that follows one remote (Plex, Stremio, Jellyfin or Emby) whose fake shows "Sample Show".
@@ -80,7 +82,7 @@ func TestRemotesStopWhileResting(t *testing.T) {
 			var mayRest atomic.Bool
 			// the fake Discord of the test engine is not the one asked, so Discord looks closed
 			rig := tc.build(t, deadPort(t), func(_ *core.Config, o *engine.Options) {
-				o.DiscordPaths = []string{fakePath(sockDir(t))}
+				o.DiscordPaths = []string{pipetest.Path(t)}
 				o.MayRest = mayRest.Load
 			})
 			rig.e.Start()
