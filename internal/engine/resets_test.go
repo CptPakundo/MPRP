@@ -38,48 +38,52 @@ func linkedMovie(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
 // Links Discord refused for one file are tried again for the next one.
 func TestRefusedLinksDoNotCostTheNextFile(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := linkedMovie(t)
-	d.set(func(d *disc) { d.rejectLinks = true })
-	e.Start()
-	eventually(t, "links refused", func() bool { return l.has("Sending them without links") })
-	eventually(t, "sent without links", func() bool {
-		a := lastActivity(d)
-		return a != nil && a["details_url"] == nil && a["type"] == float64(3)
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := linkedMovie(t)
+		d.set(func(d *disc) { d.rejectLinks = true })
+		e.Start()
+		eventually(t, "links refused", func() bool { return l.has("Sending them without links") })
+		eventually(t, "sent without links", func() bool {
+			a := lastActivity(d)
+			return a != nil && a["details_url"] == nil && a["type"] == float64(3)
+		})
+		d.set(func(d *disc) { d.rejectLinks = false })
+		m.set(func(m *mpc) {
+			m.file, m.filepath = "Sample.Movie.2020.720p.mkv", `C:\Movies\Sample.Movie.2020.720p.mkv`
+		})
+		eventually(t, "the next file with its links", func() bool {
+			return lastActivity(d)["details_url"] == "https://www.imdb.com/title/tt0000001/"
+		})
+		if _, noLinks := e.LinkModes(); noLinks {
+			t.Errorf("the next file is still sent without links")
+		}
 	})
-	d.set(func(d *disc) { d.rejectLinks = false })
-	m.set(func(m *mpc) {
-		m.file, m.filepath = "Sample.Movie.2020.720p.mkv", `C:\Movies\Sample.Movie.2020.720p.mkv`
-	})
-	eventually(t, "the next file with its links", func() bool {
-		return lastActivity(d)["details_url"] == "https://www.imdb.com/title/tt0000001/"
-	})
-	if _, noLinks := e.LinkModes(); noLinks {
-		t.Errorf("the next file is still sent without links")
-	}
 }
 
 // A new Discord application (clientId) is sent the full status again, also for the file that plays: what the old
 // one refused says nothing about the new one.
 func TestNewDiscordApplicationTriesTheFullStatusAgain(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	d.set(func(d *disc) { d.reject = true })
-	e.Start()
-	eventually(t, "the basic status", func() bool {
-		s := d.showing()
-		return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		d.set(func(d *disc) { d.reject = true })
+		e.Start()
+		eventually(t, "the basic status", func() bool {
+			s := d.showing()
+			return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
+		})
+		d.set(func(d *disc) { d.reject = false })
+		cfg := e.Config()
+		cfg.ClientID = "123456789012345678"
+		e.ApplySettings(cfg)
+		eventually(t, "the same file as a Watching activity on the new connection", func() bool {
+			s := d.showing()
+			return len(d.handshakes()) == 2 && len(s) == 1 && s[0]["type"] == float64(3)
+		})
+		if basic, _ := e.LinkModes(); basic {
+			t.Errorf("still in basic mode after the new application")
+		}
 	})
-	d.set(func(d *disc) { d.reject = false })
-	cfg := e.Config()
-	cfg.ClientID = "123456789012345678"
-	e.ApplySettings(cfg)
-	eventually(t, "the same file as a Watching activity on the new connection", func() bool {
-		s := d.showing()
-		return len(d.handshakes()) == 2 && len(s) == 1 && s[0]["type"] == float64(3)
-	})
-	if basic, _ := e.LinkModes(); basic {
-		t.Errorf("still in basic mode after the new application")
-	}
 }
 
 // For the file that plays, what Discord refused once is not asked again: the next status of that file goes straight

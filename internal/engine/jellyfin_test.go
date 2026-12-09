@@ -61,50 +61,56 @@ func jellyfinEngine(t *testing.T, port int, f *fakeJellyfin, product string) (*e
 
 func TestJellyfinPlayback(t *testing.T) {
 	t.Parallel()
-	f := newFakeJellyfin(t)
-	e, d, l := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
-	e.Start()
-	eventually(t, "the episode shown", func() bool { return e.Status().NowPlaying != nil && len(d.list()) > 0 })
-	st := e.Status()
-	if st.Player != "Jellyfin" || !strings.Contains(*st.NowPlaying, "Sample Show") || st.Paused {
-		t.Fatalf("%+v %q", st, *st.NowPlaying)
-	}
-	act := lastActivity(d)
-	if act["type"] != float64(3) || act["name"] != "Sample Show" || act["details"] != "The Sample" {
-		t.Fatalf("activity: %v", act)
-	}
-	ts, _ := act["timestamps"].(map[string]any)
-	if start, _ := ts["start"].(float64); start == 0 || time.Since(time.UnixMilli(int64(start))) < 9*time.Minute {
-		t.Fatalf("the progress bar starts 10 minutes back: %v", act)
-	}
-	if !l.has("your Jellyfin server") || !l.has("Jellyfin detected") || !l.has("Following your Jellyfin server") {
-		t.Fatal(l.l)
-	}
-	n := len(d.list())
-	f.mu.Lock()
-	f.paused = true
-	f.mu.Unlock()
-	eventually(t, "paused", func() bool { return e.Status().Paused && len(d.list()) > n })
+	inBubble(t, func(t *testing.T) {
+		f := newFakeJellyfin(t)
+		e, d, l := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
+		e.Start()
+		eventually(t, "the episode shown", func() bool { return e.Status().NowPlaying != nil && len(d.list()) > 0 })
+		st := e.Status()
+		if st.Player != "Jellyfin" || !strings.Contains(*st.NowPlaying, "Sample Show") || st.Paused {
+			t.Fatalf("%+v %q", st, *st.NowPlaying)
+		}
+		act := lastActivity(d)
+		if act["type"] != float64(3) || act["name"] != "Sample Show" || act["details"] != "The Sample" {
+			t.Fatalf("activity: %v", act)
+		}
+		ts, _ := act["timestamps"].(map[string]any)
+		if start, _ := ts["start"].(float64); start == 0 || time.Since(time.UnixMilli(int64(start))) < 9*time.Minute {
+			t.Fatalf("the progress bar starts 10 minutes back: %v", act)
+		}
+		if !l.has("your Jellyfin server") || !l.has("Jellyfin detected") || !l.has("Following your Jellyfin server") {
+			t.Fatal(l.l)
+		}
+		n := len(d.list())
+		f.mu.Lock()
+		f.paused = true
+		f.mu.Unlock()
+		eventually(t, "paused", func() bool { return e.Status().Paused && len(d.list()) > n })
+	})
 }
 
 // An Emby server shows as Emby.
 func TestEmbyIsCalledEmby(t *testing.T) {
 	t.Parallel()
-	f := newFakeJellyfin(t)
-	e, _, l := jellyfinEngine(t, deadPort(t), f, "Emby")
-	e.Start()
-	eventually(t, "Emby shown", func() bool { return e.Status().Player == "Emby" })
-	if !l.has("your Emby server") {
-		t.Fatal(l.l)
-	}
+	inBubble(t, func(t *testing.T) {
+		f := newFakeJellyfin(t)
+		e, _, l := jellyfinEngine(t, deadPort(t), f, "Emby")
+		e.Start()
+		eventually(t, "Emby shown", func() bool { return e.Status().Player == "Emby" })
+		if !l.has("your Emby server") {
+			t.Fatal(l.l)
+		}
+	})
 }
 
 // A refused sign-in is shown in the window.
 func TestJellyfinRefusedSignIn(t *testing.T) {
 	t.Parallel()
-	f := newFakeJellyfin(t)
-	e, _, _ := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
-	e.EditConfig(func(c *core.Config) { c.JellyfinToken = "revoked" })
-	e.Start()
-	eventually(t, "the hint", func() bool { return strings.Contains(e.Status().Hint, "Jellyfin refused the sign-in") })
+	inBubble(t, func(t *testing.T) {
+		f := newFakeJellyfin(t)
+		e, _, _ := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
+		e.EditConfig(func(c *core.Config) { c.JellyfinToken = "revoked" })
+		e.Start()
+		eventually(t, "the hint", func() bool { return strings.Contains(e.Status().Hint, "Jellyfin refused the sign-in") })
+	})
 }

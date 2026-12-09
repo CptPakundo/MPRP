@@ -74,16 +74,18 @@ func TestRestWhileDiscordIsClosed(t *testing.T) {
 // Without MayRest (tests, and the behaviour before resting existed) the engine never rests.
 func TestNoRestWithoutMayRest(t *testing.T) {
 	t.Parallel()
-	m := newMPC(t)
-	cfg := core.DefaultConfig()
-	cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
-	e := engine.New(cfg, engine.Options{HTTPClient: memClient, Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{pipetest.Path(t)}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
-	t.Cleanup(e.Stop)
-	e.Start()
-	eventually(t, "the player asked", func() bool { return m.count() >= 2 })
-	if e.Status().Resting {
-		t.Fatal("rested without MayRest")
-	}
+	inBubble(t, func(t *testing.T) {
+		m := newMPC(t)
+		cfg := core.DefaultConfig()
+		cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
+		e := engine.New(cfg, engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{pipetest.Path(t)}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
+		t.Cleanup(e.Stop)
+		e.Start()
+		eventually(t, "the player asked", func() bool { return m.count() >= 2 })
+		if e.Status().Resting {
+			t.Fatal("rested without MayRest")
+		}
+	})
 }
 
 // fakeStremioAPI is Stremio's account services with one library entry, updated by the test.
@@ -146,26 +148,28 @@ func withStremio(s *fakeStremioAPI) testMod {
 
 func TestStremioPlayback(t *testing.T) {
 	t.Parallel()
-	s := newFakeStremio(t)
-	s.play("Sample Show", "tt0000002:1:2", 600_000)
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), shortPause, withStremio(s))
-	e.Start()
-	eventually(t, "Stremio's video shown", func() bool { return len(d.list()) > 0 })
-	act := d.list()[len(d.list())-1]["activity"].(map[string]any)
-	assets, _ := act["assets"].(map[string]any)
-	if act["name"] != "Sample Show" || !strings.Contains(fmt.Sprint(assets["large_text"]), "Season 1, Episode 2") {
-		t.Fatalf("unexpected activity %v", act)
-	}
-	ts, _ := act["timestamps"].(map[string]any)
-	start, _ := ts["start"].(float64)
-	if d := time.Now().UnixMilli() - int64(start); d < 590_000 || d > 620_000 {
-		t.Fatalf("the progress bar starts %d ms ago, not about 600 s", d)
-	}
-	eventually(t, "status shows Stremio", func() bool { return e.Status().NowPlaying != nil })
-	if st := e.Status(); st.Player != "Stremio" {
-		t.Fatalf("%+v", st)
-	}
-	if !l.has("your Stremio account") || !l.has("Stremio detected") {
-		t.Fatal("the log does not mention Stremio")
-	}
+	inBubble(t, func(t *testing.T) {
+		s := newFakeStremio(t)
+		s.play("Sample Show", "tt0000002:1:2", 600_000)
+		e, d, l := newTestEngine(t, withPort(deadPort(t)), shortPause, withStremio(s))
+		e.Start()
+		eventually(t, "Stremio's video shown", func() bool { return len(d.list()) > 0 })
+		act := d.list()[len(d.list())-1]["activity"].(map[string]any)
+		assets, _ := act["assets"].(map[string]any)
+		if act["name"] != "Sample Show" || !strings.Contains(fmt.Sprint(assets["large_text"]), "Season 1, Episode 2") {
+			t.Fatalf("unexpected activity %v", act)
+		}
+		ts, _ := act["timestamps"].(map[string]any)
+		start, _ := ts["start"].(float64)
+		if d := time.Now().UnixMilli() - int64(start); d < 590_000 || d > 620_000 {
+			t.Fatalf("the progress bar starts %d ms ago, not about 600 s", d)
+		}
+		eventually(t, "status shows Stremio", func() bool { return e.Status().NowPlaying != nil })
+		if st := e.Status(); st.Player != "Stremio" {
+			t.Fatalf("%+v", st)
+		}
+		if !l.has("your Stremio account") || !l.has("Stremio detected") {
+			t.Fatal("the log does not mention Stremio")
+		}
+	})
 }
