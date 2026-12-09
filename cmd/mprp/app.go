@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
+	"github.com/CptPakundo/MPRP/internal/autostart"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
 	"github.com/CptPakundo/MPRP/internal/notify"
@@ -291,11 +292,11 @@ func (a *app) startServices() {
 	// read once, here: after tidyUp, which may have renamed the program file.
 	exe := a.exePath()
 	engine.Go(a.log, "The run-at-login entry", func() {
-		if note := winsys.Migrate(exe); note != "" {
+		if note := autostart.Migrate(exe); note != "" {
 			a.log("INFO", note)
 		}
 		if st.App().AutoStart {
-			winsys.Refresh(exe)
+			autostart.Refresh(exe)
 		}
 	})
 	if st.App().StartPresence {

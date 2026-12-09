@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/CptPakundo/MPRP/internal/autostart"
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/updater"
 	"github.com/CptPakundo/MPRP/internal/winsys"
@@ -120,7 +121,7 @@ func removeFormerLeftovers(goos, goarch, exe string) {
 }
 
 // followRunEntry points the run-at-login entry at the renamed file (a variable: tests never touch the real one).
-var followRunEntry = winsys.FollowRename
+var followRunEntry = autostart.FollowRename
 
 // setProgramFile tells the window code the new path (a variable: tests leave the package alone).
 var setProgramFile = winsys.SetProgramFile

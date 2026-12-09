@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
+	"github.com/CptPakundo/MPRP/internal/autostart"
 	"github.com/CptPakundo/MPRP/internal/conns"
 	"github.com/CptPakundo/MPRP/internal/diag"
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -114,7 +115,7 @@ func (a *app) fullState() map[string]any {
 	}
 	return map[string]any{
 		"version": version, "schema": store.SectionsFor(runtime.GOOS), "os": runtime.GOOS, "values": a.st.Values(), "app": a.st.App(),
-		"status": a.eng.Status(), "autoStart": winsys.Get(a.exePath()), "dataDir": a.st.Dir, "update": upd,
+		"status": a.eng.Status(), "autoStart": autostart.Get(a.exePath()), "dataDir": a.st.Dir, "update": upd,
 		"changelog": json.RawMessage(assets.Changelog), "stats": a.eng.Stats(),
 		"tray": a.getTray() != nil, // macOS: whether the menu bar icon is there (a build without it runs in the background)
 	}
@@ -141,7 +142,7 @@ func (a *app) save(body *jsonx.Obj) (any, error) {
 	applySettings(a.st, a.eng)
 	after := a.st.App()
 	if pa, ok := body.M["app"].(*jsonx.Obj); ok {
-		if _, has := pa.M["autoStart"]; has && !winsys.Set(after.AutoStart, a.exePath()) {
+		if _, has := pa.M["autoStart"]; has && !autostart.Set(after.AutoStart, a.exePath()) {
 			// the switch would only flip back at the next redraw, with "Saved." shown: say so, and keep the saved value
 			// matching the system
 			undo, _ := jsonx.Parse(`{"app":{"autoStart":` + strconv.FormatBool(!after.AutoStart) + `}}`)
@@ -174,7 +175,7 @@ func (a *app) reset() (any, error) {
 		return nil, err
 	}
 	applySettings(a.st, a.eng)
-	winsys.Set(a.st.App().AutoStart, a.exePath())
+	autostart.Set(a.st.App().AutoStart, a.exePath())
 	a.upd.set(nil)
 	a.log("INFO", "Settings restored to their defaults.")
 	return a.fullState(), nil

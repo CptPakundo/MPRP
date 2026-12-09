@@ -1,4 +1,9 @@
-package winsys
+// Package autostart starts the program at login: the registry's Run value on Windows (with the switch Windows keeps
+// for it under StartupApproved\Run, Task Manager > Startup apps), a LaunchAgent on macOS and an XDG autostart entry on
+// Linux. A copy with a data folder of its own (MPRP_HOME) gets an entry of its own, so it never switches the installed
+// program's on or off. It also carries an entry of the program's former name over (Migrate) and follows the program
+// file's rename (FollowRename). It is the only code that writes the Run key and the login items.
+package autostart
 
 import (
 	"encoding/hex"
@@ -9,6 +14,9 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
+
+// isWindows is true on Windows.
+const isWindows = runtime.GOOS == "windows"
 
 // runNameBase is the name of the registry value that starts the program at login.
 const runNameBase = core.Name
@@ -42,7 +50,7 @@ const runKey = `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`
 // Get reports whether the registry's Run entry (macOS: the LaunchAgent; Linux: the autostart entry) is there
 // and names a program file with the same name as this one (it does not compare the full path).
 func Get(exe string) bool {
-	if !IsWindows {
+	if !isWindows {
 		return getLoginItem(exe)
 	}
 	data, ok := registryRunValue(runName())
@@ -88,7 +96,7 @@ func writeRunValue(name, exe string) bool {
 // switch alone: a user who turned the entry off in Task Manager meant it, and only turning the setting on in the
 // window turns it back on.
 func Refresh(exe string) bool {
-	if !IsWindows {
+	if !isWindows {
 		return setLoginItem(true, exe)
 	}
 	return writeRunValue(runName(), exe)
@@ -96,7 +104,7 @@ func Refresh(exe string) bool {
 
 // Set adds or removes the registry entry (or the login item).
 func Set(enabled bool, exe string) bool {
-	if !IsWindows {
+	if !isWindows {
 		return setLoginItem(enabled, exe)
 	}
 	name := runName()
@@ -147,7 +155,7 @@ var systemRegistry = runRegistry{
 // nothing to do).
 func Migrate(exe string) string {
 	home := os.Getenv("MPRP_HOME")
-	if !IsWindows {
+	if !isWindows {
 		h, _ := os.UserHomeDir()
 		return migrateLoginItem(runtime.GOOS, h, os.Getenv("XDG_CONFIG_HOME"), exe, home)
 	}
@@ -198,7 +206,7 @@ func migrateRunValue(r runRegistry, from, to, command string) string {
 // Task Manager switch is not touched. It gives a sentence for the log ("" when no entry named oldExe).
 func FollowRename(oldExe, newExe string) string {
 	home := os.Getenv("MPRP_HOME")
-	if !IsWindows {
+	if !isWindows {
 		return followLoginItem(runtime.GOOS, userLoginItem(), oldExe, newExe, home)
 	}
 	return followRunValue(systemRegistry, runName(), oldExe, newExe, home)

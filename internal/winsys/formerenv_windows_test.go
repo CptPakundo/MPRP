@@ -2,7 +2,21 @@
 
 package winsys
 
-import "testing"
+import (
+	"os"
+	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/core"
+)
+
+// onlyFormerHome is the environment a copy of the former version gives the copy it updated itself to, when it has a
+// data folder of its own: MPCRPC_HOME and no MPRP_HOME. main adopts it first (core.AdoptFormerEnv).
+func onlyFormerHome(t *testing.T, home string) {
+	t.Setenv("MPRP_HOME", "")
+	os.Unsetenv("MPRP_HOME")
+	t.Setenv("MPCRPC_HOME", home)
+	core.AdoptFormerEnv()
+}
 
 // The single-instance mutexes follow the former variable too: the updated copy waits for the old copy's own mutex,
 // never for the installed program's.

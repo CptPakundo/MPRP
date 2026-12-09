@@ -132,7 +132,8 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
 
 ## Code
 - **Standard library only, including the Windows plumbing** (reaffirmed 2026-10-25). The tray, window, registry and
-  process code in `internal/winsys` is written against Go's `syscall` package by hand rather than the Go team's
+  process code in `internal/winsys`, `internal/autostart` and `internal/playersetup` is written against Go's
+  `syscall` package by hand rather than the Go team's
   `golang.org/x/sys/windows`. *Why:* "standard library only" is a promise the README makes, and the hand-written code
   was reviewed in an AI-run code audit (layouts, handles, bounds) and is exercised by the Windows smoke test on every run. The question
   comes back only if that code has to grow materially.

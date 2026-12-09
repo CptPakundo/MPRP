@@ -1,6 +1,6 @@
 //go:build windows
 
-package winsys
+package autostart
 
 import (
 	"os"
