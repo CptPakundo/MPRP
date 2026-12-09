@@ -374,12 +374,12 @@ in groups, each reset whole or by a named method of its own:
   Discord settings; start forgets its failure notes (`newRun`), stop lets the connection go (`stopped`), a lost
   connection books `lost`.
 - `chk` (`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock
-  (`pause`) and the title recheck (`recheck`). Start resets it (`newRun`, which keeps the pause flag and the stream
-  bar's text), stop and the idle clear drop the playback (`dropPlayback`), rest the player (`dropPlayer`).
+  (`pause`) and the title recheck (`recheck`). Start resets it whole (`newRun`), stop and the idle clear drop
+  the playback (`dropPlayback`), rest the player (`dropPlayer`).
 - `shown` (`shownStatus`) is the status as it was put up: whether one may be up, what plays, why and the match, the
   preview, whether the file is hidden. A status taken down (a lost or new connection, the clear after a long pause)
-  books `takenDown`, stop and rest `forget`, start `newRun`. `match` is reset nowhere: it is read only while something
-  plays.
+  books `takenDown`; start, stop, rest and the idle clear `forget` it whole (the idle clear then books whether the file
+  is hidden, and a clear Discord did not take).
 - `work` (`runWork`) is what the run has running besides the check: the watches, the remotes (`dropRemotes`) and
   whether it rests. Stop resets it whole.
 - `cfgGen` and `discGen` count and are never reset; nothing resets the video the stats counted last (`statKey`: a

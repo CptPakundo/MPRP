@@ -75,12 +75,12 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 	if e.cur != r {
 		return
 	}
+	e.chk.dropPlayback()
+	e.shown.forget()
 	e.shown.hidden = hidden
 	// A clear Discord did not take is tried again at the next check, unless that connection is gone meanwhile: then
 	// Discord dropped the status with it.
 	e.shown.up = shown && failed && e.disc.rpc == clear
-	e.chk.dropPlayback()
-	e.shown.nowPlaying, e.shown.preview = nil, nil
 	e.lastError = nil // an error about a status that is no longer wanted says nothing any more
 }
 
