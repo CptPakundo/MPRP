@@ -49,15 +49,15 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
-      - run: ./tools/ci/run-annotated.sh "go vet" go vet ./...
+      - run: . tools/ci/lib.sh; run_annotated "go vet" go vet ./...
         shell: bash
       - name: Test (with the race detector)
         if: runner.os == 'Linux'
-        run: ./tools/ci/run-annotated.sh "go test -race" ./tools/ci/test-noskip.sh go test -race -count=1 ./...
+        run: . tools/ci/lib.sh; run_annotated "go test -race" ./tools/ci/test-noskip.sh go test -race -count=1 ./...
         shell: bash
       - name: Test
         if: runner.os != 'Linux'
-        run: ./tools/ci/run-annotated.sh "go test" ./tools/ci/test-noskip.sh go test -count=1 ./...
+        run: . tools/ci/lib.sh; run_annotated "go test" ./tools/ci/test-noskip.sh go test -count=1 ./...
         shell: bash
 
   # The gates that need no test run: formatting, known vulnerabilities, static analysis and unreachable code. A job of
@@ -204,10 +204,11 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install players (Linux)
-        timeout-minutes: 30 # apt-install.sh: three tries of up to 9 min each
+        timeout-minutes: 30 # apt_install: three tries of up to 9 min each
         if: runner.os == 'Linux'
         run: |
-          ./tools/ci/apt-install.sh ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
+          . tools/ci/lib.sh
+          apt_install ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
           mpv --version | head -n 1; cvlc --version 2> /dev/null | head -n 1; celluloid --version || true
       - name: Install players (macOS)
         timeout-minutes: 20
@@ -221,8 +222,9 @@ jobs:
       - name: Live tests
         # Linux: inside a session bus of its own, for MPRIS
         run: |
+          . tools/ci/lib.sh
           bus=""; [ "$RUNNER_OS" = Linux ] && bus="dbus-run-session --"
-          PASSED_FILE="$RUNNER_TEMP/live-ok" ./tools/ci/run-annotated.sh "live players" $bus ./tools/ci/live-players.sh
+          PASSED_FILE="$RUNNER_TEMP/live-ok" run_annotated "live players" $bus ./tools/ci/live-players.sh
         shell: bash
   # The engine against real PotPlayer and Kodi on Windows (installed from Chocolatey; the test's own fake Discord).
   players-windows:
@@ -237,11 +239,11 @@ jobs:
         with: { go-version-file: go.mod, cache: false }
       - name: Install players (PotPlayer, Kodi, ffmpeg)
         timeout-minutes: 20
-        run: ./tools/ci/run-annotated.sh "install players (Windows)" ./tools/ci/live-windows.sh install
+        run: . tools/ci/lib.sh; run_annotated "install players (Windows)" ./tools/ci/live-windows.sh install
         shell: bash
       - name: Live tests (PotPlayer, Kodi)
         timeout-minutes: 20
-        run: PASSED_FILE="$RUNNER_TEMP/live-ok" ./tools/ci/run-annotated.sh "live players (Windows)" ./tools/ci/live-windows.sh test
+        run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/live-ok" run_annotated "live players (Windows)" ./tools/ci/live-windows.sh test
         shell: bash
   servers:
     if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
@@ -258,17 +260,17 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: Install ffmpeg and the server image
-        timeout-minutes: 45 # covers every try: apt-install.sh up to 28 min, the pull up to 16
+        timeout-minutes: 45 # covers every try: apt_install up to 28 min, the pull up to 16
         env:
           SERVER: ${{ matrix.server }}
         run: |
-          ./tools/ci/apt-install.sh ffmpeg
           . tools/ci/lib.sh
+          apt_install ffmpeg
           ./tools/ci/retry.sh 3 30 timeout 300 docker pull -q "$(ci_image "$SERVER")"
         shell: bash
       - name: Live test (${{ matrix.server }})
         # the official server image (Plex: unclaimed; the others: set up with a made-up user); a stand-in player reports playback to it
         env:
           SERVER: ${{ matrix.server }}
-        run: PASSED_FILE="$RUNNER_TEMP/server-ok" ./tools/ci/run-annotated.sh "live $SERVER" ./tools/ci/live-servers.sh "$SERVER"
+        run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/server-ok" run_annotated "live $SERVER" ./tools/ci/live-servers.sh "$SERVER"
         shell: bash

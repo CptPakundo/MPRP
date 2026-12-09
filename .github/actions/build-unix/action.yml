@@ -27,7 +27,7 @@ runs:
       shell: bash
       env:
         V: ${{ inputs.version }}
-      run: PASSED_FILE="$RUNNER_TEMP/smoke-ok" ./tools/ci/run-annotated.sh "smoke test" ./tools/ci/smoke-unix.sh "$PWD/dist/MPRP-linux-amd64" "$V"
+      run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/smoke-ok" run_annotated "smoke test" ./tools/ci/smoke-unix.sh "$PWD/dist/MPRP-linux-amd64" "$V"
     - name: Build (macOS app)
       if: runner.os == 'macOS'
       shell: bash
@@ -40,6 +40,7 @@ runs:
       env:
         V: ${{ inputs.version }}
       run: |
+        . tools/ci/lib.sh
         mkdir -p "$RUNNER_TEMP/app" && ditto -x -k dist/MPRP-macos.zip "$RUNNER_TEMP/app"
         app="$RUNNER_TEMP/app/MPRP.app"
-        SCREENSHOT="$RUNNER_TEMP/macos-window.png" PASSED_FILE="$RUNNER_TEMP/smoke-ok" ./tools/ci/run-annotated.sh "smoke test" ./tools/ci/smoke-unix.sh "$app/Contents/MacOS/MPRP" "$V" "$app"
+        SCREENSHOT="$RUNNER_TEMP/macos-window.png" PASSED_FILE="$RUNNER_TEMP/smoke-ok" run_annotated "smoke test" ./tools/ci/smoke-unix.sh "$app/Contents/MacOS/MPRP" "$V" "$app"
