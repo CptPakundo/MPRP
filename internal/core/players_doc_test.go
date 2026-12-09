@@ -25,7 +25,7 @@ func TestPlayersAreNamedEverywhere(t *testing.T) {
 	files := []string{
 		"README.md",              // its Players table
 		"docs/how-it-works.md",   // Players in detail
-		"internal/assets/ui*.js", // the welcome and help texts (the page script's four files, read as one text)
+		"internal/assets/ui*.js", // the welcome and help texts (the page script)
 	}
 	for _, f := range files {
 		matches, err := filepath.Glob(filepath.Join("..", "..", filepath.FromSlash(f)))

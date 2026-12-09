@@ -69,3 +69,105 @@ func TestParseMediaCutsVeryLongName(t *testing.T) {
 		t.Errorf("title of %d characters, want %d", got, maxNameLen)
 	}
 }
+
+// A nameless file takes its show from the folder. Its marker is found on the name with runs of dots and underscores
+// collapsed, so what follows the marker must be cut from the name at the right place, runs included.
+func TestFolderNameWithDoubledSeparators(t *testing.T) {
+	cfg := DefaultConfig()
+	dirs := []string{"Season 2", "Sample Show"}
+	want := ParseMedia("Ep_05 - Sample Title.mkv", &cfg, dirs)
+	got := ParseMedia("Ep__05 - Sample Title.mkv", &cfg, dirs)
+	if want.Season != 2 || want.Episode != 5 {
+		t.Fatalf("the plain form: %+v", want)
+	}
+	if got.Display != want.Display || got.Season != want.Season || got.Episode != want.Episode || got.EpTitle != want.EpTitle {
+		t.Errorf("doubled separators: %q S%dE%d %q, want %q S%dE%d %q", got.Display, got.Season, got.Episode, got.EpTitle, want.Display, want.Season, want.Episode, want.EpTitle)
+	}
+}
+
+// A name far longer than a file name can be is cut, not parsed at the square of its length.
+func TestVeryLongNameIsCut(t *testing.T) {
+	cfg := DefaultConfig()
+	long := "Sample Movie (2020) " + strings.Repeat("a-b c.d ", 20000)
+	m := ParseMedia(long, &cfg, nil)
+	if m == nil || !strings.HasPrefix(m.Title, "Sample Movie") {
+		t.Errorf("got %+v", m)
+	}
+}
+
+// MPC-BE's /variables.html lists the same variables as MPC-HC's (state 0/1/2, times in milliseconds).
+func TestParseVariablesMpcBe(t *testing.T) {
+	page := `<!DOCTYPE HTML PUBLIC "-//W3C//DTD HTML 4.01 Transitional//EN" "http://www.w3.org/TR/html4/loose.dtd">
+<html><head><title>MPC-BE WebServer - Variables</title></head><body>
+<p id="file">Example.Show.S01E02.1080p.mkv</p>
+<p id="filepatharg">D%3A%5CVideos%5CExample.Show.S01E02.1080p.mkv</p>
+<p id="filepath">D:\Videos\Example Show\Example.Show.S01E02.1080p.mkv</p>
+<p id="filedirarg">D%3A%5CVideos%5CExample%20Show</p>
+<p id="filedir">D:\Videos\Example Show</p>
+<p id="state">2</p>
+<p id="statestring">Playing</p>
+<p id="position">65000</p>
+<p id="positionstring">00:01:05</p>
+<p id="duration">1500000</p>
+<p id="durationstring">00:25:00</p>
+<p id="volumelevel">100</p>
+<p id="muted">0</p>
+<p id="playbackrate">1</p>
+<p id="size">1 MB</p>
+<p id="reloadtime">0</p>
+<p id="hdr">n/a</p>
+<p id="version">1.7.0</p>
+</body></html>`
+	in := ParseVariables(page)
+	if in == nil {
+		t.Fatal("not recognised")
+	}
+	if in.File != "Example.Show.S01E02.1080p.mkv" || in.State != 2 || in.Position != 65000 || in.Duration != 1500000 || in.Rate != 1 {
+		t.Errorf("%+v", in)
+	}
+	if in.FullDir != `D:\Videos\Example Show` {
+		t.Errorf("dir %q", in.FullDir)
+	}
+}
+
+func TestDiscTitle(t *testing.T) {
+	cfg := DefaultConfig()
+	for _, c := range []struct{ path, file, title string }{
+		{`D:\Movies\Sample Movie (2020)\BDMV\STREAM\00062.m2ts`, "00062.m2ts", "Sample Movie"},
+		{`D:\Movies\Sample Movie (2020)\Disc 1\BDMV\STREAM\00062.m2ts`, "00062.m2ts", "Sample Movie"},
+		{`D:\Rips\Sample.Movie.2020.1080p.BluRay\BDMV\PLAYLIST\00800.mpls`, "00800.mpls", "Sample Movie"},
+		{`/Volumes/SAMPLE_MOVIE_D1/BDMV/STREAM/00001.m2ts`, "00001.m2ts", "SAMPLE MOVIE"},
+		{`D:\DVD\Sample Movie (1999)\VIDEO_TS\VTS_01_1.VOB`, "VTS_01_1.VOB", "Sample Movie"},
+		{`/media/user/SAMPLE_FILM/VIDEO_TS/VTS_02_3.VOB`, "VTS_02_3.VOB", "SAMPLE FILM"},
+	} {
+		in := NewInfo(c.file, c.path, "", 2, 0, 0, 1)
+		m := ParseMedia(in.File, &cfg, in.Dir)
+		if m.Title != c.title || m.Junk || !m.FromFolder {
+			t.Errorf("%s: title %q junk=%v fromFolder=%v, want %q", c.path, m.Title, m.Junk, m.FromFolder, c.title)
+		}
+	}
+	if m := ParseMedia("00062.m2ts", &cfg, NewInfo("00062.m2ts", `D:\Movies\Sample Movie (2020)\BDMV\STREAM\00062.m2ts`, "", 2, 0, 0, 1).Dir); !has(m.Year) || m.Year != 2020 {
+		t.Errorf("the folder's year should be read: %+v", m)
+	}
+
+	// No title to be had: the number stays, and stays junk (not looked up unless Fix a match names it).
+	for _, p := range []string{
+		`E:\BDMV\STREAM\00062.m2ts`,                       // a disc's root: the engine reads its name from the disc
+		`E:\PRIVATE\AVCHD\BDMV\STREAM\00000.MTS`,          // a camcorder
+		`/media/user/BDROM/BDMV/STREAM/00062.m2ts`,        // a generic label
+		`D:\Movies\Disc 2\BDMV\STREAM\00062.m2ts`,         // nothing above "Disc 2"
+		`D:\Movies\Sample Movie (2020)\STREAM\00062.m2ts`, // STREAM alone is no disc
+	} {
+		in := NewInfo("x", p, "", 2, 0, 0, 1)
+		if title, ok := DiscTitle(in.Dir); ok {
+			t.Errorf("%s: no disc title expected, got %q", p, title)
+		}
+	}
+
+	// useFolderName off: folders are not read, the disc's too.
+	off := DefaultConfig()
+	off.UseFolderName = false
+	if m := ParseMedia("00062.m2ts", &off, []string{"STREAM", "BDMV", "Sample Movie (2020)"}); m.Title != "00062" || !m.Junk {
+		t.Errorf("useFolderName off: %+v", m)
+	}
+}

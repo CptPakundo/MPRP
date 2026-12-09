@@ -140,7 +140,7 @@ no reader.
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
 | | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked, with VLC's and Kodi's queries · `web.go` what the web players' rows share (their asker and their problem) · `players.go` `fetchPlayer`, its `picker` and the other players' queries · `probe.go` Run a check · `tick.go` the check and loop · `decide.go` what a check does, as a pure function (`decide`) · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
-| `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state and images; `activity_links.go` for its links; `activity_text.go` for its text parts), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
+| `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state, images and links; `activity_text.go` for its text parts), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`); `pipe/pipetest` is the fake Discord end (a named pipe or a Unix socket) that the `discord` and `engine` tests use |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
 | `notify` | Linux: the update notices through the desktop's notification service (`org.freedesktop.Notifications` on the session bus), with the logo as pixels (the `image-data` hint); a click calls back to open the window |
@@ -157,7 +157,7 @@ no reader.
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the fields of the window's settings tabs and the field kinds (`schema.go`; the General and Help tabs are written in `ui.html`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
-| `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js` with `ui-fix.js`, `ui-panels.js`, `ui-update.js` joined into one script, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
+| `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
 | `winsys` | the operating system; see the next table |
 | `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`; the process names come from the player table): the only code that closes other programs and writes their settings |
 | `autostart` | **Start with Windows** (macOS and Linux: at login): `Get`, `Set` and `Refresh` in `autostart.go`, the registry's Run value and Windows' own switch for it read in `registry_windows.go` (written with `reg.exe`), a LaunchAgent (macOS) or XDG autostart entry (Linux) in `loginitem.go`; carrying an entry of the former name over (`Migrate`) and following the program file's rename (`FollowRename`). A copy with its own data folder gets an entry of its own (`core.CopyName`, also the single-instance lock's and the window's taskbar name): the only code that writes the Run key and the login items |
@@ -423,7 +423,7 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 ## Updates
 [Users' view](troubleshooting.md#updates).
 - **When:** as the program starts, then every six hours by the wall clock (`scheduleUpdateChecks`).
-- **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui-update.js`: Update now or Not now, once
+- **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui.js`: Update now or Not now, once
   per version; the notice at the top brings it back).
 - **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `autoEnabled`): at a quiet
   moment (`quietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
@@ -484,7 +484,7 @@ tests named catch a missed step.
    macOS and Linux `OS_TEXT`), `noPlayerHint` in `cmd/mprp/selfcheck.go` (`TestPlayerLines` checks that it and the page
    name every player of the system, from the table's `Systems`), the README's Players table (the other README places
    link there), `docs/how-it-works.md` (Players in detail), this page (the list in How players are read, Packages), the
-   Privacy list "What else leaves this PC" in `ui-panels.js` when it can reach another device, the help texts of
+   Privacy list "What else leaves this PC" in `ui.js` when it can reach another device, the help texts of
    `port`, `mpris` and `iinaPipe` in `store/schema.go` when it shares them. A page with something specific to say
    about the player (setup steps, a setting, a fix) gets its own lines. `TestPlayersAreNamedEverywhere`
    (`internal/core`) checks every name in the player table against the README's Players table, Players in detail and
@@ -548,8 +548,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
   `TestPagesLinkToThePlayersTable`: the pages that link to the README's Players table keep the link.
 - `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
   page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
-- `TestPageScriptParses` (`internal/assets`): `node --check` on the joined script (`assets.JS`; skips without Node.js).
-- `TestPageBehaviour` (`internal/assets`): runs the joined script in a small fake DOM with a stubbed `fetch`
+- `TestPageScriptParses` (`internal/assets`): `node --check` on the script (`assets.JS`; skips without Node.js).
+- `TestPageBehaviour` (`internal/assets`): runs the script in a small fake DOM with a stubbed `fetch`
   (`testdata/page_test.js`): the saver, the status sync, Text lines and Fix a match; it also runs the shared text-lines
   table (`internal/core/testdata/lines.json`, which `TestExpandFollowsTheSharedTable` runs through the program's own
   code), so the page's sample and the card fill a line alike. Skips without Node.js.
