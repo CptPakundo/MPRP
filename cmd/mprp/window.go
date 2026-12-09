@@ -65,7 +65,16 @@ func (a *app) win() *windowSys {
 // windowOpened counts a window's page that connected.
 func (a *app) windowOpened() {
 	if a.windows.Add(1) == 1 && winsys.IsWindows && a.appWindow.Load() && a.watching.CompareAndSwap(false, true) {
-		go a.watchMinimise()
+		engine.Go(a.log, "The window watch", func() {
+			done := false
+			defer func() {
+				if !done {
+					a.watching.Store(false) // after a crash, the next window starts a watch again
+				}
+			}()
+			a.watchMinimise()
+			done = true
+		})
 	}
 	a.eng.Wake() // stop resting at once, so the window shows the player
 }
@@ -81,17 +90,17 @@ func (a *app) windowClosed() {
 	// as things were when it went: a window opened again from the tray meanwhile clears inTray
 	inTray, opened, h := a.inTray.Load(), a.opened.Load(), a.winHandle.Load()
 	w := a.win()
-	quitIfClosed := func() {
+	quitIfClosed := a.safely("The check for a closed window", func() {
 		if a.opened.Load() == opened && closeQuits(a.windows.Load(), a.appWindow.Load(), inTray, a.quitting.Load(), w.goos) {
 			a.log(slog.LevelInfo, "The settings window was closed: quitting.")
 			w.quit(a)
 		}
-	}
+	})
 	if h == 0 {
 		time.AfterFunc(w.goneWait, quitIfClosed)
 		return
 	}
-	go func() {
+	engine.Go(a.log, "The check for a closed window", func() {
 		for end := time.Now().Add(w.goneCheck); time.Now().Before(end); time.Sleep(w.goneEvery) {
 			if exists, _ := w.state(h); !exists {
 				quitIfClosed()
@@ -99,7 +108,7 @@ func (a *app) windowClosed() {
 			}
 		}
 		time.AfterFunc(w.goneWait, quitIfClosed) // the window still stands: a reload, or a page that lost its connection
-	}()
+	})
 }
 
 // closeQuits decides whether the settings window having gone means the user closed it: none is open, it was the

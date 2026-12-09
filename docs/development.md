@@ -130,6 +130,11 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `launch_darwin.go` | macOS: started from the Finder, hands over to a detached `--serve` copy and leaves; gives a copy started at login a TMPDIR |
 | `launch_other.go` | the same hooks as no-ops on other systems |
 
+**A crash** (a panic) ends only what it happened in, with an ERROR line naming it and the functions it happened in
+(names and lines, no file paths): what the program runs in the background goes through `engine.Go`, the tray's actions
+and a click on a notification through `engine.Safe`, and the check loop recovers a check. A crash while quitting is
+logged too, and the program still exits.
+
 ### Packages: `internal/`
 Imports run one way: `core` imports only `jsre`; the readers (`vlchttp`, `kodi`, `mpvipc`, `mpris`, `potplayer`, `plex`,
 `stremio`, `jellyfin`), `artwork`, `store` and `server` import `core`; `engine` imports the readers, `artwork` and

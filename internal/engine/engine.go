@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -523,16 +524,47 @@ func (e *Engine) Status() Status {
 	return s
 }
 
-// Go runs fn on a goroutine of its own and keeps a panic in it from ending the program: the panic is logged, named by
-// what, and only that goroutine ends (the check loop already does the same for a check). Everything the program runs
-// in the background goes through it, so a crash leaves a line in the log instead of a tray icon that vanished.
+// Go runs fn on a goroutine of its own through Safe: a panic in it is logged and only that goroutine ends (the check
+// loop does the same for a check). Everything the program runs in the background goes through it, so a crash leaves a
+// line in the log instead of a tray icon that vanished.
 func Go(log func(level slog.Level, msg string), what string, fn func()) {
-	go func() {
-		defer func() {
-			if p := recover(); p != nil && log != nil {
-				log(slog.LevelError, fmt.Sprintf("%s stopped after an error: %v", what, p))
-			}
-		}()
-		fn()
+	go Safe(log, what, fn)
+}
+
+// Safe runs fn and keeps a panic in it from ending the program: the panic is logged at ERROR, named by what, with
+// where it happened (panicSite), and Safe returns. The program's tray actions and a click on a notification run
+// through it, so a crash in one ends only that action.
+func Safe(log func(level slog.Level, msg string), what string, fn func()) {
+	defer func() {
+		if p := recover(); p != nil && log != nil {
+			log(slog.LevelError, fmt.Sprintf("%s stopped after an error: %v (at %s)", what, p, panicSite()))
+		}
 	}()
+	fn()
+}
+
+// panicFrames is how many functions a logged panic names.
+const panicFrames = 4
+
+// panicSite names where the panic being recovered happened: the functions on the stack from the one that panicked
+// towards Safe, at most panicFrames, each by its package-qualified name and line. No file path: the log goes into
+// Copy diagnostics. Called by Safe's deferred function only.
+func panicSite() string {
+	pc := make([]uintptr, 32)
+	frames := runtime.CallersFrames(pc[:runtime.Callers(3, pc)]) // past Callers, panicSite and Safe's deferred function
+	var out []string
+	for len(out) < panicFrames {
+		f, more := frames.Next()
+		if strings.HasSuffix(f.Function, "/internal/engine.Safe") {
+			break // what called Safe is not where it went wrong
+		}
+		if f.Function != "" && !strings.HasPrefix(f.Function, "runtime.") { // the panic itself, a nil pointer, an index
+			name := f.Function[strings.LastIndex(f.Function, "/")+1:]
+			out = append(out, fmt.Sprintf("%s:%d", name, f.Line))
+		}
+		if !more {
+			break
+		}
+	}
+	return strings.Join(out, " < ")
 }

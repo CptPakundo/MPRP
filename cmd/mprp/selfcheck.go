@@ -48,8 +48,8 @@ func (a *app) selfCheck(*jsonx.Obj) (any, error) {
 	)
 	wg.Add(parallelChecks)
 	engine.Go(a.log, "The player check", func() { defer wg.Done(); players = a.eng.Probe(ctx) })
-	engine.Go(a.log, "The catalog check", func() { defer wg.Done(); covers = coverLines(ctx, cfg) })
-	engine.Go(a.log, "The update check", func() { defer wg.Done(); updates = updateLines(ctx, set.CheckUpdates && set.UpdateRepo != "") })
+	engine.Go(a.log, "The catalog check", func() { defer wg.Done(); covers = coverLines(ctx, a.log, cfg) })
+	engine.Go(a.log, "The update check", func() { defer wg.Done(); updates = updateLines(ctx, a.log, set.CheckUpdates && set.UpdateRepo != "") })
 	items := discordLines(a.eng.DiscordRunning(), a.eng.Status())
 	wg.Wait()
 	items = append(items, playerLines(players, runtime.GOOS)...)
@@ -176,15 +176,15 @@ func catalogTargets(cfg core.Config) []target {
 }
 
 // reaches asks every target at once with a plain GET (no title, no query, no key); any HTTP answer counts. The
-// client is the program's own, so the request is listed under Recent connections.
-func reaches(ctx context.Context, targets []target) []bool {
+// client is the program's own, so the request is listed under Recent connections. A crash in one ask goes to log.
+func reaches(ctx context.Context, log func(level slog.Level, msg string), targets []target) []bool {
 	client := &http.Client{Timeout: checkWait, Transport: http.DefaultTransport,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	ok := make([]bool, len(targets))
 	var wg sync.WaitGroup
 	for i, t := range targets {
 		wg.Add(1)
-		engine.Go(func(slog.Level, string) {}, "A reachability check", func() {
+		engine.Go(log, "A reachability check", func() {
 			defer wg.Done()
 			req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.url, nil)
 			if err != nil {
@@ -202,8 +202,8 @@ func reaches(ctx context.Context, targets []target) []bool {
 	return ok
 }
 
-// coverLines asks the catalogs the settings use.
-func coverLines(ctx context.Context, cfg core.Config) []checkItem {
+// coverLines asks the catalogs the settings use (log: where a crash in an ask goes).
+func coverLines(ctx context.Context, log func(level slog.Level, msg string), cfg core.Config) []checkItem {
 	if !cfg.ShowArtwork {
 		return []checkItem{{"Covers", "info", "Cover lookups are off, so no catalog is asked."}}
 	}
@@ -212,7 +212,7 @@ func coverLines(ctx context.Context, cfg core.Config) []checkItem {
 		return []checkItem{{"Covers", "info", "No catalog is switched on."}}
 	}
 	var up, down []string
-	for i, ok := range reaches(ctx, targets) {
+	for i, ok := range reaches(ctx, log, targets) {
 		if ok {
 			up = append(up, targets[i].label)
 		} else {
@@ -230,12 +230,12 @@ func coverLines(ctx context.Context, cfg core.Config) []checkItem {
 }
 
 // updateLines asks the update server when update checks are on. /rate_limit is GitHub's free question: it does not
-// use up the hourly allowance the real check needs.
-func updateLines(ctx context.Context, on bool) []checkItem {
+// use up the hourly allowance the real check needs (log: where a crash in the ask goes).
+func updateLines(ctx context.Context, log func(level slog.Level, msg string), on bool) []checkItem {
 	if !on {
 		return []checkItem{{"Updates", "info", "Update checks are off."}}
 	}
-	if reaches(ctx, []target{{"GitHub", updater.APIBase + "/rate_limit"}})[0] {
+	if reaches(ctx, log, []target{{"GitHub", updater.APIBase + "/rate_limit"}})[0] {
 		return []checkItem{{"Updates", "ok", "The update server answers."}}
 	}
 	return []checkItem{{"Updates", "problem", "The update server does not answer."}}

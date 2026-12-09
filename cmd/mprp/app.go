@@ -448,20 +448,23 @@ func removeIPC(path string) error {
 func (a *app) quit() {
 	a.quitOnce.Do(func() {
 		a.quitting.Store(true)
+		// as engine.Go does, but quitDone closes once Safe has logged a crash: the program exits then too, with the line
 		go func() {
-			a.srv.Close() // ends the page's keep-alive connection, so an open window closes right away
-			// the port and token are gone with the server: a new copy must not find them while this one winds down
-			a.removeIPCFiles()
-			winsys.StopWindowIcon()
-			winsys.CloseWindowBrowser(a.browserProfile) // and no browser is left running for it
-			for _, acc := range a.accounts() {
-				acc.StopWaiting()
-			}
-			a.eng.Stop()
-			a.getTray().Close()
-			a.getNotifier().Close()
-			a.log(slog.LevelInfo, "Quit.")
-			close(a.quitDone)
+			defer close(a.quitDone)
+			engine.Safe(a.log, "Quitting", func() {
+				a.srv.Close() // ends the page's keep-alive connection, so an open window closes right away
+				// the port and token are gone with the server: a new copy must not find them while this one winds down
+				a.removeIPCFiles()
+				winsys.StopWindowIcon()
+				winsys.CloseWindowBrowser(a.browserProfile) // and no browser is left running for it
+				for _, acc := range a.accounts() {
+					acc.StopWaiting()
+				}
+				a.eng.Stop()
+				a.getTray().Close()
+				a.getNotifier().Close()
+				a.log(slog.LevelInfo, "Quit.")
+			})
 		}()
 	})
 }

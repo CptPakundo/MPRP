@@ -17,26 +17,39 @@ import (
 )
 
 // startTray puts up the tray icon (Windows) or the menu bar icon (macOS); elsewhere there is none.
-func (a *app) startTray() *winsys.Tray {
-	return winsys.StartTray(winsys.TrayOptions{
+func (a *app) startTray() *winsys.Tray { return winsys.StartTray(a.trayOptions()) }
+
+// trayOptions are the tray icon's or the menu bar icon's texts and actions. Each action runs through engine.Safe: a
+// crash in one is logged and ends only that action.
+func (a *app) trayOptions() winsys.TrayOptions {
+	return winsys.TrayOptions{
 		Icon: assets.Icon, Badged: assets.IconUpdate, Dir: a.st.Dir, Log: a.log,
 		Badge:   func() bool { return a.upd.newer() != nil }, // the dot: an update waits
 		Tooltip: func() string { return trayTooltip(a.eng.Status()) },
 		Running: func() bool { return a.eng.Status().Running },
-		OnOpen:  a.openWindow,
-		OnToggle: func() {
+		OnOpen:  a.safely("Opening the window from the tray", a.openWindow),
+		OnToggle: a.safely("The tray's Start/Stop", func() {
 			if a.eng.Status().Running {
 				a.eng.Stop()
 			} else {
 				a.eng.Start()
 			}
-		},
-		Hidden:   func() bool { return a.eng.Config().HideTitle },
-		OnHide:   func() { setHideTitle(a.st, a.eng, a.log, !a.eng.Config().HideTitle) },
-		Streams:  func() bool { return streamTitleOn(a.eng.Config().StreamTitle) },
-		OnStream: func() { setStreamTitle(a.st, a.eng, a.log, !streamTitleOn(a.eng.Config().StreamTitle)) },
-		OnQuit:   a.quit,
-	})
+		}),
+		Hidden: func() bool { return a.eng.Config().HideTitle },
+		OnHide: a.safely("The tray's Hide what I'm watching", func() {
+			setHideTitle(a.st, a.eng, a.log, !a.eng.Config().HideTitle)
+		}),
+		Streams: func() bool { return streamTitleOn(a.eng.Config().StreamTitle) },
+		OnStream: a.safely("The tray's Show the title on my streams", func() {
+			setStreamTitle(a.st, a.eng, a.log, !streamTitleOn(a.eng.Config().StreamTitle))
+		}),
+		OnQuit: a.safely("The tray's Quit", a.quit),
+	}
+}
+
+// safely is fn run through engine.Safe, named by what: a crash in it is logged and ends only fn.
+func (a *app) safely(what string, fn func()) func() {
+	return func() { engine.Safe(a.log, what, fn) }
 }
 
 // trayTooltipMax is the longest tooltip in characters (Windows cuts tooltips at 63).
@@ -79,7 +92,8 @@ func (a *app) notify(title, text string) bool {
 	}
 	a.mu.Lock()
 	if a.notifier == nil {
-		a.notifier = &notify.Notifier{AppName: "MPRP", OnClick: a.openWindow, Log: a.log}
+		a.notifier = &notify.Notifier{AppName: "MPRP", Log: a.log,
+			OnClick: a.safely("Opening the window from a notification", a.openWindow)}
 	}
 	n := a.notifier
 	a.mu.Unlock()
