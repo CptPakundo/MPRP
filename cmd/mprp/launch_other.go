@@ -6,4 +6,4 @@ package main
 func prepareSystem() {}
 
 // detach is only needed on macOS (see launch_darwin.go).
-func detach() bool { return false }
+func detach(startMode) bool { return false }

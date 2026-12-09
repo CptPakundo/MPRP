@@ -43,43 +43,58 @@ const (
 	handOverTimeout = 3 * time.Second
 )
 
-var (
-	background  bool
-	afterUpdate bool
-	// updateFailed: this is the old version, started again because the update it installed did not start
-	updateFailed bool
-	//lint:ignore U1000 set here for every system, read by launch_darwin.go only
-	serve bool // macOS: this is the copy that does the work (see detach in launch_darwin.go)
-)
+// startMode is how this copy was started: main's flags. detach (macOS) reads it before run.
+type startMode struct {
+	background   bool // --background: started at login (or by an update that installed itself); a second start leaves quietly
+	afterUpdate  bool // --after-update: started by the copy that installed this version, which waits for ipc.json
+	updateFailed bool // --update-failed: the version before, back because the update did not start
+	serve        bool // --serve (macOS): the detached copy that does the work (see detach in launch_darwin.go)
+}
+
+// updating: this start is part of an update's hand-over (either side of it).
+func (m startMode) updating() bool { return m.afterUpdate || m.updateFailed }
+
+// parseArgs reads the command line (pure). home is --home's folder, a data folder of its own as MPRP_HOME gives
+// (Windows run-at-login passes it this way); setHome says --home was given (the last one counts). showVersion is
+// --version, which ends the reading: the arguments after it are not read.
+func parseArgs(args []string) (m startMode, home string, setHome, showVersion bool) {
+	for i := 0; i < len(args); i++ {
+		switch args[i] {
+		case "--home":
+			if i+1 < len(args) {
+				home, setHome = args[i+1], true
+				i++
+			}
+		case "--background":
+			m.background = true
+		case "--after-update":
+			m.afterUpdate = true
+		case "--update-failed":
+			m.updateFailed = true
+		case "--serve":
+			m.serve = true
+		case "--version":
+			return m, home, setHome, true
+		}
+	}
+	return m, home, setHome, false
+}
 
 func main() {
 	core.AdoptFormerEnv() // before anything reads the environment: the former version may have started this copy
 	artwork.SetVersion(version)
-	args := os.Args[1:]
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--home": // a data folder of its own, as MPRP_HOME gives (Windows run-at-login passes it this way)
-			if i+1 < len(args) {
-				os.Setenv("MPRP_HOME", args[i+1])
-				i++
-			}
-		case "--background":
-			background = true
-		case "--after-update":
-			afterUpdate = true
-		case "--update-failed":
-			updateFailed = true
-		case "--serve":
-			serve = true
-		case "--version":
-			fmt.Println(version)
-			return
-		}
+	m, home, setHome, showVersion := parseArgs(os.Args[1:])
+	if setHome {
+		os.Setenv("MPRP_HOME", home)
+	}
+	if showVersion {
+		fmt.Println(version)
+		return
 	}
 	// every web request to another computer is counted by host for the Privacy tab's Recent connections
 	http.DefaultTransport = conns.Wrap(http.DefaultTransport)
 	prepareSystem()
-	if detach() {
+	if detach(m) {
 		return
 	}
 	if v := os.Getenv("MPRP_UPDATE_API"); v != "" { // tests and self-hosted mirrors
@@ -94,7 +109,7 @@ func main() {
 				os.Exit(1)
 			}
 		}()
-		if err := run(); err != nil {
+		if err := run(m); err != nil {
 			crash(err.Error())
 			os.Exit(1)
 		}
@@ -147,9 +162,9 @@ func pingExisting(ipcFile string) *ipcInfo {
 	return &info
 }
 
-// handOver asks the running copy to show its window (a start in the background just leaves quietly).
-func handOver(other *ipcInfo) {
-	if background {
+// handOver asks the running copy to show its window; a quiet start (--background: at login) just leaves.
+func handOver(other *ipcInfo, quiet bool) {
+	if quiet {
 		return
 	}
 	// this start was made by the user and may take the foreground; the running copy may not unless we allow it

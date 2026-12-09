@@ -3,6 +3,7 @@ package store
 import (
 	"compress/gzip"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -531,5 +532,57 @@ func TestResetKeepsTheDeviceIDs(t *testing.T) {
 	}
 	if err := s.SetHidden([]string{"plexToken"}, map[string]any{}); err != nil || s.Config().PlexClient != "plex-id-1" {
 		t.Errorf("sign-out: %v %+v", err, s.Config())
+	}
+}
+
+// While the start holds writes (after an update, until ipc.json shows that this copy runs), every change to
+// config.json fails with ErrWritesHeld and the file's bytes stay as they were; once released, the same changes write.
+func TestHeldWritesFail(t *testing.T) {
+	const old = `{"artworkAliases": {"sample show": "Sample Series"}, "app": {"checkUpdates": false}}`
+	dir := t.TempDir()
+	s := openStore(t, dir)
+	if err := os.WriteFile(s.File, []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	patch := func() *jsonx.Obj {
+		p, err := jsonx.Parse(`{"settings": {"hideTitle": true}}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.(*jsonx.Obj)
+	}
+	writers := []struct {
+		name  string
+		write func() error
+	}{
+		{"Update", func() error { return s.Update(patch()) }},
+		{"SetSettings", func() error { return s.SetSettings(map[string]any{"vlcPort": 8081}) }},
+		{"SetHidden", func() error { return s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "sample-token"}) }},
+		{"MigrateMatchFixes", func() error { _, _, err := s.MigrateMatchFixes(); return err }},
+		{"Reset", s.Reset},
+	}
+
+	s.HoldWrites()
+	for _, w := range writers {
+		if err := w.write(); !errors.Is(err, ErrWritesHeld) {
+			t.Errorf("%s while writes are held: %v, want ErrWritesHeld", w.name, err)
+		}
+		if b, _ := os.ReadFile(s.File); string(b) != old {
+			t.Fatalf("%s wrote config.json while writes are held:\n%s", w.name, b)
+		}
+		if _, err := os.Stat(s.File + ".tmp"); err == nil {
+			t.Errorf("%s left config.json.tmp behind", w.name)
+		}
+	}
+
+	s.ReleaseWrites()
+	for _, w := range writers {
+		before, _ := os.ReadFile(s.File)
+		if err := w.write(); err != nil {
+			t.Errorf("%s after ReleaseWrites: %v", w.name, err)
+		}
+		if after, _ := os.ReadFile(s.File); string(after) == string(before) {
+			t.Errorf("%s after ReleaseWrites did not write config.json", w.name)
+		}
 	}
 }

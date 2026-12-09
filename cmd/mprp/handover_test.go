@@ -173,16 +173,13 @@ func TestHandOverStaysQuietInTheBackground(t *testing.T) {
 	}))
 	defer srv.Close()
 	other := &ipcInfo{Port: srv.Listener.Addr().(*net.TCPAddr).Port, Token: "tok", Pid: os.Getpid()}
-	defer func(b bool) { background = b }(background)
 	count := func() int { mu.Lock(); defer mu.Unlock(); return opens }
 
-	background = true
-	handOver(other)
+	handOver(other, true)
 	if n := count(); n != 0 {
 		t.Fatalf("a start in the background sent %d /api/open requests: it must leave quietly", n)
 	}
-	background = false
-	handOver(other)
+	handOver(other, false)
 	mu.Lock()
 	defer mu.Unlock()
 	if opens != 1 || token != "tok" {
