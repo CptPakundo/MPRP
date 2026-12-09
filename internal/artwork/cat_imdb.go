@@ -11,7 +11,7 @@ import (
 
 // catIMDb: IMDb's own search-box backend (unofficial, keyless). It finds titles Cinemeta's search misses.
 var catIMDb = &Catalog{
-	ID: core.SrcIMDb, Label: core.NameIMDb, Types: []string{"movie", "series"}, TrustAlias: true, Ranked: true,
+	ID: core.SrcIMDb, Label: core.NameIMDb, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries}, TrustAlias: true, Ranked: true,
 	Search: imdbSearch, page: imdbPage,
 }
 
@@ -36,7 +36,7 @@ func imdbIDFrom(url string) string {
 }
 
 // imdbSearch finds movies or shows by name (the cover side; IMDb has no episode side).
-func imdbSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func imdbSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	q := jsre.ToLower(plain(query))
 	shard := "x"
 	if reShard.Test(q) {
@@ -47,7 +47,7 @@ func imdbSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, erro
 		return nil, err
 	}
 	want := []string{"movie", "feature", "tvMovie", "video", "tvSpecial", "tvShort", "short"}
-	if typ == "series" {
+	if typ == core.MediaSeries {
 		want = []string{"tvSeries", "tvMiniSeries"}
 	}
 	var list []*Cand
@@ -77,7 +77,7 @@ func imdbSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, erro
 }
 
 // imdbPage reads a pinned IMDb page: the search-box backend answers an IMDb id as a search for it.
-func imdbPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+func imdbPage(a *Artwork, e core.Entry) (core.MediaKind, *Cand, error) {
 	if e.Catalog != core.SrcIMDb {
 		return "", nil, nil
 	}
@@ -86,9 +86,9 @@ func imdbPage(a *Artwork, e core.Entry) (string, *Cand, error) {
 		if str(get(d, "id")) != e.ID {
 			continue
 		}
-		typ := "movie"
+		typ := core.MediaMovie
 		if q := str(get(d, "qid")); q == "tvSeries" || q == "tvMiniSeries" {
-			typ = "series"
+			typ = core.MediaSeries
 		}
 		return typ, imdbCand(d), nil
 	}

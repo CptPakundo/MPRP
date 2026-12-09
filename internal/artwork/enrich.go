@@ -13,9 +13,9 @@ import (
 
 // findAniList: same title on AniList: exact name (any title or synonym) and a year within one.
 func (a *Artwork) findAniList(b *core.Art) (*core.ArtAlt, error) {
-	types := []string{"series", "movie"}
-	if b.Type == "movie" {
-		types = []string{"movie", "series"}
+	types := []core.MediaKind{core.MediaSeries, core.MediaMovie}
+	if b.Type == core.MediaMovie {
+		types = []core.MediaKind{core.MediaMovie, core.MediaSeries}
 	}
 	for _, typ := range types {
 		list, err := catalogOf(core.SrcAniList).Search(a, typ, b.Name, nil)
@@ -26,7 +26,7 @@ func (a *Artwork) findAniList(b *core.Art) (*core.ArtAlt, error) {
 		if b.Year != core.NA {
 			y = b.Year
 		}
-		c := pickMatch(list, b.Name, y, typ == "movie", PickOpts{ExactOnly: true, Earliest: true})
+		c := pickMatch(list, b.Name, y, typ == core.MediaMovie, PickOpts{ExactOnly: true, Earliest: true})
 		if c != nil && c.Alt != nil && (c.Alt.English != "" || c.Alt.Romaji != "") {
 			return c.Alt, nil
 		}
@@ -58,7 +58,7 @@ func minutesOf(v any) int {
 }
 
 // attachRuntimes: IMDb's search results carry no runtime. For same-named candidates, read it from Cinemeta.
-func (a *Artwork) attachRuntimes(list []*Cand, query, typ string) {
+func (a *Artwork) attachRuntimes(list []*Cand, query string, typ core.MediaKind) {
 	if !a.cfg.SourceOn(core.SrcCinemeta) {
 		return
 	}
@@ -97,7 +97,7 @@ func runtimeGroup(list []*Cand, query string) []*Cand {
 
 // readRuntime sets c's runtime from Cinemeta, asking once for each IMDb id; it runs in a goroutine of its own, so a
 // panic is caught here.
-func (a *Artwork) readRuntime(c *Cand, typ string) {
+func (a *Artwork) readRuntime(c *Cand, typ core.MediaKind) {
 	defer func() {
 		if r := recover(); r != nil {
 			a.warnOnce("panic:runtime", "A cover lookup failed unexpectedly.")
@@ -114,11 +114,11 @@ func (a *Artwork) readRuntime(c *Cand, typ string) {
 	}
 	a.mu.Unlock()
 	if !have {
-		kind := "series"
-		if typ == "movie" {
-			kind = "movie"
+		kind := core.MediaSeries
+		if typ == core.MediaMovie {
+			kind = core.MediaMovie
 		}
-		j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+kind+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
+		j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+string(kind)+"/"+id+".json", reqInit{TimeoutMs: cinemetaRuntimeTimeoutMs})
 		a.mu.Lock()
 		if err != nil {
 			delete(a.runtimes, id)
@@ -146,8 +146,8 @@ func cleanList(v any) []string {
 }
 
 // fetchInfo: genres, rating, director from Cinemeta (keyed by IMDb id) for the second line of the presence.
-func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
-	j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+typ+"/"+imdb+".json", reqInit{TimeoutMs: cinemetaInfoTimeoutMs})
+func (a *Artwork) fetchInfo(typ core.MediaKind, imdb string) (*core.ArtInfo, error) {
+	j, err := a.net.getJSON(a.cfg.CinemetaBase+"/meta/"+string(typ)+"/"+imdb+".json", reqInit{TimeoutMs: cinemetaInfoTimeoutMs})
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,10 @@ func (a *Artwork) fetchInfo(typ, imdb string) (*core.ArtInfo, error) {
 	return info, nil
 }
 
-type imdbFound struct{ id, typ string }
+type imdbFound struct {
+	id  string
+	typ core.MediaKind
+}
 
 // findImdbId: same title in IMDb's search -> its id. Catalogs spell names differently, so it tries the catalog's
 // name and the file's name, and accepts an exact name, or a candidate holding every word of the file's name when
@@ -179,9 +182,9 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 	if !a.cfg.SourceOn(core.SrcIMDb) || imdb == nil || imdb.Search == nil {
 		return nil, nil
 	}
-	first := "series"
-	if b.Type == "movie" {
-		first = "movie"
+	first := core.MediaSeries
+	if b.Type == core.MediaMovie {
+		first = core.MediaMovie
 	}
 	names := imdbNames(b, media)
 	by := 0
@@ -189,11 +192,11 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 		by = b.Year
 	}
 	yearOk := func(c *Cand) bool { return by == 0 || c.Year == 0 || abs(c.Year-by) <= 1 }
-	second := "movie"
-	if first == "movie" {
-		second = "series"
+	second := core.MediaMovie
+	if first == core.MediaMovie {
+		second = core.MediaSeries
 	}
-	for _, typ := range []string{first, second} {
+	for _, typ := range []core.MediaKind{first, second} {
 		for _, q := range names {
 			all, err := imdb.Search(a, typ, reDashSpace.ReplaceStr(q, " "), nil)
 			if err != nil {
@@ -205,7 +208,7 @@ func (a *Artwork) findImdbId(b *core.Art, media *core.Media) (*imdbFound, error)
 					list = append(list, c)
 				}
 			}
-			c := pickMatch(list, q, by, typ == "movie", PickOpts{ExactOnly: true})
+			c := pickMatch(list, q, by, typ == core.MediaMovie, PickOpts{ExactOnly: true})
 			if c == nil && media != nil && media.Title != "" {
 				c = holdsEveryWord(list, media.Title)
 			}
@@ -339,11 +342,11 @@ func (j *lookupJob) infoFromImdb(base *core.Art) (*core.ArtInfo, string) {
 	}
 	var inf *core.ArtInfo
 	if imdbID != "" {
-		typ := "series"
+		typ := core.MediaSeries
 		if found != nil {
 			typ = found.typ
-		} else if base.Type == "movie" {
-			typ = "movie"
+		} else if base.Type == core.MediaMovie {
+			typ = core.MediaMovie
 		}
 		var err error
 		inf, err = a.fetchInfo(typ, imdbID)

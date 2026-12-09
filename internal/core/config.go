@@ -6,6 +6,46 @@ import (
 	"reflect"
 )
 
+// The settings that choose from a short list are named string types; the constants hold exactly what config.json
+// stores, so a typed value is written as the plain text it always was (jsonx and encoding/json both do).
+
+// StreamMode is when the status is sent as "Playing <title>" on a stream (Config.StreamTitle).
+type StreamMode string
+
+const (
+	StreamAuto   StreamMode = "auto"
+	StreamAlways StreamMode = "always"
+	StreamOff    StreamMode = "off"
+)
+
+// ActivityType is the status's style (Config.ActivityType).
+type ActivityType string
+
+const (
+	ActivityWatching ActivityType = "watching"
+	ActivityPlaying  ActivityType = "playing"
+)
+
+// TextLines is the layout of the text lines (Config.TextLines).
+type TextLines string
+
+const (
+	TextLinesStandard TextLines = "standard"
+	TextLinesShort    TextLines = "short"
+	TextLinesDetailed TextLines = "detailed"
+	TextLinesCustom   TextLines = "custom"
+)
+
+// AnimeTitles is which title of a recognised anime is shown (Config.AnimeTitles).
+type AnimeTitles string
+
+const (
+	AnimeTitlesAuto    AnimeTitles = "auto"
+	AnimeTitlesEnglish AnimeTitles = "english"
+	AnimeTitlesRomaji  AnimeTitles = "romaji"
+	AnimeTitlesFile    AnimeTitles = "file"
+)
+
 // Config is every setting, with the defaults the program ships with. A user's config.json only needs the keys it
 // wants to change; anything missing keeps its default (see LoadConfig).
 //
@@ -48,18 +88,18 @@ type Settings struct {
 	PlexJWT     bool   `json:"plexJwt" reach:"none"`        // sign in with Plex's newer 7-day tokens and this install's own key (off: the long-lived token)
 
 	// Presentation
-	ActivityType string `json:"activityType" reach:"check"` // "watching" (progress bar) or "playing"
-	TitleAsName  bool   `json:"titleAsName" reach:"check"`
+	ActivityType ActivityType `json:"activityType" reach:"check"` // "watching" (progress bar) or "playing"
+	TitleAsName  bool         `json:"titleAsName" reach:"check"`
 	// StreamTitle says when the status is sent as "Playing <title>", the only kind Discord names a stream after: "off",
 	// "auto" (while Discord shares the screen; the engine finds that out and builds with "always" or "off") or "always".
 	// The engine's screen-share watch runs while it is "auto".
-	StreamTitle       string `json:"streamTitle" reach:"check"`
-	TextProgressBar   bool   `json:"textProgressBar" reach:"check"`
-	ProgressWidth     int    `json:"progressWidth" reach:"check"`
-	ShowRemainingTime bool   `json:"showRemainingTime" reach:"check"`
+	StreamTitle       StreamMode `json:"streamTitle" reach:"check"`
+	TextProgressBar   bool       `json:"textProgressBar" reach:"check"`
+	ProgressWidth     int        `json:"progressWidth" reach:"check"`
+	ShowRemainingTime bool       `json:"showRemainingTime" reach:"check"`
 	// TextLines is the layout of the two text lines (and a film's cover text): "standard" (the built-in lines),
 	// "short", "detailed" or "custom" (CustomLines). See lines.go.
-	TextLines   string            `json:"textLines" reach:"check"`
+	TextLines   TextLines         `json:"textLines" reach:"check"`
 	CustomLines map[string]string `json:"customLines" reach:"check"` // episodeDetails, episodeState, movieDetails, movieState, movieCover
 
 	// HideTitle shows only "Watching a video" (no title, cover or details) and looks nothing up online. A change ends
@@ -96,16 +136,16 @@ type Settings struct {
 	AnimeSources     []string          `json:"animeSources" reach:"lookups"`
 	RequestGapMs     map[string]int    `json:"requestGapMs" reach:"lookups"`
 
-	EpisodeInDetails     bool     `json:"episodeInDetails" reach:"check"`
-	FolderEpisodeNumbers bool     `json:"folderEpisodeNumbers" reach:"check"`
-	AnimeTitles          string   `json:"animeTitles" reach:"lookups"` // auto | english | romaji | file
-	CatalogTitle         bool     `json:"catalogTitle" reach:"lookups"`
-	RichInfo             bool     `json:"richInfo" reach:"lookups"`
-	LinkButton           bool     `json:"linkButton" reach:"lookups"`
-	LetterboxdLink       bool     `json:"letterboxdLink" reach:"lookups"` // the link opens the title's Letterboxd page when it has one
-	UseFolderName        bool     `json:"useFolderName" reach:"check"`
-	EpisodeTitles        bool     `json:"episodeTitles" reach:"lookups"`
-	EpisodeSources       []string `json:"episodeSources" reach:"lookups"`
+	EpisodeInDetails     bool        `json:"episodeInDetails" reach:"check"`
+	FolderEpisodeNumbers bool        `json:"folderEpisodeNumbers" reach:"check"`
+	AnimeTitles          AnimeTitles `json:"animeTitles" reach:"lookups"` // auto | english | romaji | file
+	CatalogTitle         bool        `json:"catalogTitle" reach:"lookups"`
+	RichInfo             bool        `json:"richInfo" reach:"lookups"`
+	LinkButton           bool        `json:"linkButton" reach:"lookups"`
+	LetterboxdLink       bool        `json:"letterboxdLink" reach:"lookups"` // the link opens the title's Letterboxd page when it has one
+	UseFolderName        bool        `json:"useFolderName" reach:"check"`
+	EpisodeTitles        bool        `json:"episodeTitles" reach:"lookups"`
+	EpisodeSources       []string    `json:"episodeSources" reach:"lookups"`
 
 	// Discord art assets
 	LargeImageKey string `json:"largeImageKey" reach:"check"`
@@ -177,13 +217,13 @@ func DefaultConfig() Config {
 
 			PauseClearMinutes: 30,
 
-			ActivityType:      "watching",
+			ActivityType:      ActivityWatching,
 			TitleAsName:       true,
-			StreamTitle:       "auto",
+			StreamTitle:       StreamAuto,
 			TextProgressBar:   true,
 			ProgressWidth:     12,
 			ShowRemainingTime: false,
-			TextLines:         "standard",
+			TextLines:         TextLinesStandard,
 			CustomLines:       map[string]string{},
 
 			SmartFormat:       true,
@@ -204,7 +244,7 @@ func DefaultConfig() Config {
 
 			EpisodeInDetails:     false,
 			FolderEpisodeNumbers: false,
-			AnimeTitles:          "auto",
+			AnimeTitles:          AnimeTitlesAuto,
 			CatalogTitle:         true,
 			RichInfo:             true,
 			LinkButton:           true,

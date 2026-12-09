@@ -12,6 +12,7 @@ import (
 	"github.com/CptPakundo/MPRP/internal/assets"
 	"github.com/CptPakundo/MPRP/internal/autostart"
 	"github.com/CptPakundo/MPRP/internal/conns"
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/diag"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
@@ -124,9 +125,9 @@ func (a *app) fullState() map[string]any {
 // status is what the window polls every second.
 type status struct {
 	engine.Status
-	HideTitle   bool          `json:"hideTitle"`   // the window follows a switch made from the tray or the menu bar
-	StreamTitle string        `json:"streamTitle"` // and "Show the title on my streams" (auto, always or off)
-	Update      *updater.Info `json:"update,omitempty"`
+	HideTitle   bool            `json:"hideTitle"`   // the window follows a switch made from the tray or the menu bar
+	StreamTitle core.StreamMode `json:"streamTitle"` // and "Show the title on my streams" (auto, always or off)
+	Update      *updater.Info   `json:"update,omitempty"`
 }
 
 func (a *app) statusNow() status {

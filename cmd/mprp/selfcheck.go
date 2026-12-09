@@ -60,12 +60,12 @@ func (a *app) selfCheck(*jsonx.Obj) (any, error) {
 
 // streamLine says what "Show the title on my streams" does here: whether this system can tell when Discord shares the
 // screen, and whether it does so now.
-func streamLine(mode string, supported, sharing bool) checkItem {
+func streamLine(mode core.StreamMode, supported, sharing bool) checkItem {
 	line := func(state, text string) checkItem { return checkItem{"Streams", state, text} }
 	switch {
-	case mode == "always":
+	case mode == core.StreamAlways:
 		return line("info", "The title is shown on your streams all the time (your status reads Playing).")
-	case mode != "auto":
+	case mode != core.StreamAuto:
 		return line("info", "Show the title on my streams is off.")
 	case !supported:
 		return line("info", "This system cannot tell when Discord shares your screen, so the title is not shown on streams. Choose Always (Look tab) to show it.")

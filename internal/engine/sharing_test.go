@@ -47,7 +47,7 @@ func TestStatusFollowsTheScreenShare(t *testing.T) {
 func TestStreamTitleOffAndAlwaysDoNotAsk(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
-		for mode, wantType := range map[string]any{"off": float64(3), "always": nil} {
+		for mode, wantType := range map[core.StreamMode]any{core.StreamOff: float64(3), core.StreamAlways: nil} {
 			var asked atomic.Int32
 			m := newMPC(t)
 			e, d, _ := newTestEngine(t, withPort(m.port), func(cfg *core.Config, o *engine.Options) {
@@ -55,7 +55,7 @@ func TestStreamTitleOffAndAlwaysDoNotAsk(t *testing.T) {
 				o.Sharing = func() bool { asked.Add(1); return true }
 			})
 			e.Start()
-			eventually(t, mode+": a status", func() bool { return len(d.showing()) == 1 })
+			eventually(t, string(mode)+": a status", func() bool { return len(d.showing()) == 1 })
 			if s := d.showing(); s[0]["type"] != wantType {
 				t.Errorf("%s: type %v, want %v", mode, s[0]["type"], wantType)
 			}

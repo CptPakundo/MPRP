@@ -114,7 +114,7 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	media = listNumberAsEpisode(media, art)
 	// "Sample Show - Special 03" found as Sample Show's special: shown as S00E03 of the show.
 	specialLabel := "" // the file's own words ("OVA 3"), shown instead of "Season 0, Episode 3"
-	if art != nil && art.Special && art.Type == "series" {
+	if art != nil && art.Special && art.Type == MediaSeries {
 		if sp := NamedSpecial(media); sp != nil {
 			media, specialLabel = sp, sp.Label
 		}
@@ -123,8 +123,8 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	// StreamTitle: Discord labels a screen share with the streamer's Playing activity (its name), and with no other
 	// kind. So the stream form is "Playing <title>", laid out like the Playing style with the title as the name. It is
 	// built for "always"; the engine turns "auto" into "always" while Discord shares the screen, and into "off" else.
-	stream := cfg.StreamTitle == "always"
-	watching := cfg.ActivityType != "playing" && !stream
+	stream := cfg.StreamTitle == StreamAlways
+	watching := cfg.ActivityType != ActivityPlaying && !stream
 	titleInName := (watching && cfg.TitleAsName) || stream
 	title := chooseTitle(media, cfg, art)
 
@@ -169,7 +169,7 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 // listNumberAsEpisode: "02. Show Name" has a list number. When the catalog says it's a series, that number is the
 // episode.
 func listNumberAsEpisode(media *Media, art *Art) *Media {
-	if art != nil && art.Type == "series" && !media.IsEpisode && media.Index != NA {
+	if art != nil && art.Type == MediaSeries && !media.IsEpisode && media.Index != NA {
 		cp := *media
 		cp.IsEpisode = true
 		cp.Episode = media.Index
@@ -310,7 +310,7 @@ func buildAssets(media *Media, cfg *Config, art *Art, title string, watching boo
 		if !media.IsEpisode {
 			if truthy(media.Year) {
 				yr = media.Year
-			} else if art != nil && art.Type == "movie" && truthy(art.Year) {
+			} else if art != nil && art.Type == MediaMovie && truthy(art.Year) {
 				yr = art.Year
 			}
 		}

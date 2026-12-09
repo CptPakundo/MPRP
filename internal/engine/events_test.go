@@ -157,7 +157,7 @@ func TestKodiPauseShowsAtOnce(t *testing.T) {
 	k := newFakeKodiEvents(t)
 	e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.web.URL, "secret"), func(cfg *core.Config, o *engine.Options) {
 		cfg.PollInterval = 60000
-		o.KodiEvents = k.ln.Addr().String()
+		o.KodiEvents = func() string { return k.ln.Addr().String() }
 	})
 	e.Start()
 	eventuallyWithin(t, eventDeadline, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })

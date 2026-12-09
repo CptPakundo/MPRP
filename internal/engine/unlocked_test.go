@@ -98,7 +98,7 @@ func TestOnRestMayAskTheEngine(t *testing.T) {
 			}
 			called.Store(true)
 		}
-		e = engine.New(cfg, engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: "none",
+		e = engine.New(cfg, engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, KodiEvents: noKodiEvents,
 			Log: (&logs{}).add, DiscordPaths: []string{path}, CacheFile: filepath.Join(t.TempDir(), "c.json"), MinPoll: testPoll,
 			MayRest: func() bool { return true }, OnRest: onRest})
 		t.Cleanup(e.Stop)

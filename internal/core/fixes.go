@@ -71,7 +71,10 @@ var (
 
 // Entry is a catalog page a fix pins: which catalog (a core.Sources id), the kind when the address tells it ("movie",
 // "series" or ""), and the catalog's own id (a Kitsu slug for Kitsu).
-type Entry struct{ Catalog, Kind, ID string }
+type Entry struct {
+	Catalog, ID string
+	Kind        MediaKind
+}
 
 // maxEntryURL is the longest catalog page address EntryPage reads.
 const maxEntryURL = 512
@@ -85,14 +88,14 @@ func EntryPage(u string) (e Entry, ok bool) {
 		return Entry{Catalog: SrcIMDb, ID: m[1]}, true
 	}
 	if m := reEntryTmdb.FindStringSubmatch(u); m != nil {
-		kind := "movie"
+		kind := MediaMovie
 		if m[1] == "tv" {
-			kind = "series"
+			kind = MediaSeries
 		}
 		return Entry{Catalog: SrcTMDB, Kind: kind, ID: m[2]}, true
 	}
 	if m := reEntryTvmaze.FindStringSubmatch(u); m != nil {
-		return Entry{Catalog: SrcTVmaze, Kind: "series", ID: m[1]}, true
+		return Entry{Catalog: SrcTVmaze, Kind: MediaSeries, ID: m[1]}, true
 	}
 	if m := reEntryAnilist.FindStringSubmatch(u); m != nil {
 		return Entry{Catalog: SrcAniList, ID: m[1]}, true

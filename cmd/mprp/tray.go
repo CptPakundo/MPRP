@@ -7,6 +7,7 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/assets"
 	"github.com/CptPakundo/MPRP/internal/capture"
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/logo"
 	"github.com/CptPakundo/MPRP/internal/notify"
@@ -92,8 +93,8 @@ func (a *app) getNotifier() *notify.Notifier {
 
 // streamTitleOn says whether the setting does anything on this system: "auto" only where the program can tell when
 // Discord shares the screen.
-func streamTitleOn(mode string) bool {
-	return mode == "always" || (mode == "auto" && capture.Supported())
+func streamTitleOn(mode core.StreamMode) bool {
+	return mode == core.StreamAlways || (mode == core.StreamAuto && capture.Supported())
 }
 
 // setStreamTitle switches "Show the title on my streams" from the menu, between the two values this system's window
@@ -101,14 +102,14 @@ func streamTitleOn(mode string) bool {
 // "auto" is there) elsewhere.
 func setStreamTitle(st *store.Store, eng *engine.Engine, log func(level, msg string), on bool) {
 	supported := capture.Supported()
-	mode := "auto" // by itself where the program can tell; never where it cannot
+	mode := core.StreamAuto // by itself where the program can tell; never where it cannot
 	switch {
 	case on && !supported:
-		mode = "always"
+		mode = core.StreamAlways
 	case !on && supported:
-		mode = "off"
+		mode = core.StreamOff
 	}
-	if err := st.SetSettings(map[string]any{"streamTitle": mode}); err != nil {
+	if err := st.SetSettings(map[string]any{"streamTitle": string(mode)}); err != nil {
 		log("ERROR", "Could not save Show the title on my streams: "+err.Error())
 		return
 	}

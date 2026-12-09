@@ -163,7 +163,7 @@ func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
 	kn, kt := normKey(art.Name), normKey(title)
 	same := kn == kt || (ty != nil && kn == normKey(ty.Str(1)))
 	near := !same && !art.Split && u16len(kn) >= nearMinLen && u16len(kt) >= nearMinLen && abs(u16len(kn)-u16len(kt)) <= nearMaxLenDiff && editDistance(kn, kt) <= nearMaxEdits
-	longer := !media.IsEpisode && art.Type == "movie" && u16len(kt) >= longerMinLen && strings.HasPrefix(kn, kt)
+	longer := !media.IsEpisode && art.Type == MediaMovie && u16len(kt) >= longerMinLen && strings.HasPrefix(kn, kt)
 	season := ""
 	if media.IsEpisode && art.Split && !same && strings.HasPrefix(kn, kt) {
 		if reSeasonPunc.Test(art.Name) || art.SeasonName == "" || kn != normKey(title+art.SeasonName) {
@@ -173,7 +173,7 @@ func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
 		}
 	}
 	numbered := media.IndexTitle != "" && kn == normKey(media.IndexTitle)
-	wrapped := !media.IsEpisode && art.Type == "movie" && u16len(kn) >= wrappedMinLen && u16len(kt) > u16len(kn) && strings.HasSuffix(kt, kn)
+	wrapped := !media.IsEpisode && art.Type == MediaMovie && u16len(kn) >= wrappedMinLen && u16len(kt) > u16len(kn) && strings.HasSuffix(kt, kn)
 	if same || near || longer || wrapped || numbered {
 		return art.Name
 	}
@@ -186,15 +186,15 @@ func catalogSpelling(title string, media *Media, cfg *Config, art *Art) string {
 // animeTitle swaps in the English or romaji title of a recognised anime, as AnimeTitles asks ("file" keeps the
 // file's own).
 func animeTitle(title string, cfg *Config, art *Art) string {
-	if art == nil || art.Alt == nil || cfg.AnimeTitles == "file" {
+	if art == nil || art.Alt == nil || cfg.AnimeTitles == AnimeTitlesFile {
 		return title
 	}
 	english, romaji := art.Alt.English, art.Alt.Romaji
 	pick := ""
 	switch {
-	case cfg.AnimeTitles == "english":
+	case cfg.AnimeTitles == AnimeTitlesEnglish:
 		pick = firstNonEmpty(english, romaji)
-	case cfg.AnimeTitles == "romaji":
+	case cfg.AnimeTitles == AnimeTitlesRomaji:
 		pick = firstNonEmpty(romaji, english)
 	case english != "" && romaji != "":
 		f := normKey(title)
@@ -379,7 +379,7 @@ func filmYear(media *Media, art *Art) string {
 	switch {
 	case truthy(media.Year):
 		return itoa(media.Year)
-	case art != nil && art.Type == "movie" && truthy(art.Year):
+	case art != nil && art.Type == MediaMovie && truthy(art.Year):
 		return itoa(art.Year)
 	}
 	return ""

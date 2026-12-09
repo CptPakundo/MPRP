@@ -13,14 +13,14 @@ const (
 // catTVmaze: worldwide TV (including non-English shows), keyless. Its episode lists cover most TV (and plenty of
 // anime); specials have no number and are skipped.
 var catTVmaze = &Catalog{
-	ID: core.SrcTVmaze, Label: core.NameTVmaze, Types: []string{"series"},
+	ID: core.SrcTVmaze, Label: core.NameTVmaze, Types: []core.MediaKind{core.MediaSeries},
 	Search: tvmazeSearch, Season: tvmazeSeason, Episodes: tvmazeEpisodes, page: tvmazePage, ids: tvmazeIDs,
 }
 
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // tvmazeSearch finds shows by name (the cover side).
-func tvmazeSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func tvmazeSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	j, err := a.net.getJSON(a.cfg.TvmazeBase+"/search/shows?q="+encURI(plain(query)), reqInit{LateMs: tvmazeLateMs})
 	if err != nil {
 		return nil, err
@@ -123,7 +123,7 @@ func tvmazeSeason(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error
 }
 
 // tvmazePage reads a pinned TVmaze page, or an IMDb page of a show TVmaze knows by its IMDb id.
-func tvmazePage(a *Artwork, e core.Entry) (string, *Cand, error) {
+func tvmazePage(a *Artwork, e core.Entry) (core.MediaKind, *Cand, error) {
 	var u string
 	switch e.Catalog {
 	case core.SrcTVmaze:
@@ -138,7 +138,7 @@ func tvmazePage(a *Artwork, e core.Entry) (string, *Cand, error) {
 		return "", nil, err
 	}
 	if truthy(get(j, "name")) {
-		return "series", tvmazeCand(j), nil
+		return core.MediaSeries, tvmazeCand(j), nil
 	}
 	return "", nil, nil
 }

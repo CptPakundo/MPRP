@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/capture"
+	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/store"
 )
@@ -45,27 +46,27 @@ func TestStreamTitleFromTheMenuReachesTheWindow(t *testing.T) {
 	lg := func(string, string) {}
 	eng := engine.New(st.Config(), engine.Options{Log: lg})
 	a := &app{st: st, eng: eng, log: lg}
-	if s := a.statusNow(); s.StreamTitle != "auto" || s.HideTitle {
+	if s := a.statusNow(); s.StreamTitle != core.StreamAuto || s.HideTitle {
 		t.Fatalf("by default: %+v", s)
 	}
 	setStreamTitle(st, eng, lg, true)
-	want := "auto" // where the program can tell when Discord shares the screen; otherwise all the time
+	want := core.StreamAuto // where the program can tell when Discord shares the screen; otherwise all the time
 	if !capture.Supported() {
-		want = "always"
+		want = core.StreamAlways
 	}
-	if s := a.statusNow(); s.StreamTitle != want || st.Values()["streamTitle"] != want {
+	if s := a.statusNow(); s.StreamTitle != want || st.Values()["streamTitle"] != string(want) {
 		t.Errorf("on: status %q, saved %v, want %q", s.StreamTitle, st.Values()["streamTitle"], want)
 	}
 	setStreamTitle(st, eng, lg, false)
-	want = "auto" // where the program cannot tell, never is "auto"
+	want = core.StreamAuto // where the program cannot tell, never is "auto"
 	if capture.Supported() {
-		want = "off"
+		want = core.StreamOff
 	}
 	if s := a.statusNow(); s.StreamTitle != want {
 		t.Errorf("off: status %q, want %q", s.StreamTitle, want)
 	}
 	b, err := json.Marshal(a.statusNow())
-	if err != nil || !strings.Contains(string(b), `"streamTitle":"`+want+`"`) {
+	if err != nil || !strings.Contains(string(b), `"streamTitle":"`+string(want)+`"`) {
 		t.Errorf("the window reads %s (%v)", b, err)
 	}
 }

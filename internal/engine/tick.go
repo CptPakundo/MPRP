@@ -103,11 +103,11 @@ func (e *Engine) observe(ctx context.Context, cfg core.Config) observation {
 	o.active = o.info != nil && o.info.File != "" && (o.info.State == core.StatePaused || o.info.State == core.StatePlaying) && !o.ended
 	o.hidden = o.active && (core.MatchesHideList(o.info.File, o.info.FullDir, cfg.HideFiles) || hiddenWhere(o.info.Where, cfg.HideFiles))
 	// "auto": the stream form of the status while Discord shares the screen, the usual one otherwise
-	if cfg.StreamTitle == "auto" {
+	if cfg.StreamTitle == core.StreamAuto {
 		o.live = o.active && !o.hidden && !cfg.HideTitle && e.sharing() // a hidden title has no stream form
-		cfg.StreamTitle = "off"
+		cfg.StreamTitle = core.StreamOff
 		if o.live {
-			cfg.StreamTitle = "always"
+			cfg.StreamTitle = core.StreamAlways
 		}
 	}
 	o.cfg = cfg

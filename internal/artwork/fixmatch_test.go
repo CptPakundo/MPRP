@@ -169,7 +169,7 @@ func pinConfig() core.Config {
 	cfg := core.DefaultConfig()
 	cfg.RequestGapMs = map[string]int{}
 	cfg.EpisodeTitles, cfg.RichInfo, cfg.LinkButton = false, false, false
-	cfg.AnimeTitles = "file"
+	cfg.AnimeTitles = core.AnimeTitlesFile
 	return cfg
 }
 
@@ -183,12 +183,14 @@ func TestPinnedEntry(t *testing.T) {
 		`^kitsu\.io/api/edge/anime\?filter\[slug\]=sample-anime`, `{"data":[{"id":"9","attributes":{"subtype":"TV","canonicalTitle":"Sample Anime","slug":"sample-anime","startDate":"2018-04-01","posterImage":{"large":"https://img.example/sa.jpg"}}}]}`,
 	)
 	cases := []struct {
-		entry, file, name, source, typ, poster string
+		entry, file, name, source string
+		typ                       core.MediaKind
+		poster                    string
 	}{
-		{"https://www.imdb.com/title/tt0000001/", "Sample Show S01E02.mkv", "The Sample Show", "IMDb", "series", "https://img.example/ts.jpg"},
-		{"https://www.tvmaze.com/shows/42/sample-show", "Sample Show S01E02.mkv", "Sample Show", "TVmaze", "series", "https://img.example/ss-s1.jpg"},
-		{"https://anilist.co/anime/7/sample-eiga", "Sample Eiga.mkv", "Sample Eiga", "AniList", "movie", "https://img.example/sm.jpg"},
-		{"https://kitsu.io/anime/sample-anime", "Sample Anime - 03.mkv", "Sample Anime", "Kitsu", "series", "https://img.example/sa.jpg"},
+		{"https://www.imdb.com/title/tt0000001/", "Sample Show S01E02.mkv", "The Sample Show", "IMDb", core.MediaSeries, "https://img.example/ts.jpg"},
+		{"https://www.tvmaze.com/shows/42/sample-show", "Sample Show S01E02.mkv", "Sample Show", "TVmaze", core.MediaSeries, "https://img.example/ss-s1.jpg"},
+		{"https://anilist.co/anime/7/sample-eiga", "Sample Eiga.mkv", "Sample Eiga", "AniList", core.MediaMovie, "https://img.example/sm.jpg"},
+		{"https://kitsu.io/anime/sample-anime", "Sample Anime - 03.mkv", "Sample Anime", "Kitsu", core.MediaSeries, "https://img.example/sa.jpg"},
 	}
 	for _, c := range cases {
 		cfg := pinConfig()
@@ -278,7 +280,7 @@ func TestSuggest(t *testing.T) {
 	}
 	var got []string
 	for _, s := range list {
-		got = append(got, s.Name+"|"+s.Catalog+"|"+s.Kind+"|"+s.Entry)
+		got = append(got, s.Name+"|"+s.Catalog+"|"+string(s.Kind)+"|"+s.Entry)
 	}
 	want := []string{
 		"Sample Show|IMDb|series|https://www.imdb.com/title/tt0000003/",
@@ -340,7 +342,7 @@ func TestCovers(t *testing.T) {
 	)
 	cfg := pinConfig()
 	a := New(&cfg, Options{Client: &http.Client{Transport: fake}})
-	covers := a.Covers("Sample Show", 2019, "series", "IMDb")
+	covers := a.Covers("Sample Show", 2019, core.MediaSeries, "IMDb")
 	var got []string
 	for _, c := range covers {
 		got = append(got, c.Catalog+" "+c.URL)
@@ -352,7 +354,7 @@ func TestCovers(t *testing.T) {
 		t.Error("the pinned entry's own catalog was asked")
 	}
 	n := fake.total()
-	a.Covers("Sample Show", 2019, "series", "IMDb")
+	a.Covers("Sample Show", 2019, core.MediaSeries, "IMDb")
 	if fake.total() != n {
 		t.Error("the same covers were asked again")
 	}
@@ -400,7 +402,7 @@ func TestExplainAFix(t *testing.T) {
 	a := New(&cfg, Options{})
 	show := core.ParseMedia("Sample Show - S01E02.mkv", &cfg, nil)
 	hit := core.NewArt()
-	hit.Type, hit.Name, hit.Source, hit.URL = "series", "Sample Show", "TVmaze", "https://www.imdb.com/title/tt0000003/"
+	hit.Type, hit.Name, hit.Source, hit.URL = core.MediaSeries, "Sample Show", "TVmaze", "https://www.imdb.com/title/tt0000003/"
 	hit.IDs = &core.ArtIDs{Tvmaze: "42"}
 	got := strings.Join(a.Explain(show, hit), "\n")
 	if !strings.Contains(got, `Fixed by you in Fix a match (every file read as "Sample Show").`) || !strings.Contains(got, `Matched as you chose: TVmaze "Sample Show" (a show).`) {

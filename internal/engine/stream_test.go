@@ -10,7 +10,7 @@ import (
 // The stream title is for videos: a song stays "Listening to" with it on.
 func TestStreamTitleLeavesMusicAlone(t *testing.T) {
 	cfg := core.DefaultConfig()
-	cfg.StreamTitle = "always"
+	cfg.StreamTitle = core.StreamAlways
 	song := &core.Info{File: "Sample Song.mp3", State: 2, Position: 1000, Duration: 200000, Rate: 1}
 	if b := buildActivity(song, &cfg, nil, nil, time.Now()); b.activity == nil || b.activity.Type != 2 {
 		t.Errorf("a song: %+v, want a Listening activity", b.activity)
@@ -25,7 +25,7 @@ func TestStreamTitleLeavesMusicAlone(t *testing.T) {
 // title and the usual status have no such bar, so they are not sent more often.
 func TestStreamBarOnlyForTheStreamForm(t *testing.T) {
 	cfg := core.DefaultConfig()
-	cfg.StreamTitle = "always"
+	cfg.StreamTitle = core.StreamAlways
 	video := &core.Info{File: "Sample Movie (2020).mkv", State: 2, Position: 0, Duration: 1200000, Rate: 1}
 	start := streamBar(video, &cfg)
 	if start == "" {
@@ -43,7 +43,7 @@ func TestStreamBarOnlyForTheStreamForm(t *testing.T) {
 	hidden := cfg
 	hidden.HideTitle = true
 	off := cfg
-	off.StreamTitle = "off"
+	off.StreamTitle = core.StreamOff
 	if streamBar(song, &cfg) != "" || streamBar(video, &hidden) != "" || streamBar(video, &off) != "" {
 		t.Error("a song, a hidden title or the usual status has a stream bar")
 	}

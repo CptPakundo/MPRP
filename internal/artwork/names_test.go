@@ -82,7 +82,7 @@ func TestEpisodeTitleUnderEnglishName(t *testing.T) {
 	fake := &fakeTVmaze{}
 	a := New(&cfg, Options{CacheFile: filepath.Join(t.TempDir(), "c.json"), Client: &http.Client{Transport: fake}})
 	r := newResolver(a)
-	hit := &core.Art{Name: "Sample Kara Hajimeru", Type: "series", Source: "AniList", Year: 2016, SeasonNo: core.NA,
+	hit := &core.Art{Name: "Sample Kara Hajimeru", Type: core.MediaSeries, Source: "AniList", Year: 2016, SeasonNo: core.NA,
 		Alt: &core.ArtAlt{English: "Sample Quest: Another World", Romaji: "Sample Kara Hajimeru"}, IDs: &core.ArtIDs{}}
 	media := core.NewMedia()
 	media.Title, media.IsEpisode, media.Episode = "Sample Kara Hajimeru", true, 30 // season 2, episode 5
@@ -110,7 +110,7 @@ func TestEpisodeTitleOfSplitSeason(t *testing.T) {
 	fake := &fakeTVmaze{}
 	a := New(&cfg, Options{CacheFile: filepath.Join(t.TempDir(), "c.json"), Client: &http.Client{Transport: fake}})
 	r := newResolver(a)
-	hit := &core.Art{Name: "Sample Kara Hajimeru II: Subtitle", Type: "series", Source: "AniList", Year: 2018, SeasonNo: core.NA,
+	hit := &core.Art{Name: "Sample Kara Hajimeru II: Subtitle", Type: core.MediaSeries, Source: "AniList", Year: 2018, SeasonNo: core.NA,
 		Split: true, Alt: &core.ArtAlt{English: "Sample Quest: Another World Season 2", Romaji: "Sample Kara Hajimeru II: Subtitle"},
 		IDs: &core.ArtIDs{}}
 	media := core.NewMedia()

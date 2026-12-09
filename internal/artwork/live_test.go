@@ -60,7 +60,7 @@ func TestLiveCatalogs(t *testing.T) {
 	}
 
 	// search asks one catalog the way a lookup does and returns the candidate the program would pick.
-	search := func(t *testing.T, id, typ string, lt liveTitle) *Cand {
+	search := func(t *testing.T, id string, typ core.MediaKind, lt liveTitle) *Cand {
 		t.Helper()
 		p := catalogOf(id)
 		var cands []*Cand
@@ -121,10 +121,10 @@ func TestLiveCatalogs(t *testing.T) {
 	}
 
 	t.Run("cinemeta", func(t *testing.T) {
-		c := search(t, "cinemeta", "movie", liveMovie)
+		c := search(t, "cinemeta", core.MediaMovie, liveMovie)
 		var info *core.ArtInfo
 		ask(t, func(a *Artwork) (err error) {
-			if info, err = a.fetchInfo("movie", imdbIDFrom(c.URL)); err != nil {
+			if info, err = a.fetchInfo(core.MediaMovie, imdbIDFrom(c.URL)); err != nil {
 				err = fmt.Errorf("Cinemeta details: %w", err)
 			}
 			return err
@@ -134,7 +134,7 @@ func TestLiveCatalogs(t *testing.T) {
 		} else {
 			t.Logf("Cinemeta details: %s", infoSummary(info))
 		}
-		sc := search(t, "cinemeta", "series", liveSeries)
+		sc := search(t, "cinemeta", core.MediaSeries, liveSeries)
 		firstEpisode(t, "cinemeta", liveSeries, core.ArtIDs{Imdb: imdbIDFrom(sc.URL)}, epCtx{})
 		// specials are season 0 there (S00E01), the only keyless source of their names
 		special := liveTitle{"The Twilight Zone (1959) - S00E01.mkv", liveSeries.title, liveSeries.year}
@@ -175,22 +175,22 @@ func TestLiveCatalogs(t *testing.T) {
 		}
 	})
 	t.Run("imdb", func(t *testing.T) {
-		search(t, "imdb", "movie", liveMovie)
-		search(t, "imdb", "series", liveSeries)
+		search(t, "imdb", core.MediaMovie, liveMovie)
+		search(t, "imdb", core.MediaSeries, liveSeries)
 	})
 	t.Run("tvmaze", func(t *testing.T) {
-		c := search(t, "tvmaze", "series", liveSeries)
+		c := search(t, "tvmaze", core.MediaSeries, liveSeries)
 		firstEpisode(t, "tvmaze", liveSeries, core.ArtIDs{Tvmaze: c.Ref}, epCtx{})
 	})
 	t.Run("anilist", func(t *testing.T) {
-		search(t, "anilist", "series", liveAnime)
+		search(t, "anilist", core.MediaSeries, liveAnime)
 	})
 	t.Run("kitsu", func(t *testing.T) {
-		c := search(t, "kitsu", "series", liveAnime)
+		c := search(t, "kitsu", core.MediaSeries, liveAnime)
 		firstEpisode(t, "kitsu", liveAnime, core.ArtIDs{Kitsu: c.Ref}, epCtx{anime: true})
 	})
 	t.Run("wikipedia", func(t *testing.T) {
-		search(t, "wikipedia", "series", liveSeries) // its article's lead image is free to use (the film's is not)
+		search(t, "wikipedia", core.MediaSeries, liveSeries) // its article's lead image is free to use (the film's is not)
 	})
 	t.Run("bulbapedia", func(t *testing.T) {
 		for prefix, page := range bulbapediaPages {

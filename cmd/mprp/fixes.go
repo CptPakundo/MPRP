@@ -37,7 +37,7 @@ func (a *app) matchHandlers(h map[string]server.Handler) {
 		if f, ok := body.M["year"].(float64); ok {
 			year = int(f)
 		}
-		covers := a.eng.MatchCovers(name, year, kind, except)
+		covers := a.eng.MatchCovers(name, year, core.MediaKind(kind), except)
 		out := map[string]any{"n": body.M["n"], "covers": covers}
 		if covers == nil {
 			out["covers"] = []any{}

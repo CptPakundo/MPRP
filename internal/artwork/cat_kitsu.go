@@ -16,14 +16,14 @@ const (
 // catKitsu: anime, a second opinion (keyless JSON:API). Its episode list is that of an entry found on Kitsu, numbered
 // as the entry counts it.
 var catKitsu = &Catalog{
-	ID: core.SrcKitsu, Label: core.NameKitsu, Types: []string{"movie", "series"}, Earliest: true, anime: true,
+	ID: core.SrcKitsu, Label: core.NameKitsu, Types: []core.MediaKind{core.MediaMovie, core.MediaSeries}, Earliest: true, anime: true,
 	Search: kitsuSearch, Episodes: kitsuEpisodes, page: kitsuPage, ids: kitsuIDs,
 }
 
 // The cover side and the episode side ask for different URLs; the replay transcripts pin both: keep them apart.
 
 // kitsuSearch finds anime by name (the cover side).
-func kitsuSearch(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error) {
+func kitsuSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error) {
 	j, err := a.net.getJSON(a.cfg.KitsuBase+"/anime?filter[text]="+encURI(query)+"&page[limit]="+strconv.Itoa(animeSearchLimit),
 		reqInit{Headers: map[string]string{"Accept": "application/vnd.api+json"}, NoRetryOnTimeout: true})
 	if err != nil {
@@ -72,7 +72,7 @@ func kitsuEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) (
 }
 
 // kitsuPage reads a pinned Kitsu page, whose address names the entry by its slug.
-func kitsuPage(a *Artwork, e core.Entry) (string, *Cand, error) {
+func kitsuPage(a *Artwork, e core.Entry) (core.MediaKind, *Cand, error) {
 	if e.Catalog != core.SrcKitsu {
 		return "", nil, nil
 	}
@@ -81,9 +81,9 @@ func kitsuPage(a *Artwork, e core.Entry) (string, *Cand, error) {
 		return "", nil, err
 	}
 	if d := asArr(get(j, "data")); len(d) > 0 {
-		typ := "series"
+		typ := core.MediaSeries
 		if get(d[0], "attributes", "subtype") == "movie" {
-			typ = "movie"
+			typ = core.MediaMovie
 		}
 		return typ, kitsuCand(d[0]), nil
 	}

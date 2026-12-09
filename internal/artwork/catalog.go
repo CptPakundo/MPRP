@@ -18,12 +18,12 @@ type Catalog struct {
 	// kept: the engine's Fix this match search reads it.
 	Label string
 	// Types are the kinds Search finds ("movie", "series").
-	Types []string
+	Types []core.MediaKind
 	// How pickMatch reads its candidates.
 	Earliest, ExactOnly, TrustAlias, Ranked bool
 
 	// Search finds titles and their covers (artworkSources, the dialog); nil: no cover source.
-	Search func(a *Artwork, typ, query string, media *core.Media) ([]*Cand, error)
+	Search func(a *Artwork, typ core.MediaKind, query string, media *core.Media) ([]*Cand, error)
 	// Season finds one season of a show found by Search (its poster and name); nil: it lists no seasons.
 	Season func(a *Artwork, cand *Cand, media *core.Media) (*SeasonInfo, error)
 	// Episodes lists a show's episode titles (episodeSources); nil: no episode source.
@@ -79,7 +79,7 @@ func catalogNamed(name string) *Catalog {
 }
 
 // handles reports whether Search finds titles of kind t.
-func (c *Catalog) handles(t string) bool {
+func (c *Catalog) handles(t core.MediaKind) bool {
 	return slices.Contains(c.Types, t)
 }
 

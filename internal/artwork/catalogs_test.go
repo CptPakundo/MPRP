@@ -67,7 +67,7 @@ func TestCatalogCapabilities(t *testing.T) {
 			t.Run(s.ID, func(t *testing.T) {
 				cfg := core.DefaultConfig()
 				cfg.ArtworkSources, cfg.EpisodeSources = []string{s.ID}, []string{}
-				cfg.EpisodeTitles, cfg.RichInfo, cfg.AnimeTitles = false, false, "file"
+				cfg.EpisodeTitles, cfg.RichInfo, cfg.AnimeTitles = false, false, core.AnimeTitlesFile
 				if s.ID == "tmdb" {
 					cfg.TmdbAPIKey = "test-key"
 				}
@@ -82,7 +82,7 @@ func TestCatalogCapabilities(t *testing.T) {
 		t.Run("tmdb without a key", func(t *testing.T) {
 			cfg := core.DefaultConfig()
 			cfg.ArtworkSources, cfg.EpisodeSources = []string{"tmdb"}, []string{}
-			cfg.EpisodeTitles, cfg.RichInfo, cfg.AnimeTitles = false, false, "file"
+			cfg.EpisodeTitles, cfg.RichInfo, cfg.AnimeTitles = false, false, core.AnimeTitlesFile
 			cfg.TmdbAPIKey = ""
 			onlyHost(t, lookupAll(t, cfg), "")
 		})
@@ -142,7 +142,7 @@ func TestCatalogCapabilities(t *testing.T) {
 					t.Fatalf("%s does not read as anime: %+v", c.file, media)
 				}
 				// a whole show matched on a catalog that is not an anime one, so only the file says "anime"
-				hit := &core.Art{Name: media.Title, Type: "series", Source: "IMDb", Year: core.NA, SeasonNo: core.NA,
+				hit := &core.Art{Name: media.Title, Type: core.MediaSeries, Source: "IMDb", Year: core.NA, SeasonNo: core.NA,
 					IDs: &core.ArtIDs{Kitsu: c.kitsuID}}
 				a.res.Find(media, hit, "", func(string, string) {})
 				host := ""
@@ -220,7 +220,7 @@ func TestPinnedPageFallback(t *testing.T) {
 		answers map[string]pageAnswer
 		off     []string
 		catalog string // the provider that answered ("": none)
-		typ     string
+		typ     core.MediaKind
 		title   string
 		asked   []string
 		err     string // the error returned ("": none)
@@ -230,8 +230,8 @@ func TestPinnedPageFallback(t *testing.T) {
 		{"cinemeta series", map[string]pageAnswer{"imdb": imdbNone, "cinemeta/series": seriesHas},
 			nil, "Cinemeta", "series", "Sample Show", []string{"imdb", "cinemeta/series"}, ""},
 		{"cinemeta movie", map[string]pageAnswer{"imdb": imdbNone, "cinemeta/movie": movieHas},
-			nil, "Cinemeta", "movie", "Sample Film", []string{"imdb", "cinemeta/series", "cinemeta/movie"}, ""},
-		{"tvmaze", map[string]pageAnswer{"imdb": imdbNone, "tvmaze": tvmazeHas}, nil, "TVmaze", "series", "Sample Show", allFour, ""},
+			nil, "Cinemeta", core.MediaMovie, "Sample Film", []string{"imdb", "cinemeta/series", "cinemeta/movie"}, ""},
+		{"tvmaze", map[string]pageAnswer{"imdb": imdbNone, "tvmaze": tvmazeHas}, nil, "TVmaze", core.MediaSeries, "Sample Show", allFour, ""},
 		{"nowhere", map[string]pageAnswer{"imdb": imdbNone}, nil, "", "", "", allFour, ""},
 		// a catalog that is off is skipped, not asked
 		{"imdb off", map[string]pageAnswer{"cinemeta/series": seriesHas}, []string{"imdb"},
@@ -240,7 +240,7 @@ func TestPinnedPageFallback(t *testing.T) {
 			"TVmaze", "series", "Sample Show", []string{"imdb", "tvmaze"}, ""},
 		// an error does not stop the fallback, and a later answer drops it
 		{"tvmaze after errors", map[string]pageAnswer{"imdb": status(503), "cinemeta/series": status(404), "cinemeta/movie": status(404), "tvmaze": tvmazeHas},
-			nil, "TVmaze", "series", "Sample Show", allFour, ""},
+			nil, "TVmaze", core.MediaSeries, "Sample Show", allFour, ""},
 		// error precedence when no catalog has the page
 		{"first error kept", map[string]pageAnswer{"imdb": status(404), "cinemeta/series": status(410), "cinemeta/movie": status(403), "tvmaze": status(410)},
 			nil, "", "", "", allFour, "HTTP 404"},
@@ -299,10 +299,12 @@ func TestPinnedTMDBEntry(t *testing.T) {
 		`^api\.themoviedb\.org/3/tv/12\?`, `{"id":12,"name":"Sample Show","first_air_date":"2019-01-01","poster_path":"/ss.jpg"}`,
 	)
 	cases := []struct {
-		entry, file, name, typ, poster, tmdbID string
+		entry, file, name string
+		typ               core.MediaKind
+		poster, tmdbID    string
 	}{
-		{"https://www.themoviedb.org/movie/11", "Sample Movie (2020).mkv", "Sample Movie", "movie", "https://image.tmdb.org/t/p/w500/sm.jpg", ""},
-		{"https://www.themoviedb.org/tv/12", "Sample Show S01E02.mkv", "Sample Show", "series", "https://image.tmdb.org/t/p/w500/ss-s1.jpg", "12"},
+		{"https://www.themoviedb.org/movie/11", "Sample Movie (2020).mkv", "Sample Movie", core.MediaMovie, "https://image.tmdb.org/t/p/w500/sm.jpg", ""},
+		{"https://www.themoviedb.org/tv/12", "Sample Show S01E02.mkv", "Sample Show", core.MediaSeries, "https://image.tmdb.org/t/p/w500/ss-s1.jpg", "12"},
 	}
 	for _, c := range cases {
 		cfg := pinConfig()

@@ -110,7 +110,7 @@ func (a *Artwork) pinned(fx *core.MatchFix, media *core.Media) (art *core.Art, s
 		return nil, true
 	}
 	hit := a.hitOf(p, typ, c)
-	if typ == "series" && media.IsEpisode && media.Season != core.NA && p.Season != nil {
+	if typ == core.MediaSeries && media.IsEpisode && media.Season != core.NA && p.Season != nil {
 		if se, err := p.Season(a, c, media); err == nil && se != nil && (se.Poster != "" || !genericSeasonName(se.Name)) {
 			if se.Poster != "" {
 				hit.Poster = se.Poster
@@ -127,7 +127,7 @@ func (a *Artwork) pinned(fx *core.MatchFix, media *core.Media) (art *core.Art, s
 
 // pageFunc reads a pinned catalog page e: the kind ("movie" or "series") and the candidate, or a nil candidate when
 // the catalog does not have it (or does not know pages of e's catalog).
-type pageFunc func(a *Artwork, e core.Entry) (typ string, c *Cand, err error)
+type pageFunc func(a *Artwork, e core.Entry) (typ core.MediaKind, c *Cand, err error)
 
 // pageReaders are the catalogs that read a page of each catalog, in the order they are asked: an IMDb page is read
 // from IMDb, else Cinemeta (IMDb's entries), else TVmaze (shows only, by their IMDb id).
@@ -150,7 +150,7 @@ func keepErr(kept, err error) error {
 
 // entryCand reads a pinned catalog page: the catalog that answered, the kind ("movie" or "series") and the
 // candidate, or a nil candidate when no catalog that is on has it (asked in the order of pageReaders).
-func (a *Artwork) entryCand(e core.Entry) (p *Catalog, typ string, c *Cand, err error) {
+func (a *Artwork) entryCand(e core.Entry) (p *Catalog, typ core.MediaKind, c *Cand, err error) {
 	cfg := a.cfg
 	on := func(id string) bool {
 		pr := catalogOf(id)
@@ -180,12 +180,12 @@ func (a *Artwork) entryCand(e core.Entry) (p *Catalog, typ string, c *Cand, err 
 
 // Suggestion is one row of the Fix this match dialog: a catalog entry the user can pin.
 type Suggestion struct {
-	Name    string `json:"name"`
-	Year    int    `json:"year,omitempty"`
-	Kind    string `json:"kind"`    // "movie" or "series"
-	Catalog string `json:"catalog"` // the catalog's name, as the window shows it
-	Poster  string `json:"poster,omitempty"`
-	Entry   string `json:"entry"` // the catalog page a fix pins
+	Name    string         `json:"name"`
+	Year    int            `json:"year,omitempty"`
+	Kind    core.MediaKind `json:"kind"`    // "movie" or "series"
+	Catalog string         `json:"catalog"` // the catalog's name, as the window shows it
+	Poster  string         `json:"poster,omitempty"`
+	Entry   string         `json:"entry"` // the catalog page a fix pins
 }
 
 // Cover is one of the other catalogs' covers of a pinned title.
@@ -270,7 +270,7 @@ func (a *Artwork) keep(key string, e suggestEntry) {
 // suggestJob is one catalog's search of one kind of title, for Suggest.
 type suggestJob struct {
 	p    *Catalog
-	typ  string
+	typ  core.MediaKind
 	list []*Cand
 	err  error
 }
@@ -288,7 +288,7 @@ func (a *Artwork) Suggest(query string) ([]Suggestion, error) {
 	}
 	var jobs []*suggestJob
 	for _, p := range a.SuggestCatalogs() {
-		for _, typ := range []string{"series", "movie"} {
+		for _, typ := range []core.MediaKind{core.MediaSeries, core.MediaMovie} {
 			if p.handles(typ) {
 				jobs = append(jobs, &suggestJob{p: p, typ: typ})
 			}
@@ -378,12 +378,12 @@ func rankSuggestions(out []Suggestion, query string) {
 
 // Covers finds the covers of one title in the other catalogs that are on (not except, the catalog of the pinned
 // entry): one search each, at most five covers, each once.
-func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
+func (a *Artwork) Covers(name string, year int, kind core.MediaKind, except string) []Cover {
 	name = core.Trim(name)
-	if name == "" || (kind != "movie" && kind != "series") || !a.cfg.ShowArtwork {
+	if name == "" || (kind != core.MediaMovie && kind != core.MediaSeries) || !a.cfg.ShowArtwork {
 		return nil
 	}
-	key := "c|" + strings.ToLower(name) + "|" + strconv.Itoa(year) + "|" + kind + "|" + except
+	key := "c|" + strings.ToLower(name) + "|" + strconv.Itoa(year) + "|" + string(kind) + "|" + except
 	if e, ok := a.cached(key); ok {
 		return e.covers
 	}
@@ -424,7 +424,7 @@ func (a *Artwork) Covers(name string, year int, kind, except string) []Cover {
 				usable = append(usable, c)
 			}
 		}
-		c := pickMatch(usable, name, year, kind == "movie", PickOpts{Earliest: j.p.Earliest, ExactOnly: j.p.ExactOnly, TrustAlias: j.p.TrustAlias})
+		c := pickMatch(usable, name, year, kind == core.MediaMovie, PickOpts{Earliest: j.p.Earliest, ExactOnly: j.p.ExactOnly, TrustAlias: j.p.TrustAlias})
 		if c == nil || seen[c.Poster] {
 			continue
 		}

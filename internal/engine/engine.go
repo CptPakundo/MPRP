@@ -35,8 +35,9 @@ type Options struct {
 	// MPRISBus, when set, is the bus watched for MPRIS players' changes (tests; see events.go). Without it the real
 	// session bus is watched only when MPRIS is nil.
 	MPRISBus string
-	// KodiEvents replaces where Kodi's notifications are read from (tests): "none" reads none.
-	KodiEvents string
+	// KodiEvents, when not nil, replaces where Kodi's notifications are read from (tests): the address it returns, or ""
+	// for none.
+	KodiEvents func() string
 	// PotPlayer, when not nil, replaces the PotPlayer windows asked on Windows (tests); see potplayer.Query.
 	PotPlayer func() []*core.Info
 	// Version is the program's version (Plex and Jellyfin are told it).
@@ -360,7 +361,7 @@ func (e *Engine) startShareWatch(r *run, cfg core.Config) {
 		e.stopShare()
 		e.stopShare = nil
 	}
-	if cfg.StreamTitle != "auto" {
+	if cfg.StreamTitle != core.StreamAuto {
 		return
 	}
 	ctx, cancel := context.WithCancel(r.ctx)

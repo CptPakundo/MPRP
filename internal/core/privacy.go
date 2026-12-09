@@ -133,8 +133,8 @@ func HiddenActivity(info *Info, cfg *Config, now int64) *Activity {
 	}
 	c := *cfg
 	c.TitleAsName, c.RichInfo, c.LinkButton, c.EpisodeInDetails, c.CatalogTitle, c.ShowArtwork = false, false, false, false, false, false
-	c.StreamTitle = "off"    // a hidden title names nothing, on a stream either
-	c.TextLines = "standard" // and no text lines of the user's reach it
+	c.StreamTitle = StreamOff       // a hidden title names nothing, on a stream either
+	c.TextLines = TextLinesStandard // and no text lines of the user's reach it
 	plain := &Info{File: "video", State: info.State, Position: info.Position, Duration: info.Duration, Rate: info.Rate}
 	a := BuildActivity(plain, &c, now, nil, nil)
 	if a == nil {

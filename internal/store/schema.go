@@ -71,30 +71,30 @@ var Sections = []Section{
 		{Type: KindHeading, Label: "Jellyfin / Emby"}, // the window puts the sign-in under it
 	}},
 	{ID: "look", Title: "Look", Fields: []Field{
-		{Key: "activityType", Type: KindChoice, Label: "Style", Options: [][2]string{{"watching", "Watching (with progress bar)"}, {"playing", "Playing (classic timer)"}}},
+		{Key: "activityType", Type: KindChoice, Label: "Style", Options: [][2]string{{string(core.ActivityWatching), "Watching (with progress bar)"}, {string(core.ActivityPlaying), "Playing (classic timer)"}}},
 		{Key: "titleAsName", Type: KindBool, Label: "Show the title as the activity name", Help: `Shows "Watching <title>" instead of "Watching MPRP".`},
 		// Discord names a stream after a Playing status only. Windows can tell when Discord shares the screen, so the
 		// status changes by itself there; the other systems cannot, and offer all the time or never ("auto" is never
 		// there, so the setting's default needs no second value).
 		{Key: "streamTitle", Type: KindChoice, Label: "Show the title on my streams", OS: []string{"windows"},
-			Options: [][2]string{{"auto", "While Discord shares my screen"}, {"always", "Always"}, {"off", "Never"}},
+			Options: [][2]string{{string(core.StreamAuto), "While Discord shares my screen"}, {string(core.StreamAlways), "Always"}, {string(core.StreamOff), "Never"}},
 			Help:    `Discord names a stream after a Playing status only. While it shares your screen, yours reads "Playing <title>" (a timer, no progress bar) and viewers see "Streaming <title>".`},
 		{Key: "streamTitle", Type: KindChoice, Label: "Show the title on my streams", OS: []string{"darwin", "linux"},
-			Options: [][2]string{{"auto", "Never"}, {"always", "Always"}},
+			Options: [][2]string{{string(core.StreamAuto), "Never"}, {string(core.StreamAlways), "Always"}},
 			Help:    `Discord names a stream after a Playing status only: "Playing <title>", with a timer and no progress bar. This system cannot tell when Discord shares your screen, so it is always or never.`},
 		{Key: "textProgressBar", Type: KindBool, Label: "Text progress bar while paused or streaming", Help: "Discord cannot freeze its own bar, and gives the Playing status on a stream none, so a ▰▰▱▱ bar is shown in text there."},
 		{Key: "richInfo", Type: KindBool, Label: "Genres, rating and director", Help: "Extra info line from the catalog match."},
 		{Key: "linkButton", Type: KindBool, Label: "Link to the title's page (IMDb, AniList, ...)", Help: `Adds "View on IMDb" style buttons (up to two) and makes the text lines, the cover and the player's logo clickable. Others can click them on your profile; Discord doesn't let you click your own.`},
 		{Key: "letterboxdLink", Type: KindBool, Label: "Link to Letterboxd when it has the title", Help: `The link opens the title's Letterboxd page instead of IMDb or another catalog. Asks letterboxd.com once per title.`},
 		// the window shows the five custom lines under the choice while it is Custom (ui.js)
-		{Key: "textLines", Type: KindChoice, Label: "Text lines", Help: "The two lines under the title.", Options: [][2]string{{"standard", "Standard"}, {"short", "Short"}, {"detailed", "Detailed"}, {"custom", "Custom"}}},
+		{Key: "textLines", Type: KindChoice, Label: "Text lines", Help: "The two lines under the title.", Options: [][2]string{{string(core.TextLinesStandard), "Standard"}, {string(core.TextLinesShort), "Short"}, {string(core.TextLinesDetailed), "Detailed"}, {string(core.TextLinesCustom), "Custom"}}},
 		{Key: "customLines", Type: KindTextLines, Label: "Custom lines"},
 		{Key: "episodeInDetails", Type: KindBool, Label: "Also show S01E02 in the title line", Help: "Discord already shows a season and episode badge."},
 	}},
 	{ID: "titles", Title: "Titles & art", Fields: []Field{
 		{Key: "episodeTitles", Type: KindBool, Label: "Look up episode titles"},
 		{Key: "catalogTitle", Type: KindBool, Label: "Use the catalog's spelling of titles", Help: "Restores punctuation that file names cannot contain, such as a colon in a title."},
-		{Key: "animeTitles", Type: KindChoice, Label: "Anime titles", Options: [][2]string{{"auto", "Closest AniList name (auto)"}, {"english", "Always English"}, {"romaji", "Always romaji"}, {"file", "Keep the file's spelling"}}},
+		{Key: "animeTitles", Type: KindChoice, Label: "Anime titles", Options: [][2]string{{string(core.AnimeTitlesAuto), "Closest AniList name (auto)"}, {string(core.AnimeTitlesEnglish), "Always English"}, {string(core.AnimeTitlesRomaji), "Always romaji"}, {string(core.AnimeTitlesFile), "Keep the file's spelling"}}},
 		{Key: "useFolderName", Type: KindBool, Label: "Use the folder name when the file is just an episode number"},
 		{Type: KindHeading, Label: "Fix a match"},
 		// the window draws the list of fixes and the Fix this match dialog for it (ui.js)
