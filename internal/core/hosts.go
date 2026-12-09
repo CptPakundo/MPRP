@@ -1,6 +1,9 @@
 package core
 
-import "strings"
+import (
+	"net/url"
+	"strings"
+)
 
 // How a host outside this computer is reached.
 const (
@@ -19,9 +22,12 @@ type HostInfo struct {
 	When    string `json:"when"`
 }
 
-// Hosts is every fixed outside address besides the catalogs in Sources. SECURITY.md lists them all, and a test
+// Hosts is every fixed outside address besides the catalogs in Sources: the rows written out below, then one for each
+// player site in the players table (icons.go) that no row or source covers. SECURITY.md lists them all, and a test
 // fails when the code names an address that is in neither list.
-var Hosts = []HostInfo{
+var Hosts = append(fixedHosts[:len(fixedHosts):len(fixedHosts)], playerSiteHosts()...)
+
+var fixedHosts = []HostInfo{
 	{"api.github.com", "GitHub", HostAsked, "Check for updates is on: asks for the newest release."},
 	{"github.com", "GitHub", HostAsked, "Check for updates is on: the release page when the API's hourly limit is used up, and the download."},
 	{"release-assets.githubusercontent.com", "GitHub", HostAsked, "An update is installed: GitHub sends the download from here."},
@@ -38,13 +44,6 @@ var Hosts = []HostInfo{
 	{"www.themoviedb.org", "TMDB", HostOpened, "The title's page, linked from your status; TMDB's credit on the Help tab."},
 	{"www.tvmaze.com", "TVmaze", HostOpened, "The title's page, linked from your status; TVmaze's credit on the Help tab."},
 	{"kitsu.io", "Kitsu", HostOpened, "The title's page, linked from your status (Kitsu is also a catalog)."},
-	{"mpv.io", "mpv", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"www.videolan.org", "VLC", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"iina.io", "IINA", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"kodi.tv", "Kodi", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"www.smplayer.info", "SMPlayer", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"jellyfin.org", "Jellyfin", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
-	{"emby.media", "Emby", HostOpened, "The player's site, linked from its logo on your status while Link to the title's page is on."},
 }
 
 // KnownHost reports whether host is in Hosts or Sources (or a subdomain of one), and how it is reached.
@@ -62,4 +61,38 @@ func KnownHost(host string) (how string, ok bool) {
 		}
 	}
 	return "", false
+}
+
+// playerSiteWhen is the description of every player's site: it is opened, not asked.
+const playerSiteWhen = "The player's site, linked from its logo on your status while Link to the title's page is on."
+
+// playerSiteHosts is a HostOpened row, named after the player, for each site in players whose host is not already
+// covered by a fixed row or a source (the MPC sites are under github.com, Plex's and Stremio's under plex.tv and
+// stremio.com).
+func playerSiteHosts() []HostInfo {
+	var out []HostInfo
+	covered := func(host string) bool {
+		under := func(h string) bool { return host == h || strings.HasSuffix(host, "."+h) }
+		for _, s := range Sources {
+			if under(s.Host) {
+				return true
+			}
+		}
+		for _, h := range append(fixedHosts, out...) {
+			if under(h.Host) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, p := range players {
+		u, err := url.Parse(p.Site)
+		if p.Site == "" || err != nil || u.Hostname() == "" {
+			continue
+		}
+		if host := strings.ToLower(u.Hostname()); !covered(host) {
+			out = append(out, HostInfo{host, p.Name, HostOpened, playerSiteWhen})
+		}
+	}
+	return out
 }

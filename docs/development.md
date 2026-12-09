@@ -442,7 +442,7 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
    What you get, Getting started, the Players table, Help), `docs/how-it-works.md` (Players in detail),
    `docs/troubleshooting.md`, `docs/development.md` (Where things are), `docs/config.md`, the help texts in
    `store/schema.go` (`port`, `mpris`, `iinaPipe`), `SECURITY.md`, `.github/ISSUE_TEMPLATE/bug_report.yml`, the exe
-   description in `tools/mkrsrc/main.go`, the header comment in `main.go`, `diag`, and the repository description and
+   description in `tools/mkrsrc/main.go`, `diag`, and the repository description and
    topics. `TestPlayersAreNamedEverywhere` catches a missed text.
 
 ### A new setting
@@ -488,7 +488,8 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `TestEverySettingIsDocumented` (`internal/store`): every setting has its row and default in [config.md](config.md).
 - `TestEverySettingHasAReach` and `TestSettingsReachWhatReadsThem` (`internal/engine`): every setting has a `reach`, and
   the settings the cover finder, the watchers and the Discord login read make them again when they change.
-- `TestPlayersAreNamedEverywhere` (`cmd/mprp`): every text that lists the players names them all.
+- `TestPlayersAreNamedEverywhere` (`internal/core`): every text that lists the players names every player in the
+  `players` table (`icons.go`), except those read only through MPRIS.
 - `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
   page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
 - `TestPageScriptParses` (`internal/assets`): `node --check` on the joined script (`assets.JS`; skips without Node.js).
