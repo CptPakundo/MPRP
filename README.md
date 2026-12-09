@@ -45,7 +45,7 @@ progress bar that keeps up.
   buttons.
 - 📡 **On your streams**: while you share your screen, Discord says "Streaming Sample Show" instead of a stream
   without a name.
-- 🔒 **Private by design**: hide titles or whole folders, choose which services may see a title, or stay fully offline.
+- 🔒 **Private by design**: hide titles or whole folders, choose which services may see a title, or turn all lookups off.
   No tracking.
 - 🪶 **Small and quiet**: one file of about 10 MB, nothing to install, updates itself (on macOS it links to the download). While Discord is closed it
   rests and asks no player at all.
@@ -124,7 +124,7 @@ Every setting, with its default: [All settings](docs/config.md).
 - Your status is put together on your computer. Only Discord, the services you allow or sign in to, and GitHub (the
   update check, which you can switch off) are contacted.
 - To find a cover, only the **title** (never the file path) goes to the catalogs you allow, each with its own switch.
-  One switch keeps the program fully offline.
+  One switch turns all lookups off.
 - **Hide what I'm watching** shows just "Watching a video". **Never show these files** hides folders, names or a whole
   Plex library.
 - With Plex, Stremio, Jellyfin or Emby the program only reads what you play. On Windows their sign-ins are kept

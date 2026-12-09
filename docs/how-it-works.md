@@ -7,7 +7,8 @@ covers and episode names come from, and how each player is read. Every setting w
 
 ## The window and the menu
 **The tray menu** (Windows) and **the menu bar menu** (macOS) hold:
-- a status line (what plays, or what is missing: "No player found", "Nothing playing", "Waiting for Discord");
+- a status line (what plays, or why nothing shows: "No player found", "Nothing playing", "On your Never show list",
+  "Waiting for Discord");
 - **Open settings**;
 - **Show on Discord** / **Stop showing on Discord**;
 - **Hide what I'm watching** (ticked when on);
@@ -98,7 +99,7 @@ spelling of titles**).
   error is retried once, requests to AniList are spaced out, and a source that keeps failing is paused for a minute.
   TVmaze's search can take up to a minute for a show it has not been asked about lately: the program goes on without
   it, keeps waiting in the background, and looks the title up again as soon as the answer is in.
-- **Privacy > Look up cover art and titles online** off keeps the program fully offline (no covers, no episode titles).
+- **Privacy > Look up cover art and titles online** off stops every lookup (no covers, no episode titles).
   Otherwise the title read from your file name is sent to these services; each one has its own switch.
 
 ### Seasons

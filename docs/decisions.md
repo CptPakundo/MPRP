@@ -127,7 +127,7 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   reference data (frozen) holds `tmdbApiKey` as typed.
 - **The cover cache forgets a title 90 days after it was last played.** *Why:* the cache speeds up lookups, but it
   must not turn into a list of everything ever watched.
-- **Every online service can be switched off**, and one switch makes the program fully offline. *Why:* each lookup
+- **Every online service can be switched off**, and one switch turns all lookups off. *Why:* each lookup
   sends a title somewhere; the user decides where.
 
 ## Code

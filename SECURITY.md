@@ -28,7 +28,7 @@ And these, only for what they are named for:
 
 | Address | Service | When |
 |---|---|---|
-| `api.github.com` | GitHub | Check for updates is on (**General > Updates**): asks for the newest release. |
+| `api.github.com` | GitHub | Check for updates is on (**General > Updates**), or you press **Check now**: asks for the newest release. |
 | `github.com` | GitHub | The same: the release page when the API's hourly limit is used up, and the download. |
 | `release-assets.githubusercontent.com` | GitHub | An update is installed: GitHub sends the download from here. |
 | `plex.tv` | Plex | Signing in to Plex, while signed in (your servers), and signing out (ends the sign-in on Plex's side). |

@@ -113,7 +113,7 @@ var Sections = []Section{
 		{Key: "hideFiles", Type: KindLines, Label: "Never show these files", Help: "One entry per line. A file is hidden when its path contains the entry (any case), for example a folder name such as Private. Use * and ? as wildcards, for example *.xyz. A hidden file shows no status at all and is not looked up. For Plex, Jellyfin and Emby it is also matched against the file's path on the server and the Plex library's name, so an entry such as Kids hides a whole library; for Stremio, against the title."},
 		{Key: "pauseClearMinutes", Type: KindInt, Label: "Clear my status when paused for (minutes)", Help: "0 keeps it until you resume (default 30). It comes back when you play again.", Min: ip(0), Max: ip(1440)},
 		{Type: KindHeading, Label: "What online services see"},
-		{Key: "showArtwork", Type: KindBool, Label: "Look up cover art and titles online", Help: "Turn off to stay completely offline: nothing about what you watch is sent anywhere."},
+		{Key: "showArtwork", Type: KindBool, Label: "Look up cover art and titles online", Help: "Turn off to stop all lookups: no title is sent to a catalog."},
 		{Key: "disabledSources", Type: KindSources, Label: "Services that may see your titles", Help: "The title from the file name goes to these services to find covers and details. A service that is off is never contacted.", Sources: core.Sources},
 	}},
 	{ID: "advanced", Title: "Advanced", Fields: []Field{

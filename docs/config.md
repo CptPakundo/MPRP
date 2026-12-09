@@ -138,7 +138,7 @@ If a title still has no cover, the log says what each source returned. Then add 
 | `hideTitle` | `false` | **Hide what I'm watching:** only "Watching a video" with the progress bar; no title, cover, episode or buttons, nothing looked up, no title in the log. Also in the tray and menu bar menu. |
 | `hideFiles` | `[]` | **Never show these files:** a listed file shows no status and is not looked up. [How entries match](#hidefiles). |
 | `pauseClearMinutes` | `30` | **Clear my status when paused for (minutes)** (0 = never). It comes back when you play again, seek, or turn this off. |
-| `showArtwork` | `true` | **Look up cover art and titles online.** `false` stays completely offline (also no episode-title lookups). |
+| `showArtwork` | `true` | **Look up cover art and titles online.** `false` stops every lookup (also no episode titles); the update check has its own switch. |
 | `disabledSources` | `[]` | **Services that may see your titles:** the services that must never be contacted, whatever the source lists say. Ids: `tmdb`, `imdb`, `cinemeta`, `tvmaze`, `anilist`, `kitsu`, `jikan` (MyAnimeList), `wikipedia`, `bulbapedia`. The window shows a switch for each. |
 
 ### hideFiles

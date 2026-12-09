@@ -56,6 +56,9 @@ func TestTrayTooltip(t *testing.T) {
 		{engine.Status{Running: true, Discord: "connected"}, "MPRP - No player found"},
 		{engine.Status{Running: true, Discord: "connected", PlayerAnswers: true}, "MPRP - Nothing playing"},
 		{engine.Status{Running: true, Discord: "waiting"}, "MPRP - Waiting for Discord"},
+		{engine.Status{Running: true, Discord: "connected", PlayerAnswers: true, Hidden: true}, "MPRP - On your Never show list"},
+		{engine.Status{Running: true, Discord: "standby", PlayerAnswers: true, Hidden: true}, "MPRP - On your Never show list"},
+		{engine.Status{Hidden: true}, "MPRP - Not showing on Discord"},
 		{engine.Status{Running: true, NowPlaying: &long}, ("MPRP - " + long)[:62]},
 	} {
 		if got := trayTooltip(c.s); got != c.want {
