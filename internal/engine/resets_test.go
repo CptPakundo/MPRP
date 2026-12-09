@@ -12,8 +12,8 @@ import (
 	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
-// The resets of the link mode and the send wait, each where it is reset and only there (development.md "The
-// engine's state", rules 5 and 6).
+// The resets of the engine's run state: the table of what each place resets (TestResetTable), and the link mode and
+// the send wait, each reset where it is and only there (development.md "The engine's state", rules 5 and 6).
 
 // linkedMovie plays a movie a fake Cinemeta knows (so the status carries links), with the player returned.
 func linkedMovie(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
@@ -154,4 +154,92 @@ func TestSettingsChangeKeepsTheSendWait(t *testing.T) {
 			return s.NowPlaying != nil && s.LastError == nil
 		})
 	})
+}
+
+// resetTable is what each place that resets the engine's run state does to each field today (development.md "The
+// engine's state"): kept, reset (to its zero value) or new (another value), in the columns of engine.ResetSites:
+//
+//	start, stop, rest (its start), players (a settings change that reaches them), discord (one that reaches it),
+//	idle (the check's clear when nothing plays), lost (a lost Discord connection), login (one that worked)
+//
+// Kept on purpose: the counters (discord and settings generation), never reset; the stats' video (a video counts
+// once); over a stop, the Discord failure notes (until the next start) and the last error (Status shows it while
+// stopped). Recorded as they are, though no reason is written down: why and match are read only while now playing is
+// set; the check's bar text is compared with the next one, and a new run sends anyway (its prev is reset); start
+// keeps the pause flag, which the stop before it reset. match is reset nowhere.
+var resetTable = map[string]string{
+	//                         start stop  rest  play  disc  idle  lost  login
+	"run":                    "new   reset kept  kept  kept  kept  kept  kept",
+	"discord connection":     "kept  reset kept  kept  reset kept  reset new",
+	"discord ready":          "kept  reset kept  kept  reset kept  reset new",
+	"discord connecting":     "kept  reset kept  kept  reset kept  kept  reset",
+	"discord failure logged": "reset kept  kept  kept  reset kept  kept  reset",
+	"discord refused":        "reset kept  kept  kept  reset kept  kept  reset",
+	"discord generation":     "kept  kept  kept  kept  new   kept  kept  kept",
+	"link mode file":         "reset kept  kept  kept  reset kept  kept  kept",
+	"link mode basic":        "reset kept  kept  kept  reset kept  kept  kept",
+	"link mode no links":     "reset kept  kept  kept  reset kept  kept  kept",
+	"send failures":          "reset kept  kept  kept  reset kept  kept  reset",
+	"send wait until":        "reset kept  kept  kept  reset kept  kept  reset",
+	"status up":              "reset reset reset kept  reset reset reset kept",
+	"idle cleared at":        "reset kept  kept  kept  kept  kept  kept  kept",
+	"idle clear stuck":       "reset kept  kept  kept  kept  kept  kept  kept",
+	"cover finder":           "new   kept  kept  kept  kept  kept  kept  kept",
+	"check player":           "reset kept  reset kept  kept  kept  kept  kept",
+	"check missed":           "reset kept  kept  kept  kept  kept  kept  kept",
+	"check live":             "reset kept  kept  kept  kept  kept  kept  kept",
+	"check prev":             "reset reset reset kept  kept  reset kept  kept",
+	"check resend":           "reset reset kept  new   new   reset kept  new",
+	"check bar shown":        "kept  kept  kept  kept  kept  kept  kept  kept",
+	"pause paused":           "kept  reset reset kept  kept  reset kept  kept",
+	"pause since":            "reset reset reset kept  kept  reset kept  kept",
+	"pause cleared":          "reset reset reset kept  kept  reset kept  kept",
+	"recheck file":           "reset kept  kept  kept  kept  kept  kept  kept",
+	"recheck at":             "reset kept  kept  kept  kept  kept  kept  kept",
+	"recheck tries":          "reset kept  kept  kept  kept  kept  kept  kept",
+	"web player problem":     "reset kept  reset reset kept  kept  kept  kept",
+	"remotes":                "reset reset reset reset kept  kept  kept  kept",
+	"remotes stop":           "reset reset reset reset kept  kept  kept  kept",
+	"player watch stop":      "new   reset kept  new   kept  kept  kept  kept",
+	"share watch stop":       "new   reset kept  kept  kept  kept  kept  kept",
+	"settings generation":    "kept  kept  kept  new   new   kept  kept  kept",
+	"resting":                "reset reset new   kept  kept  kept  kept  kept",
+	"now playing":            "reset reset reset kept  kept  reset kept  kept",
+	"why":                    "reset kept  kept  kept  kept  kept  kept  kept",
+	"match":                  "kept  kept  kept  kept  kept  kept  kept  kept",
+	"preview":                "reset reset reset kept  reset reset reset kept",
+	"last error":             "reset kept  kept  kept  kept  reset kept  reset",
+	"hidden":                 "reset reset reset kept  kept  reset kept  kept",
+	"stats tick":             "kept  reset reset kept  kept  kept  kept  kept",
+	"stats video":            "kept  kept  kept  kept  kept  kept  kept  kept",
+	"stats video found":      "kept  kept  kept  kept  kept  kept  kept  kept",
+}
+
+// Start, stop, rest, a settings change and the other places that reset the run state reset exactly what they did:
+// a field that is no longer reset can bring back a stale status, and one reset where it was kept loses what the
+// window shows.
+func TestResetTable(t *testing.T) {
+	t.Parallel()
+	got := engine.ResetOutcomes()
+	for name, row := range resetTable {
+		want := strings.Fields(row)
+		if len(want) != len(engine.ResetSites) {
+			t.Fatalf("%s: %d columns, want %d", name, len(want), len(engine.ResetSites))
+		}
+		g, ok := got[name]
+		if !ok {
+			t.Errorf("%s: not a field of the table (export_test.go)", name)
+			continue
+		}
+		for i, site := range engine.ResetSites {
+			if g[i] != want[i] {
+				t.Errorf("%s at %s: %s, want %s", name, site, g[i], want[i])
+			}
+		}
+	}
+	for name := range got {
+		if _, ok := resetTable[name]; !ok {
+			t.Errorf("%s: missing from the table", name)
+		}
+	}
 }
