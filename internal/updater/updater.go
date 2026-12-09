@@ -306,17 +306,50 @@ func decodeRelease(body io.Reader, current string) (*Info, error) {
 	return info, nil
 }
 
+// How a file operation of Swap or Restore that another process holds for a moment is retried. A scan of a program
+// that has just started or been written lets go within a fraction of a second; 10 tries 200 ms apart (about 2 seconds
+// in all) cover that with room to spare, and still fail fast enough when something really holds the file.
+const (
+	lockTries = 10
+	lockWait  = 200 * time.Millisecond
+)
+
+// The file operations of Swap and Restore, the lock check and the pause between tries; tests replace them.
+var (
+	renameFile  = os.Rename
+	removeFile  = os.Remove
+	isTransient = isLockError
+	pause       = time.Sleep
+)
+
+// retryLocked runs op, and again after lockWait while it fails with a transient lock, up to lockTries times in all.
+// Any other error, or the last one, is returned at once.
+func retryLocked(op func() error) error {
+	for try := 1; ; try++ {
+		err := op()
+		if err == nil || try == lockTries || !isTransient(err) {
+			return err
+		}
+		pause(lockWait)
+	}
+}
+
+func moveFile(from, to string) error {
+	return retryLocked(func() error { return renameFile(from, to) })
+}
+
 // Swap puts the new program file next in exe's place and keeps the running one as exe + ".old" (Windows lets a
 // running program's file be renamed). The caller starts the new copy; until that copy has shown that it runs, Restore
 // can put the old one back.
 func Swap(exe, next string) error {
 	old := exe + ".old"
-	_ = os.Remove(old) // leftover from a previous update; if it is still locked the rename below fails loudly
-	if err := os.Rename(exe, old); err != nil {
+	// a leftover from a previous update; if it stays locked, the rename below fails loudly
+	_ = retryLocked(func() error { return removeFile(old) })
+	if err := moveFile(exe, old); err != nil {
 		return err
 	}
-	if err := os.Rename(next, exe); err != nil {
-		_ = os.Rename(old, exe)
+	if err := moveFile(next, exe); err != nil {
+		_ = moveFile(old, exe)
 		return err
 	}
 	return nil
@@ -329,12 +362,12 @@ func Restore(exe string) error {
 	if _, err := os.Stat(old); err != nil {
 		return err
 	}
-	_ = os.Remove(exe + ".new")
-	if err := os.Rename(exe, exe+".new"); err != nil {
+	_ = retryLocked(func() error { return removeFile(exe + ".new") })
+	if err := moveFile(exe, exe+".new"); err != nil {
 		return err
 	}
-	if err := os.Rename(old, exe); err != nil {
-		_ = os.Rename(exe+".new", exe) // better the new file than none
+	if err := moveFile(old, exe); err != nil {
+		_ = moveFile(exe+".new", exe) // better the new file than none
 		return err
 	}
 	return nil
