@@ -89,8 +89,8 @@ rather than in a public issue. There is no guaranteed response time or fix, but 
 An update is checked against the `.sha256` file published in the same release, and installed only when the download
 matches it. That is not a signature and not the build record described below: the program does not verify either. So
 whoever can publish a release in the repository the program updates from decides what installs, and so does a user who
-points `updateRepo` (a setting in `config.json`) at another repository. Reducing this trust (a signed release
-manifest, immutable releases) is an open decision in the
+points `updateRepo` (a setting in `config.json`) at another repository. Reducing this trust further (a signed release
+manifest) is an open decision in the
 [roadmap](docs/roadmap.md#3-updates-you-can-trust-without-a-personal-signature).
 
 ## Checking a download

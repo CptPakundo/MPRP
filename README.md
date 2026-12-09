@@ -4,7 +4,7 @@
 
 # MPRP
 
-<sub>Media Player Rich Presence (formerly MPCvibedRPC)</sub>
+<sub>Media Player Rich Presence</sub>
 
 **Show what you're watching on Discord.**<br>
 A tiny app that turns what your video player plays into a Discord status: the title, the episode, the cover and a

@@ -77,6 +77,8 @@ version and the maintainer's go-ahead.
       file to `MPRP.exe`, about a minute after it started).
    8. **A draft that fails** stays a draft (nobody's updater sees it): fix, then delete the draft and the tag, or
       publish it by hand once checked.
+      Releases are immutable: once public, a release and its tag can no longer be deleted and retagged, so a defect
+      found after that means a new version ([why](decisions.md#releases)).
 4. **Read the `verify` job's log** (`gh run view --log`) and report. Nothing needs re-running locally after a release.
 5. **Repository details.** A release with new features also updates the repository description and topics
    (`gh repo edit --description ... --add-topic ...`) so they name every player and system the program supports.
