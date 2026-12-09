@@ -45,7 +45,7 @@ func TestLoginItemContent(t *testing.T) {
 	if strings.Contains(plist, "MPRP_HOME") {
 		t.Error("no data folder of its own, no environment")
 	}
-	if v, err := parsePlist(strings.NewReader(plist)); err != nil || v.(map[string]any)["RunAtLoad"] != true {
+	if v, err := ParsePlist(strings.NewReader(plist)); err != nil || v.(map[string]any)["RunAtLoad"] != true {
 		t.Errorf("the plist must be readable: %v %v", v, err)
 	}
 	// odd characters are escaped
@@ -53,7 +53,7 @@ func TestLoginItemContent(t *testing.T) {
 	if !strings.Contains(plist, "A &amp; B &lt;x&gt;") || !strings.Contains(plist, "<key>MPRP_HOME</key>") {
 		t.Errorf("escaping:\n%s", plist)
 	}
-	if v, err := parsePlist(strings.NewReader(plist)); err != nil {
+	if v, err := ParsePlist(strings.NewReader(plist)); err != nil {
 		t.Errorf("escaped plist unreadable: %v", err)
 	} else if args := v.(map[string]any)["ProgramArguments"].([]any); args[0] != "/Apps/A & B <x>/MPRP" {
 		t.Errorf("program: %v", args)
@@ -180,7 +180,7 @@ func TestReadIINA(t *testing.T) {
 	if s := readIINA([]byte("not a plist")); s.Advanced || s.Options != nil {
 		t.Errorf("garbage: %+v", s)
 	}
-	v, err := parsePlist(strings.NewReader(string(iinaWith(false))))
+	v, err := ParsePlist(strings.NewReader(string(iinaWith(false))))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -8,9 +8,9 @@ import (
 	"strings"
 )
 
-// parsePlist reads an XML property list (what macOS's "defaults export" writes) into Go values: map[string]any for a
+// ParsePlist reads an XML property list (what macOS's "defaults export" writes) into Go values: map[string]any for a
 // dict, []any for an array, string, bool, int64 and float64. Data and dates are kept as their text.
-func parsePlist(r io.Reader) (any, error) {
+func ParsePlist(r io.Reader) (any, error) {
 	d := xml.NewDecoder(r)
 	d.Strict = false
 	for {

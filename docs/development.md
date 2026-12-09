@@ -148,7 +148,7 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 | `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules) and the playback position between reports (`Position`, Plex and Jellyfin) |
 | `capture` | whether Discord shares the screen (Windows, read-only; see [The stream title](#the-stream-title)) |
 | `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
-| `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy) |
+| `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error and its output |
 | `discord` | Discord's local IPC protocol |
 | `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); a regex engine with JavaScript semantics that the matching rules rely on |
 | `store`, `jsonx` | `config.json`, the window's layout and the field kinds (`schema.go`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer that keeps key order and unknown keys and prints numbers like JavaScript |
@@ -164,14 +164,14 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 |---|---|
 | `tray.go` (`TrayOptions`, the menu bar icon's drawing), `tray_windows.go`, `tray_other.go` | the tray (Windows), the menu bar icon (macOS) and the stand-in for the other systems |
 | `win32_windows.go` | every Win32 function the package calls (the DLLs and their procs) and the numbers and structures more than one Windows file uses; a number only one feature uses stays in that feature's file |
-| `run.go` | helper commands without a console, the running players, system details for diagnostics |
+| `run.go` | the running players and system details for diagnostics |
 | `macapp_darwin.go` | macOS (cgo only): the menu bar icon, the settings window (WebKit) and the notifications (`UNUserNotificationCenter`, only as an app bundle) |
 | `window.go`, `browser.go`, `browser_windows.go` | the window's browser, opening a URL or folder |
 | `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
 | `taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed). `taskbar_windows.go` is the hook thread and its message loop, `iconkeeper_windows.go` what the keeping does with each event (every Windows call given to it, so tests use fakes), `windowicons_windows.go` the identity and the icons it sets |
 | `autostart*.go` | start at login: the registry's Run key, a LaunchAgent, XDG autostart (`autostart_unix.go`), carrying an entry of the former name over (`MigrateAutoStart`), and following the program file's rename (`FollowRename`) |
 | `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
-| `playersetup.go` (`SetUpPlayers`), `setup_unix.go`, `mpvconf.go`, `vlcconf.go` | **Set up the player connection** |
+| `playersetup.go` (`SetUp`), `setup_unix.go`, `mpvconf.go`, `vlcconf.go` | **Set up the player connection** |
 
 ### System-specific code
 1. **Choose by feature.** Something every system does has one untagged entry point that picks the system once, at its
@@ -309,7 +309,7 @@ reads what plays.
   2026-11-21) and the new one none; the player logos, the MPC family's too, are fetched from `docs/players` (below).
 
 ### Set up the player connection
-`winsys.SetUpPlayers`:
+`winsys.SetUp`:
 - **MPC-HC, MPC-BE:** web interface on (registry and ini; they are closed and reopened after the user confirms), and
   this-PC-only when the button switches it on.
 - **mpv:** `input-ipc-server` in the `mpv.conf` it reads (a name the user set is kept and adopted).

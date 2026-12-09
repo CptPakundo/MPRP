@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 // FocusWindow reports false: only Windows can find the browser window of the settings by its profile. The caller
@@ -42,7 +44,7 @@ func CloseWindowBrowser(profileDir string) int {
 		return 0
 	}
 	n := 0
-	for _, pid := range profilePids(run("ps", "-axww", "-o", "pid=,args=").stdout, profileDir, os.Getpid()) {
+	for _, pid := range profilePids(proc.Run("ps", "-axww", "-o", "pid=,args=").Stdout, profileDir, os.Getpid()) {
 		if syscall.Kill(pid, syscall.SIGTERM) == nil {
 			n++
 		}

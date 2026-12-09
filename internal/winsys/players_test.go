@@ -166,15 +166,15 @@ func TestSetUpVlcLeftAlone(t *testing.T) {
 
 // What the window receives: the exact bytes, without the password, and the empty answer without the optional parts.
 func TestSetupResultJSON(t *testing.T) {
-	full := SetupResult{OK: true, NeedsClose: true, Message: "Sample.", Edited: []string{"a.conf", "b.conf"}, MpvPipe: "samplepipe",
+	full := Result{OK: true, NeedsClose: true, Message: "Sample.", Edited: []string{"a.conf", "b.conf"}, MpvPipe: "samplepipe",
 		VlcPort: 8081, VlcPassword: "never-sent", IinaPipe: "iinapipe", SettingsChanged: true}
 	for _, c := range []struct {
 		name string
-		r    SetupResult
+		r    Result
 		want string
 	}{
 		{"full", full, `{"ok":true,"needsClose":true,"message":"Sample.","edited":["a.conf","b.conf"],"mpvPipe":"samplepipe","vlcPort":8081,"iinaPipe":"iinapipe","settingsChanged":true}`},
-		{"empty", SetupResult{}, `{"ok":false,"message":""}`},
+		{"empty", Result{}, `{"ok":false,"message":""}`},
 	} {
 		b, err := json.Marshal(c.r)
 		if err != nil {

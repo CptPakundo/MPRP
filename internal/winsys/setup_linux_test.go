@@ -23,7 +23,7 @@ func TestSetUpPlayersLinux(t *testing.T) {
 	const mpris = "VLC, Celluloid, Haruna, SMPlayer and the other video players that offer MPRIS need no setup."
 
 	if !onPath("mpv") { // a runner with mpv installed counts as having mpv
-		r := SetUpPlayers(13579, true, "samplepipe", 8081, "", "")
+		r := SetUp(Request{Port: 13579, MayClose: true, MpvPipe: "samplepipe", VlcPort: 8081})
 		if !r.OK || r.Message != mpris || len(r.Edited) != 0 || r.MpvPipe != "" || r.NeedsClose {
 			t.Errorf("without mpv: %+v", r)
 		}
@@ -36,8 +36,8 @@ func TestSetUpPlayersLinux(t *testing.T) {
 	if err := os.MkdirAll(filepath.Dir(conf), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	r := SetUpPlayers(13579, true, "samplepipe", 8081, "", "")
-	want := SetupResult{OK: true, Edited: []string{conf}, MpvPipe: "samplepipe",
+	r := SetUp(Request{Port: 13579, MayClose: true, MpvPipe: "samplepipe", VlcPort: 8081})
+	want := Result{OK: true, Edited: []string{conf}, MpvPipe: "samplepipe",
 		Message: "mpv set up (mpv.conf); it takes effect the next time mpv starts. " + mpris}
 	if !reflect.DeepEqual(r, want) {
 		t.Errorf("with an mpv folder:\n got  %+v\n want %+v", r, want)

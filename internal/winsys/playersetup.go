@@ -21,8 +21,20 @@ const (
 	closeForceWait = 3 * time.Second
 )
 
-// SetupResult is the answer of SetUpPlayers.
-type SetupResult struct {
+// Request is what SetUp is asked to do, from the settings: the port MPC-HC and MPC-BE answer on, whether open players
+// may be closed for a moment, the IPC name for mpv (empty skips mpv), VLC's web interface port and password (used
+// unless VLC already has its own), and IINA's connection (macOS).
+type Request struct {
+	Port        int
+	MayClose    bool
+	MpvPipe     string
+	VlcPort     int
+	VlcPassword string
+	IinaPipe    string
+}
+
+// Result is the answer of SetUp.
+type Result struct {
 	OK         bool     `json:"ok"`
 	NeedsClose bool     `json:"needsClose,omitempty"`
 	Message    string   `json:"message"`
@@ -115,7 +127,7 @@ func (p player) installed(running []string, inis []string) bool {
 		}
 	}
 	if parts := strings.Split(p.regKey, `\`); len(parts) >= 3 {
-		return run("reg", "query", strings.Join(parts[:3], `\`)).ok
+		return proc.Run("reg", "query", strings.Join(parts[:3], `\`)).OK
 	}
 	return false
 }
@@ -148,54 +160,54 @@ var (
 // setupLock lets one player setup run at a time (Windows and the other systems alike).
 var setupLock sync.Mutex
 
-// SetUpPlayers switches the web interface of MPC-HC and MPC-BE on (whichever is installed), sets mpv up to
-// accept our connection (mpvPipe; empty skips mpv) and switches VLC's web interface on (vlcPort, vlcPassword: used
-// unless VLC already has its own). MPC-HC, MPC-BE and VLC rewrite their settings when they exit, so they have to be
-// closed while those change (VLC only when something changes); without mayClose the caller is told (needsClose) and
-// can ask the user. mpv is never closed: it reads mpv.conf when it next starts. MPC-QT needs nothing. On macOS and
-// Linux, setUpUnix does the same for the players there (iinaPipe: IINA's connection on macOS).
+// SetUp switches the web interface of MPC-HC and MPC-BE on (whichever is installed), sets mpv up to accept our
+// connection (r.MpvPipe; empty skips mpv) and switches VLC's web interface on (r.VlcPort, r.VlcPassword: used unless
+// VLC already has its own). MPC-HC, MPC-BE and VLC rewrite their settings when they exit, so they have to be closed
+// while those change (VLC only when something changes); without r.MayClose the caller is told (needsClose) and can ask
+// the user. mpv is never closed: it reads mpv.conf when it next starts. MPC-QT needs nothing. On macOS and Linux,
+// setUpUnix does the same for the players there (r.IinaPipe: IINA's connection on macOS).
 //
 // The steps run in this order: look for the running players, close them, set up MPC-HC and MPC-BE, reopen them, set
 // up mpv, set up VLC (and reopen it), and word the result.
-func SetUpPlayers(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword string, iinaPipe string) SetupResult {
+func SetUp(r Request) Result {
 	// A double click sends two requests: a second setup would close and reopen the players again and write the same
 	// files at the same time.
 	if !setupLock.TryLock() {
-		return SetupResult{Message: "Player setup is already running. Wait a moment and look at the result."}
+		return Result{Message: "Player setup is already running. Wait a moment and look at the result."}
 	}
 	defer setupLock.Unlock()
 	if !IsWindows {
-		return setUpUnix(port, mayClose, mpvPipe, vlcPort, vlcPassword, iinaPipe)
+		return setUpUnix(r)
 	}
 	exes := runningPlayers()
 	others := runningExes(otherPlayers)
 	vlcAt := findVlc(others)
 	closeVlc := vlcAt.file != "" && !vlcReady(vlcAt.text) && len(vlcAt.exes) > 0
-	if (len(exes) > 0 || closeVlc) && !mayClose {
-		return SetupResult{NeedsClose: true, Message: openPlayersMessage(len(exes) > 0, closeVlc)}
+	if (len(exes) > 0 || closeVlc) && !r.MayClose {
+		return Result{NeedsClose: true, Message: openPlayersMessage(len(exes) > 0, closeVlc)}
 	}
 	if !closeVlc {
 		vlcAt.exes = nil // left alone
 	}
 	closePlayers(exes, &vlcAt)
-	mpc := setUpMpcFamily(exes, port)
+	mpc := setUpMpcFamily(exes, r.Port)
 	reopenPlayers(exes)
 
 	// MPC-QT needs nothing (its own connection is always on); mpv needs input-ipc-server in mpv.conf
-	mpv, qtFound := setUpMpv(others, mpvPipe)
+	mpv, qtFound := setUpMpv(others, r.MpvPipe)
 	edited := mpc.edited
 	if mpv.Edited != "" {
 		edited = append(edited, mpv.Edited)
 	}
 
 	// VLC needs its web interface on (extraintf=http) with a password, in the vlcrc it reads
-	vlc := setUpVlc(vlcAt, vlcPort, vlcPassword)
+	vlc := setUpVlc(vlcAt, r.VlcPort, r.VlcPassword)
 	if vlc.Edited != "" {
 		edited = append(edited, vlc.Edited)
 	}
 
-	message, ok := describeSetup(port, mpc, len(exes) > 0, mpv, vlc, qtFound)
-	return SetupResult{OK: ok, Message: message, Edited: edited, MpvPipe: mpv.Using, VlcPort: vlc.Port, VlcPassword: vlc.Password}
+	message, ok := describeSetup(r.Port, mpc, len(exes) > 0, mpv, vlc, qtFound)
+	return Result{OK: ok, Message: message, Edited: edited, MpvPipe: mpv.Using, VlcPort: vlc.Port, VlcPassword: vlc.Password}
 }
 
 // vlcSpot is the VLC found on this PC before the setup: its running programs, the vlcrc it reads and that file's text.
@@ -256,7 +268,7 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 			procs = append(procs, vlcPlayer.procs...)
 		}
 		for _, n := range procs {
-			run("taskkill", "/IM", n+".exe")
+			proc.Run("taskkill", "/IM", n+".exe")
 		}
 		stillOpen := func() bool {
 			return len(runningPlayers()) > 0 || (len(vlc.exes) > 0 && len(runningExes([]player{vlcPlayer})) > 0)
@@ -264,7 +276,7 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 		// The players write their settings while they exit, so a slow exit gets time before it is forced.
 		if !waitUntilGone(stillOpen, closeCheckStep, closeGraceWait) {
 			for _, n := range procs {
-				run("taskkill", "/F", "/IM", n+".exe")
+				proc.Run("taskkill", "/F", "/IM", n+".exe")
 			}
 			waitUntilGone(stillOpen, closeCheckStep, closeForceWait)
 		}
@@ -327,11 +339,11 @@ func setUpMpcFamily(exes []string, port int) mpcSetup {
 				}
 			}
 		}
-		a := run("reg", "add", p.regKey, "/v", p.enableKey, "/t", "REG_DWORD", "/d", "1", "/f")
-		b := run("reg", "add", p.regKey, "/v", p.portKey, "/t", "REG_DWORD", "/d", prt, "/f")
-		ok = ok && a.ok && b.ok
+		a := proc.Run("reg", "add", p.regKey, "/v", p.enableKey, "/t", "REG_DWORD", "/d", "1", "/f")
+		b := proc.Run("reg", "add", p.regKey, "/v", p.portKey, "/t", "REG_DWORD", "/d", prt, "/f")
+		ok = ok && a.OK && b.OK
 		if !wasOn {
-			if run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f").ok {
+			if proc.Run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f").OK {
 				locked = true
 			} else {
 				ok = false // switched on, but maybe for the whole network: the result must not read as all done
@@ -449,11 +461,11 @@ func describeSetup(port int, mpc mpcSetup, mpcReopened bool, mpv mpvResult, vlc 
 
 // regDword reads a REG_DWORD value (-1 when it is not there).
 func regDword(key, name string) int {
-	r := run("reg", "query", key, "/v", name)
-	if !r.ok {
+	r := proc.Run("reg", "query", key, "/v", name)
+	if !r.OK {
 		return -1
 	}
-	return parseRegDword(r.stdout)
+	return parseRegDword(r.Stdout)
 }
 
 // parseRegDword finds the number in reg.exe's answer ("    EnableWebServer    REG_DWORD    0x1").

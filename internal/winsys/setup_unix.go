@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/pipe"
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 // "Set up the player connection" on macOS and Linux. There is no MPC-HC or MPC-BE there. mpv gets input-ipc-server
@@ -28,7 +29,7 @@ const (
 	vlcKillSettle = time.Second
 )
 
-func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword string, iinaPipe string) SetupResult {
+func setUpUnix(r Request) Result {
 	mac := runtime.GOOS == "darwin"
 	home, _ := os.UserHomeDir()
 
@@ -45,16 +46,16 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 		}
 	}
 	closeVlc := vlcFile != "" && !vlcReady(vlcText) && len(vlcExes) > 0
-	if closeVlc && !mayClose {
-		return SetupResult{NeedsClose: true, Message: "VLC is open and has to be closed for a moment (it will reopen)."}
+	if closeVlc && !r.MayClose {
+		return Result{NeedsClose: true, Message: "VLC is open and has to be closed for a moment (it will reopen)."}
 	}
 	if closeVlc {
-		run("osascript", "-e", `tell application id "org.videolan.vlc" to quit`)
+		proc.Run("osascript", "-e", `tell application id "org.videolan.vlc" to quit`)
 		for i := 0; i < vlcQuitTries && len(runningExes([]player{vlcPlayer})) > 0; i++ {
 			time.Sleep(vlcQuitStep)
 		}
 		if len(runningExes([]player{vlcPlayer})) > 0 {
-			run("pkill", "-x", "VLC")
+			proc.Run("pkill", "-x", "VLC")
 			time.Sleep(vlcKillSettle)
 		}
 		if b, err := os.ReadFile(vlcFile); err == nil {
@@ -64,7 +65,7 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 
 	ok := true
 	var parts, edited []string
-	mpv := enableMpvIPC(mpvPipe, nil)
+	mpv := enableMpvIPC(r.MpvPipe, nil)
 	if mpv.Message != "" {
 		parts = append(parts, mpv.Message)
 		ok = ok && mpv.OK
@@ -75,7 +76,7 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 
 	var iina iinaResult
 	if mac {
-		iina = enableIINA(home, iinaPipe)
+		iina = enableIINA(home, r.IinaPipe)
 		if iina.Message != "" {
 			parts = append(parts, iina.Message)
 			ok = ok && iina.OK
@@ -87,7 +88,7 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 
 	var vlc vlcResult
 	if vlcFile != "" {
-		vlc = enableVlcHTTP(vlcFile, vlcText, vlcPort, vlcPassword)
+		vlc = enableVlcHTTP(vlcFile, vlcText, r.VlcPort, r.VlcPassword)
 		if vlc.Edited != "" {
 			edited = append(edited, vlc.Edited)
 			if closeVlc {
@@ -97,7 +98,7 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 			}
 		}
 		if closeVlc {
-			run("open", "-b", "org.videolan.vlc")
+			proc.Run("open", "-b", "org.videolan.vlc")
 		}
 		parts = append(parts, vlc.Message)
 		ok = ok && vlc.OK
@@ -112,7 +113,7 @@ func setUpUnix(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword
 		parts = append(parts, "No player that needs setting up was found (mpv, IINA or VLC).")
 		ok = false
 	}
-	return SetupResult{OK: ok, Message: strings.Join(parts, " "), Edited: edited, MpvPipe: mpv.Using,
+	return Result{OK: ok, Message: strings.Join(parts, " "), Edited: edited, MpvPipe: mpv.Using,
 		VlcPort: vlc.Port, VlcPassword: vlc.Password, IinaPipe: iina.Using}
 }
 
@@ -172,7 +173,7 @@ type iinaSettings struct {
 // readIINA reads IINA's settings from its exported property list.
 func readIINA(export []byte) iinaSettings {
 	var s iinaSettings
-	v, err := parsePlist(bytes.NewReader(export))
+	v, err := ParsePlist(bytes.NewReader(export))
 	if err != nil {
 		return s
 	}
@@ -203,7 +204,7 @@ func iinaPresent(home string, hasOwnSettings bool) bool {
 
 // hasSettings reports whether an exported property list holds any setting.
 func hasSettings(export []byte) bool {
-	v, err := parsePlist(bytes.NewReader(export))
+	v, err := ParsePlist(bytes.NewReader(export))
 	m, _ := v.(map[string]any)
 	return err == nil && len(m) > 0
 }
@@ -223,15 +224,15 @@ func planIINA(s iinaSettings, name string) (options [][]string, using string) {
 // and switches its advanced settings on, which IINA needs to use the option. IINA reads them when a player window
 // opens, so it is not closed: the user is told to reopen it.
 func enableIINA(home, name string) iinaResult {
-	export := run("defaults", "export", iinaDomain, "-")
+	export := proc.Run("defaults", "export", iinaDomain, "-")
 	// "defaults export" also succeeds, with an empty list, for an app that was never there
-	if !iinaPresent(home, export.ok && hasSettings([]byte(export.stdout))) {
+	if !iinaPresent(home, export.OK && hasSettings([]byte(export.Stdout))) {
 		return iinaResult{}
 	}
 	if name == "" {
 		return iinaResult{Message: "IINA is skipped: its connection name (Players tab) is empty."}
 	}
-	s := readIINA([]byte(export.stdout))
+	s := readIINA([]byte(export.Stdout))
 	options, using := planIINA(s, name)
 	if options == nil && s.Advanced {
 		return iinaResult{Message: "IINA was already set up (" + mpvIPCKey + "=" + using + ").", Using: using, OK: true}
@@ -239,10 +240,10 @@ func enableIINA(home, name string) iinaResult {
 	if options != nil && s.Odd {
 		return iinaResult{Message: "IINA: its mpv options could not all be read, so they were left alone. Add " + mpvIPCKey + "=" + pipe.Path(name) + " in IINA Settings > Advanced."}
 	}
-	if options != nil && !run("defaults", "write", iinaDomain, "userOptions", oldStylePlist(options)).ok {
+	if options != nil && !proc.Run("defaults", "write", iinaDomain, "userOptions", oldStylePlist(options)).OK {
 		return iinaResult{Message: "IINA: could not change its settings."}
 	}
-	if !s.Advanced && !run("defaults", "write", iinaDomain, "enableAdvancedSettings", "-bool", "true").ok {
+	if !s.Advanced && !proc.Run("defaults", "write", iinaDomain, "enableAdvancedSettings", "-bool", "true").OK {
 		return iinaResult{Message: "IINA: could not switch its advanced settings on."}
 	}
 	msg := "IINA set up (Settings > Advanced); it takes effect the next time IINA starts."

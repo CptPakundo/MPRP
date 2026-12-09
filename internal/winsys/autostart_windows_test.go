@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 // The registry read gives what `reg query` gave. Read-only: it only looks at values, and never writes.
@@ -14,14 +16,14 @@ func TestRegistryRunValueMatchesRegExe(t *testing.T) {
 		t.Error("a value that does not exist was found")
 	}
 	for _, name := range []string{"MPRP", "MPRP-test-no-such-value"} {
-		r := run("reg", "query", runKey, "/v", name)
+		r := proc.Run("reg", "query", runKey, "/v", name)
 		data, ok := registryRunValue(name)
-		if ok != r.ok {
-			t.Errorf("%s: registry read found=%v, reg query found=%v", name, ok, r.ok)
+		if ok != r.OK {
+			t.Errorf("%s: registry read found=%v, reg query found=%v", name, ok, r.OK)
 			continue
 		}
 		// the same data appears in reg's output (after the type), whatever the program is
-		if ok && !strings.Contains(r.stdout, data) {
+		if ok && !strings.Contains(r.Stdout, data) {
 			t.Errorf("%s: reg query output does not contain the value read from the registry", name)
 		}
 	}

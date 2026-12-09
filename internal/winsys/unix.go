@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 // The macOS and Linux versions of what run.go, playersetup.go and window.go do on Windows: the running players, the
@@ -34,8 +36,8 @@ var unixPlayers = []player{
 // unixRunningExes lists the running programs of the given players, as ps names them (a full path on macOS, the
 // program's name on Linux).
 func unixRunningExes(list []player) []string {
-	r := run("ps", "-axo", "comm=")
-	return matchExes(r.stdout, list)
+	r := proc.Run("ps", "-axo", "comm=")
+	return matchExes(r.Stdout, list)
 }
 
 // matchExes picks the lines of a process list that belong to one of the players.
@@ -59,7 +61,7 @@ func matchExes(psOut string, list []player) []string {
 // unixSystemInfo names the system without user or machine names: "macOS 15.1 (arm64)", "Ubuntu 24.04.1 LTS (amd64)".
 func unixSystemInfo() string {
 	if runtime.GOOS == "darwin" {
-		if v := strings.TrimSpace(run("sw_vers", "-productVersion").stdout); v != "" {
+		if v := strings.TrimSpace(proc.Run("sw_vers", "-productVersion").Stdout); v != "" {
 			return "macOS " + v + " (" + runtime.GOARCH + ")"
 		}
 	}
