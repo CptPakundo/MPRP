@@ -28,24 +28,35 @@ import (
 // engine has seen the event, so it cannot wait on the event instead.
 const eventDeadline = 30 * time.Second
 
-// settled waits for an event test's setup (Discord connected, the player watched, a status shown). The regular check
-// is a minute away, so one check that misses (a player's first answer late on a loaded machine, a first login to
-// Discord that fails) would hold the setup up past eventDeadline: the engine is asked to check again while the setup
-// is not there yet. The step under test (the pause) is never brought forward like this. On a failure the engine's
-// status and log are shown.
-func settled(t *testing.T, e *engine.Engine, l *logs, what string, f func() bool) {
+// setupStall is how long an event test's setup may stand still before the engine is asked to check again (settled).
+const setupStall = time.Second
+
+// settled waits for a step of an event test's setup (Discord connected, the player watched, a status shown). The
+// regular check is a minute away, so one check that misses (a player's first answer late on a loaded machine, a first
+// login to Discord that fails) would hold the setup up past eventDeadline: once the setup has stood still for
+// setupStall, the engine is asked to check again. A setup that goes through at once, the usual case, is never woken;
+// the step under test (the pause) never is, since a check brought forward then could show the pause without the event.
+func settled(t *testing.T, e *engine.Engine, what string, f func() bool) {
 	t.Helper()
-	t.Cleanup(func() {
-		if t.Failed() {
-			t.Logf("status: %+v\nlog:\n%s", e.Status(), strings.Join(l.list(), "\n"))
-		}
-	})
+	start := time.Now()
 	eventuallyWithin(t, eventDeadline, what, func() bool {
 		if f() {
 			return true
 		}
-		e.Wake()
+		if time.Since(start) >= setupStall {
+			e.Wake()
+		}
 		return false
+	})
+}
+
+// showOnFailure shows the engine's status, its log and how many connections watch the fake player when the test
+// fails: they tell a check that missed from a watch that did not connect, or connected twice.
+func showOnFailure(t *testing.T, e *engine.Engine, l *logs, watchers func() int) {
+	t.Cleanup(func() {
+		if t.Failed() {
+			t.Logf("status: %+v\nwatchers: %d\nlog:\n%s", e.Status(), watchers(), strings.Join(l.list(), "\n"))
+		}
 	})
 }
 
@@ -59,11 +70,12 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 	e, d, l := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}), func(cfg *core.Config, _ *engine.Options) {
 		cfg.PollInterval = 60000
 	})
+	showOnFailure(t, e, l, m.watchers)
 	e.Start()
 	// the first check finds mpv and connects to Discord; the next regular one would be a minute later
-	settled(t, e, l, "connected and watching", func() bool { return e.Status().Discord == "connected" && m.watchers() == 1 })
+	settled(t, e, "connected and watching", func() bool { return e.Status().Discord == "connected" && m.watchers() == 1 })
 	// the playing status goes out on its own: it must be sent before the pause, or it is taken for the pause's
-	settled(t, e, l, "playing shown", func() bool { return len(d.list()) > 0 && !isClear(d) && e.Status().NowPlaying != nil })
+	settled(t, e, "playing shown", func() bool { return len(d.list()) > 0 && !isClear(d) && e.Status().NowPlaying != nil })
 	n := len(d.list())
 
 	m.set("pause", true)
@@ -180,8 +192,9 @@ func TestKodiPauseShowsAtOnce(t *testing.T) {
 		cfg.PollInterval = 60000
 		o.KodiEvents = func() string { return k.ln.Addr().String() }
 	})
+	showOnFailure(t, e, l, k.connected)
 	e.Start()
-	settled(t, e, l, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })
+	settled(t, e, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })
 	n := len(d.list())
 	k.speed.Store(0)
 	k.notify("Player.OnPause")
@@ -214,7 +227,8 @@ func TestMPRISPauseShowsAtOnce(t *testing.T) {
 		}
 		return
 	}
-	settled(t, e, l, "connected and watching", func() bool { return e.Status().Discord == "connected" && bus.Watchers() == 1 })
+	showOnFailure(t, e, l, bus.Watchers)
+	settled(t, e, "connected and watching", func() bool { return e.Status().Discord == "connected" && bus.Watchers() == 1 })
 	n := len(d.list())
 	paused.Store(true)
 	bus.Emit(&dbus.Message{Serial: 9, Path: "/org/mpris/MediaPlayer2", Interface: "org.freedesktop.DBus.Properties", Member: "PropertiesChanged",
