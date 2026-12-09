@@ -24,30 +24,32 @@ func largeText(d *disc) any {
 
 func TestPlayerPipesPerSystem(t *testing.T) {
 	t.Parallel()
-	cfg := core.DefaultConfig()
-	names := func(cfg core.Config) map[string]string {
-		m := map[string]string{}
-		for _, p := range engine.PlayerPipes(cfg) {
-			m[p.Name] = p.Path
+	inBubble(t, func(t *testing.T) {
+		cfg := core.DefaultConfig()
+		names := func(cfg core.Config) map[string]string {
+			m := map[string]string{}
+			for _, p := range engine.PlayerPipes(cfg) {
+				m[p.Name] = p.Path
+			}
+			return m
 		}
-		return m
-	}
-	got := names(cfg)
-	if got["MPC-QT"] == "" || got["mpv"] != pipe.Path("mpvsocket") {
-		t.Errorf("MPC-QT and mpv are always asked: %v", got)
-	}
-	if runtime.GOOS == "darwin" {
-		if got["IINA"] != pipe.Path("iina-mpvsocket") {
-			t.Errorf("macOS asks IINA on its default name: %v", got)
+		got := names(cfg)
+		if got["MPC-QT"] == "" || got["mpv"] != pipe.Path("mpvsocket") {
+			t.Errorf("MPC-QT and mpv are always asked: %v", got)
 		}
-	} else if _, ok := got["IINA"]; ok {
-		t.Errorf("IINA is only asked on macOS: %v", got)
-	}
-	cfg.IinaPipe, cfg.MpvPipe = "", ""
-	got = names(cfg)
-	if _, ok := got["IINA"]; ok || len(got) != 1 {
-		t.Errorf("empty names switch mpv and IINA off: %v", got)
-	}
+		if runtime.GOOS == "darwin" {
+			if got["IINA"] != pipe.Path("iina-mpvsocket") {
+				t.Errorf("macOS asks IINA on its default name: %v", got)
+			}
+		} else if _, ok := got["IINA"]; ok {
+			t.Errorf("IINA is only asked on macOS: %v", got)
+		}
+		cfg.IinaPipe, cfg.MpvPipe = "", ""
+		got = names(cfg)
+		if _, ok := got["IINA"]; ok || len(got) != 1 {
+			t.Errorf("empty names switch mpv and IINA off: %v", got)
+		}
+	})
 }
 
 func TestIinaNamedAsItself(t *testing.T) {

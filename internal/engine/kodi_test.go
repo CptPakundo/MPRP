@@ -42,19 +42,21 @@ func withKodi(address, password string) testMod {
 
 func TestKodiPlayback(t *testing.T) {
 	t.Parallel()
-	k := newFakeKodi(t)
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"))
-	e.Start()
-	eventually(t, "Kodi shown", func() bool { s := e.Status(); return s.Player == "Kodi" && s.NowPlaying != nil })
-	if np := *e.Status().NowPlaying; !strings.Contains(np, "Sample Show") || !strings.Contains(np, "S01E02") {
-		t.Errorf("now playing %q", np)
-	}
-	if !l.has("Kodi's web server") || !l.has("Kodi detected.") {
-		t.Error("the log should name Kodi")
-	}
-	eventually(t, "sent", func() bool {
-		a := lastActivity(d)
-		return a != nil && a["name"] == "Sample Show" && a["details"] == "Episode title"
+	inBubble(t, func(t *testing.T) {
+		k := newFakeKodi(t)
+		e, d, l := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"))
+		e.Start()
+		eventually(t, "Kodi shown", func() bool { s := e.Status(); return s.Player == "Kodi" && s.NowPlaying != nil })
+		if np := *e.Status().NowPlaying; !strings.Contains(np, "Sample Show") || !strings.Contains(np, "S01E02") {
+			t.Errorf("now playing %q", np)
+		}
+		if !l.has("Kodi's web server") || !l.has("Kodi detected.") {
+			t.Error("the log should name Kodi")
+		}
+		eventually(t, "sent", func() bool {
+			a := lastActivity(d)
+			return a != nil && a["name"] == "Sample Show" && a["details"] == "Episode title"
+		})
 	})
 }
 

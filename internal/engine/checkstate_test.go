@@ -14,47 +14,51 @@ import (
 // one log that the stream ended (start resets the check's live).
 func TestRestartForgetsTheStreamForm(t *testing.T) {
 	t.Parallel()
-	var sharing atomic.Bool
-	sharing.Store(true)
-	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.Sharing = sharing.Load })
-	e.Start()
-	eventually(t, "the Playing status while the screen is shared", func() bool {
-		s := d.showing()
-		return len(s) == 1 && s[0]["type"] == nil && l.has("screen share began")
+	inBubble(t, func(t *testing.T) {
+		var sharing atomic.Bool
+		sharing.Store(true)
+		m := newMPC(t)
+		e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.Sharing = sharing.Load })
+		e.Start()
+		eventually(t, "the Playing status while the screen is shared", func() bool {
+			s := d.showing()
+			return len(s) == 1 && s[0]["type"] == nil && l.has("screen share began")
+		})
+		e.Stop()
+		sharing.Store(false)
+		e.Start()
+		eventually(t, "the Watching status after the restart", func() bool {
+			s := d.showing()
+			return len(s) == 1 && s[0]["type"] == float64(3)
+		})
+		if l.has("screen share ended") {
+			t.Errorf("the new run logged the end of the last run's stream:\n%v", l.list())
+		}
 	})
-	e.Stop()
-	sharing.Store(false)
-	e.Start()
-	eventually(t, "the Watching status after the restart", func() bool {
-		s := d.showing()
-		return len(s) == 1 && s[0]["type"] == float64(3)
-	})
-	if l.has("screen share ended") {
-		t.Errorf("the new run logged the end of the last run's stream:\n%v", l.list())
-	}
 }
 
 // A start forgets the last run's title rechecks: an episode shown without its title is asked about again in the new
 // run as in the first (start resets the check's recheck).
 func TestRestartAsksAgainForTheTitle(t *testing.T) {
 	t.Parallel()
-	m := newMPC(t)
-	e, d, _ := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *engine.Options) { o.RecheckAfter = []float64{1, 1, 1} })
-	cfg := e.Config()
-	cfg.ShowArtwork, cfg.ArtworkWaitMs = true, 50
-	e.EditConfig(func(c *core.Config) { *c = cfg })
-	e.EditOptions(func(o *engine.Options) { o.HTTPClient = &http.Client{Transport: newFailingCatalogs(t)} })
-	m.set(func(m *mpc) { m.file = "Sample.Show.S01E02.mkv"; m.filepath = `C:\Videos\Sample.Show.S01E02.mkv` })
-	advance(t, m)
-	sent := func() int { return len(d.list()) }
-	for _, run := range []string{"the first run", "the run after a restart"} {
-		e.Start()
-		eventually(t, run+": shown", func() bool { return len(d.showing()) == 1 && !isClear(d) })
-		first := sent()
-		eventually(t, run+": asked again three times", func() bool { return sent() >= first+3 })
-		e.Stop()
-	}
+	inBubble(t, func(t *testing.T) {
+		m := newMPC(t)
+		e, d, _ := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *engine.Options) { o.RecheckAfter = []float64{1, 1, 1} })
+		cfg := e.Config()
+		cfg.ShowArtwork, cfg.ArtworkWaitMs = true, 50
+		e.EditConfig(func(c *core.Config) { *c = cfg })
+		e.EditOptions(func(o *engine.Options) { o.HTTPClient = &http.Client{Transport: newFailingCatalogs(t)} })
+		m.set(func(m *mpc) { m.file = "Sample.Show.S01E02.mkv"; m.filepath = `C:\Videos\Sample.Show.S01E02.mkv` })
+		advance(t, m)
+		sent := func() int { return len(d.list()) }
+		for _, run := range []string{"the first run", "the run after a restart"} {
+			e.Start()
+			eventually(t, run+": shown", func() bool { return len(d.showing()) == 1 && !isClear(d) })
+			first := sent()
+			eventually(t, run+": asked again three times", func() bool { return sent() >= first+3 })
+			e.Stop()
+		}
+	})
 }
 
 // A check that asked the players under the settings before a change books nothing: the change's status goes out with
@@ -103,19 +107,21 @@ func advance(t *testing.T, m *mpc) {
 // between quiet clears (reclearEvery) is only for clears while nothing is shown.
 func TestStatusUpIsClearedAtOnceAfterAnEarlierClear(t *testing.T) {
 	t.Parallel()
-	const cleared = "Nothing playing - status cleared."
-	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.ReclearEvery = time.Hour })
-	advance(t, m)
-	e.Start()
-	for i, round := range []string{"first", "second"} {
-		eventually(t, round+": shown", func() bool { return e.Status().NowPlaying != nil && len(d.showing()) == 1 })
-		n := len(d.list())
-		m.set(func(m *mpc) { m.down = true })
-		eventually(t, round+": cleared", func() bool { return clears(d, n) >= 1 && len(d.showing()) == 0 && l.count(cleared) == i+1 })
-		m.set(func(m *mpc) { m.down = false })
-	}
-	if n := l.count(cleared); n != 2 {
-		t.Errorf("logged the clear %d times, want 2:\n%v", n, l.list())
-	}
+	inBubble(t, func(t *testing.T) {
+		const cleared = "Nothing playing - status cleared."
+		m := newMPC(t)
+		e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.ReclearEvery = time.Hour })
+		advance(t, m)
+		e.Start()
+		for i, round := range []string{"first", "second"} {
+			eventually(t, round+": shown", func() bool { return e.Status().NowPlaying != nil && len(d.showing()) == 1 })
+			n := len(d.list())
+			m.set(func(m *mpc) { m.down = true })
+			eventually(t, round+": cleared", func() bool { return clears(d, n) >= 1 && len(d.showing()) == 0 && l.count(cleared) == i+1 })
+			m.set(func(m *mpc) { m.down = false })
+		}
+		if n := l.count(cleared); n != 2 {
+			t.Errorf("logged the clear %d times, want 2:\n%v", n, l.list())
+		}
+	})
 }

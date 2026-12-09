@@ -266,13 +266,9 @@ func newTestEngine(t *testing.T, mods ...testMod) (*engine.Engine, *disc, *logs)
 	for _, mod := range mods {
 		mod(&cfg, &opts)
 	}
-	if b := bubbleOf(t); b != nil && opts.NewDiscord == nil { // in a bubble the fake Discord is on its network
+	if bubbleOf(t) != nil && opts.NewDiscord == nil { // in a bubble the fake Discord is on its network
 		paths := opts.DiscordPaths
-		opts.NewDiscord = func() *discord.Client {
-			c := discord.New(paths)
-			c.Dial = b.net.dialPath
-			return c
-		}
+		opts.NewDiscord = func() *discord.Client { return discordFor(t, paths) }
 	}
 	e := engine.New(cfg, opts)
 	t.Cleanup(e.Stop)
@@ -289,8 +285,11 @@ func withPipes(pipes []engine.PlayerPipe) testMod {
 	}
 }
 
-// shortPause makes one "minute" of the pause limit last 300 ms.
-func shortPause(_ *core.Config, o *engine.Options) { o.PauseUnit = 300 * time.Millisecond }
+// testPauseUnit is how long one "minute" of the pause limit lasts in a test engine (shortPause).
+const testPauseUnit = 300 * time.Millisecond
+
+// shortPause makes one "minute" of the pause limit last testPauseUnit.
+func shortPause(_ *core.Config, o *engine.Options) { o.PauseUnit = testPauseUnit }
 
 // setup is a test engine that follows a fake MPC-HC and a fake Discord.
 func setup(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
@@ -318,95 +317,101 @@ func (l *logs) has(sub string) bool {
 
 func TestPlayPauseClearStop(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	if s := e.Status(); s.Running || s.Discord != "off" {
-		t.Fatalf("%+v", s)
-	}
-	e.Start()
-	eventually(t, "activity sent", func() bool { return len(d.list()) >= 1 })
-	act := d.list()[0]["activity"].(map[string]any)
-	if act["type"] != float64(3) || !strings.Contains(fmt.Sprint(act["details"], act["state"], act["name"]), "Show Name") {
-		t.Fatalf("unexpected activity %v", act)
-	}
-	// the activity reaches Discord a moment before the status shows what is playing
-	eventually(t, "now playing published", func() bool { return e.Status().NowPlaying != nil })
-	s := e.Status()
-	if !s.Running || s.Discord != "connected" || !s.PlayerAnswers || s.NowPlaying == nil || s.Paused {
-		t.Fatalf("%+v", s)
-	}
-	if !l.has("Connected to Discord") || !l.has("MPC-HC detected") || !l.has("Playing: ") {
-		t.Fatal(l.l)
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		if s := e.Status(); s.Running || s.Discord != "off" {
+			t.Fatalf("%+v", s)
+		}
+		e.Start()
+		eventually(t, "activity sent", func() bool { return len(d.list()) >= 1 })
+		act := d.list()[0]["activity"].(map[string]any)
+		if act["type"] != float64(3) || !strings.Contains(fmt.Sprint(act["details"], act["state"], act["name"]), "Show Name") {
+			t.Fatalf("unexpected activity %v", act)
+		}
+		// the activity reaches Discord a moment before the status shows what is playing
+		eventually(t, "now playing published", func() bool { return e.Status().NowPlaying != nil })
+		s := e.Status()
+		if !s.Running || s.Discord != "connected" || !s.PlayerAnswers || s.NowPlaying == nil || s.Paused {
+			t.Fatalf("%+v", s)
+		}
+		if !l.has("Connected to Discord") || !l.has("MPC-HC detected") || !l.has("Playing: ") {
+			t.Fatal(l.l)
+		}
 
-	// pausing sends a fresh update
-	n := len(d.list())
-	m.set(func(m *mpc) { m.state = 1 })
-	eventually(t, "pause update", func() bool { return len(d.list()) > n })
-	if !e.Status().Paused {
-		t.Fatal("should be paused")
-	}
+		// pausing sends a fresh update
+		n := len(d.list())
+		m.set(func(m *mpc) { m.state = 1 })
+		eventually(t, "pause update", func() bool { return len(d.list()) > n })
+		if !e.Status().Paused {
+			t.Fatal("should be paused")
+		}
 
-	// closing the file clears the presence
-	n = len(d.list())
-	m.set(func(m *mpc) { m.state = 0 })
-	eventually(t, "clear", func() bool { return len(d.list()) > n })
-	last := d.list()[len(d.list())-1]
-	if _, has := last["activity"]; has {
-		t.Fatalf("expected a clear, got %v", last)
-	}
-	eventually(t, "nowPlaying nil", func() bool { return e.Status().NowPlaying == nil })
+		// closing the file clears the presence
+		n = len(d.list())
+		m.set(func(m *mpc) { m.state = 0 })
+		eventually(t, "clear", func() bool { return len(d.list()) > n })
+		last := d.list()[len(d.list())-1]
+		if _, has := last["activity"]; has {
+			t.Fatalf("expected a clear, got %v", last)
+		}
+		eventually(t, "nowPlaying nil", func() bool { return e.Status().NowPlaying == nil })
 
-	// MPC disappears
-	m.set(func(m *mpc) { m.down = true })
-	eventually(t, "mpc down", func() bool { return !e.Status().PlayerAnswers })
+		// MPC disappears
+		m.set(func(m *mpc) { m.down = true })
+		eventually(t, "mpc down", func() bool { return !e.Status().PlayerAnswers })
 
-	// play again, then stop: presence is cleared
-	m.set(func(m *mpc) { m.down = false; m.state = 2 })
-	n = len(d.list())
-	eventually(t, "replay", func() bool { return len(d.list()) > n })
-	n = len(d.list())
-	e.Stop()
-	if len(d.list()) != n+1 {
-		t.Fatalf("stop should clear once, got %d new", len(d.list())-n)
-	}
-	if s := e.Status(); s.Running || s.Discord != "off" || s.NowPlaying != nil {
-		t.Fatalf("%+v", s)
-	}
+		// play again, then stop: presence is cleared
+		m.set(func(m *mpc) { m.down = false; m.state = 2 })
+		n = len(d.list())
+		eventually(t, "replay", func() bool { return len(d.list()) > n })
+		n = len(d.list())
+		e.Stop()
+		if len(d.list()) != n+1 {
+			t.Fatalf("stop should clear once, got %d new", len(d.list())-n)
+		}
+		if s := e.Status(); s.Running || s.Discord != "off" || s.NowPlaying != nil {
+			t.Fatalf("%+v", s)
+		}
+	})
 }
 
 func TestSteadyPlaybackDoesNotSpam(t *testing.T) {
 	t.Parallel()
-	e, m, d, _ := setup(t)
-	e.Start()
-	eventually(t, "first", func() bool { return len(d.list()) >= 1 })
-	// MPC's position advances in real time; the engine must not resend
-	start := time.Now()
-	for time.Since(start) < 1200*time.Millisecond {
-		m.set(func(m *mpc) { m.pos = 60000 + int(time.Since(start).Milliseconds()) })
-		time.Sleep(50 * time.Millisecond)
-	}
-	if n := len(d.list()); n != 1 {
-		t.Fatalf("expected 1 update, got %d", n)
-	}
-	// a seek does
-	m.set(func(m *mpc) { m.pos += 600000 })
-	eventually(t, "seek update", func() bool { return len(d.list()) >= 2 })
+	inBubble(t, func(t *testing.T) {
+		e, m, d, _ := setup(t)
+		e.Start()
+		eventually(t, "first", func() bool { return len(d.list()) >= 1 })
+		// MPC's position advances in real time; the engine must not resend
+		start := time.Now()
+		for time.Since(start) < 1200*time.Millisecond {
+			m.set(func(m *mpc) { m.pos = 60000 + int(time.Since(start).Milliseconds()) })
+			time.Sleep(50 * time.Millisecond)
+		}
+		if n := len(d.list()); n != 1 {
+			t.Fatalf("expected 1 update, got %d", n)
+		}
+		// a seek does
+		m.set(func(m *mpc) { m.pos += 600000 })
+		eventually(t, "seek update", func() bool { return len(d.list()) >= 2 })
+	})
 }
 
 func TestBasicModeFallback(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	d.reject = true
-	e.Start()
-	eventually(t, "two sets", func() bool { return len(d.list()) >= 2 })
-	second := d.list()[1]["activity"].(map[string]any)
-	if second["type"] != nil {
-		t.Fatalf("basic activity must not carry a type: %v", second)
-	}
-	if !l.has("Falling back to basic mode") {
-		t.Fatal(l.l)
-	}
-	eventually(t, "now playing", func() bool { return e.Status().NowPlaying != nil })
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		d.reject = true
+		e.Start()
+		eventually(t, "two sets", func() bool { return len(d.list()) >= 2 })
+		second := d.list()[1]["activity"].(map[string]any)
+		if second["type"] != nil {
+			t.Fatalf("basic activity must not carry a type: %v", second)
+		}
+		if !l.has("Falling back to basic mode") {
+			t.Fatal(l.l)
+		}
+		eventually(t, "now playing", func() bool { return e.Status().NowPlaying != nil })
+	})
 }
 
 func TestDiscordLateAndReconnect(t *testing.T) {
@@ -461,26 +466,28 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 // nothing is stopped or cleared.
 func TestApplySettingsAppliesWithoutARestart(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	e.Start()
-	eventually(t, "sent", func() bool { return len(d.list()) >= 1 })
-	cfg := e.Config()
-	cfg.ActivityType = "playing"
-	e.ApplySettings(cfg)
-	eventually(t, "sent again", func() bool { return len(d.list()) >= 2 })
-	last := d.list()[len(d.list())-1]["activity"].(map[string]any)
-	if last["type"] != nil && last["type"] != float64(0) {
-		t.Fatalf("playing mode must not be type 3: %v", last)
-	}
-	if l.has("Stopped sending the status to Discord") || isClear(d) {
-		t.Fatal(l.l)
-	}
-	// a stopped engine stays stopped after ApplySettings
-	e.Stop()
-	e.ApplySettings(cfg)
-	if e.Status().Running {
-		t.Fatal("should not have started")
-	}
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		e.Start()
+		eventually(t, "sent", func() bool { return len(d.list()) >= 1 })
+		cfg := e.Config()
+		cfg.ActivityType = "playing"
+		e.ApplySettings(cfg)
+		eventually(t, "sent again", func() bool { return len(d.list()) >= 2 })
+		last := d.list()[len(d.list())-1]["activity"].(map[string]any)
+		if last["type"] != nil && last["type"] != float64(0) {
+			t.Fatalf("playing mode must not be type 3: %v", last)
+		}
+		if l.has("Stopped sending the status to Discord") || isClear(d) {
+			t.Fatal(l.l)
+		}
+		// a stopped engine stays stopped after ApplySettings
+		e.Stop()
+		e.ApplySettings(cfg)
+		if e.Status().Running {
+			t.Fatal("should not have started")
+		}
+	})
 }
 
 // ---- clearing the status after a long pause ----
@@ -547,18 +554,41 @@ func TestPauseClearsAfterTheLimitAndReturnsOnResume(t *testing.T) {
 	})
 }
 
+// The pause limit holds to the check: the engine sees the pause at its first check after it began (within testPoll)
+// and clears the status at the first check once the limit has passed since then. On the bubble's exact clock the
+// status is still up just before the limit, and cleared one check after it.
+func TestPauseClearsAtTheLimit(t *testing.T) {
+	t.Parallel()
+	inBubble(t, func(t *testing.T) {
+		const limit = 2 * testPauseUnit // the limit is two "minutes"
+		e, m, d := pauseSetup(t, 2)
+		paused := time.Now()
+		pause(t, m, d)
+		time.Sleep(time.Until(paused.Add(limit - time.Millisecond)))
+		if isClear(d) || e.Status().PauseCleared {
+			t.Fatalf("cleared %v after the pause, before the limit of %v", time.Since(paused), limit)
+		}
+		time.Sleep(time.Until(paused.Add(limit + testPoll)))
+		if !isClear(d) || !e.Status().PauseCleared {
+			t.Fatalf("still shown %v after the pause, one check past the limit of %v", time.Since(paused), limit)
+		}
+	})
+}
+
 func TestPauseClearSeekWhilePausedBringsItBack(t *testing.T) {
 	t.Parallel()
-	e, m, d := pauseSetup(t, 1)
-	pauseUntilCleared(t, e, m, d)
-	n := len(d.list())
-	m.set(func(m *mpc) { m.pos += 120000 }) // the user moves around while paused: they are still there
-	eventually(t, "status back after a seek", func() bool { return len(d.list()) > n && !isClear(d) })
-	if e.Status().PauseCleared {
-		t.Fatal("PauseCleared should be false once the status is back")
-	}
-	// and the wait starts over: it clears again if nothing else happens
-	eventually(t, "cleared again", func() bool { return isClear(d) && e.Status().PauseCleared })
+	inBubble(t, func(t *testing.T) {
+		e, m, d := pauseSetup(t, 1)
+		pauseUntilCleared(t, e, m, d)
+		n := len(d.list())
+		m.set(func(m *mpc) { m.pos += 120000 }) // the user moves around while paused: they are still there
+		eventually(t, "status back after a seek", func() bool { return len(d.list()) > n && !isClear(d) })
+		if e.Status().PauseCleared {
+			t.Fatal("PauseCleared should be false once the status is back")
+		}
+		// and the wait starts over: it clears again if nothing else happens
+		eventually(t, "cleared again", func() bool { return isClear(d) && e.Status().PauseCleared })
+	})
 }
 
 func TestPauseClearZeroMeansNever(t *testing.T) {
@@ -576,15 +606,17 @@ func TestPauseClearZeroMeansNever(t *testing.T) {
 
 func TestPauseClearLimitRestartsWhenSettingsChange(t *testing.T) {
 	t.Parallel()
-	e, m, d := pauseSetup(t, 1)
-	pauseUntilCleared(t, e, m, d)
-	cfg := e.Config()
-	cfg.PauseClearMinutes = 0 // switched off while hidden: the status returns
-	e.ApplySettings(cfg)
-	eventually(t, "status back when the setting is turned off", func() bool { return !isClear(d) })
-	if e.Status().PauseCleared {
-		t.Fatal("PauseCleared should be false after the setting is turned off")
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d := pauseSetup(t, 1)
+		pauseUntilCleared(t, e, m, d)
+		cfg := e.Config()
+		cfg.PauseClearMinutes = 0 // switched off while hidden: the status returns
+		e.ApplySettings(cfg)
+		eventually(t, "status back when the setting is turned off", func() bool { return !isClear(d) })
+		if e.Status().PauseCleared {
+			t.Fatal("PauseCleared should be false after the setting is turned off")
+		}
+	})
 }
 
 // A settings change is not a change by the player: a status cleared after a long pause stays cleared through it (the
@@ -609,93 +641,101 @@ func TestPauseClearSurvivesAnotherSettingsChange(t *testing.T) {
 
 func TestClearArtworkCache(t *testing.T) {
 	t.Parallel()
-	m := newMPC(t)
-	cache := filepath.Join(t.TempDir(), "c.json")
-	e, d, _ := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.CacheFile = cache })
+	inBubble(t, func(t *testing.T) {
+		m := newMPC(t)
+		cache := filepath.Join(t.TempDir(), "c.json")
+		e, d, _ := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.CacheFile = cache })
 
-	// stopped: the file on disk is removed
-	if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	e.ClearArtworkCache()
-	if _, err := os.Stat(cache); !os.IsNotExist(err) {
-		t.Fatalf("the cache file should be removed while stopped, got %v", err)
-	}
+		// stopped: the file on disk is removed
+		if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		e.ClearArtworkCache()
+		if _, err := os.Stat(cache); !os.IsNotExist(err) {
+			t.Fatalf("the cache file should be removed while stopped, got %v", err)
+		}
 
-	// running: it is removed too, and the current title is sent again
-	e.Start()
-	eventually(t, "first update", func() bool { return len(d.list()) >= 1 })
-	if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	n := len(d.list())
-	e.ClearArtworkCache()
-	if _, err := os.Stat(cache); !os.IsNotExist(err) {
-		t.Fatalf("the cache file should be removed while running, got %v", err)
-	}
-	eventually(t, "the title is refreshed after clearing", func() bool { return len(d.list()) > n })
+		// running: it is removed too, and the current title is sent again
+		e.Start()
+		eventually(t, "first update", func() bool { return len(d.list()) >= 1 })
+		if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		n := len(d.list())
+		e.ClearArtworkCache()
+		if _, err := os.Stat(cache); !os.IsNotExist(err) {
+			t.Fatalf("the cache file should be removed while running, got %v", err)
+		}
+		eventually(t, "the title is refreshed after clearing", func() bool { return len(d.list()) > n })
+	})
 }
 
 func TestPreviewTracksWhatIsSent(t *testing.T) {
 	t.Parallel()
-	e, m, d, _ := setup(t)
-	if e.Status().Preview != nil {
-		t.Fatal("no preview before anything is shown")
-	}
-	cfg := e.Config()
-	cfg.PauseClearMinutes = 1
-	e.ApplySettings(cfg)
-	e.Start()
-	eventually(t, "preview while playing", func() bool { return e.Status().Preview != nil })
-	p := e.Status().Preview
-	if !p.Watching || !strings.Contains(p.Name+p.Details, "Show Name") || p.End == 0 || p.Start == 0 {
-		t.Fatalf("playing preview: %+v", p)
-	}
+	inBubble(t, func(t *testing.T) {
+		e, m, d, _ := setup(t)
+		if e.Status().Preview != nil {
+			t.Fatal("no preview before anything is shown")
+		}
+		cfg := e.Config()
+		cfg.PauseClearMinutes = 1
+		e.ApplySettings(cfg)
+		e.Start()
+		eventually(t, "preview while playing", func() bool { return e.Status().Preview != nil })
+		p := e.Status().Preview
+		if !p.Watching || !strings.Contains(p.Name+p.Details, "Show Name") || p.End == 0 || p.Start == 0 {
+			t.Fatalf("playing preview: %+v", p)
+		}
 
-	// pausing updates it (no timestamps, a text bar in the state line)
-	n := len(d.list())
-	m.set(func(m *mpc) { m.state = 1 })
-	eventually(t, "paused update", func() bool { return len(d.list()) > n })
-	eventually(t, "paused preview", func() bool { q := e.Status().Preview; return q != nil && q.End == 0 })
+		// pausing updates it (no timestamps, a text bar in the state line)
+		n := len(d.list())
+		m.set(func(m *mpc) { m.state = 1 })
+		eventually(t, "paused update", func() bool { return len(d.list()) > n })
+		eventually(t, "paused preview", func() bool { q := e.Status().Preview; return q != nil && q.End == 0 })
 
-	// once the status is taken down because of the long pause, the preview goes too
-	eventually(t, "preview hidden with the status", func() bool { return e.Status().PauseCleared && e.Status().Preview == nil })
+		// once the status is taken down because of the long pause, the preview goes too
+		eventually(t, "preview hidden with the status", func() bool { return e.Status().PauseCleared && e.Status().Preview == nil })
 
-	// playing again brings it back; closing the file removes it
-	m.set(func(m *mpc) { m.state = 2 })
-	eventually(t, "preview back", func() bool { return e.Status().Preview != nil })
-	m.set(func(m *mpc) { m.state = 0 })
-	eventually(t, "preview gone with the file", func() bool { return e.Status().Preview == nil })
+		// playing again brings it back; closing the file removes it
+		m.set(func(m *mpc) { m.state = 2 })
+		eventually(t, "preview back", func() bool { return e.Status().Preview != nil })
+		m.set(func(m *mpc) { m.state = 0 })
+		eventually(t, "preview gone with the file", func() bool { return e.Status().Preview == nil })
+	})
 }
 
 func TestPreviewShowsTheBasicModeFallback(t *testing.T) {
 	t.Parallel()
-	e, _, d, _ := setup(t)
-	d.reject = true // Discord refuses the Watching format, so the engine falls back
-	e.Start()
-	eventually(t, "preview in basic mode", func() bool { return e.Status().Preview != nil })
-	p := e.Status().Preview
-	if p.Watching {
-		t.Fatalf("basic mode must not claim to be Watching: %+v", p)
-	}
-	if !strings.Contains(p.Details, "Show Name") {
-		t.Fatalf("the fallback folds the title into the details line: %+v", p)
-	}
+	inBubble(t, func(t *testing.T) {
+		e, _, d, _ := setup(t)
+		d.reject = true // Discord refuses the Watching format, so the engine falls back
+		e.Start()
+		eventually(t, "preview in basic mode", func() bool { return e.Status().Preview != nil })
+		p := e.Status().Preview
+		if p.Watching {
+			t.Fatalf("basic mode must not claim to be Watching: %+v", p)
+		}
+		if !strings.Contains(p.Details, "Show Name") {
+			t.Fatalf("the fallback folds the title into the details line: %+v", p)
+		}
+	})
 }
 
 func TestPreviewClearsWhenDiscordGoesAway(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	e.Start()
-	eventually(t, "preview", func() bool { return e.Status().Preview != nil })
-	d.mu.Lock()
-	for _, c := range d.conns {
-		c.Close()
-	}
-	d.mu.Unlock()
-	eventually(t, "lost", func() bool { return l.has("Lost connection to Discord") })
-	// after the reconnect the engine sends again and the preview returns; in between it must not be stale
-	eventually(t, "preview back after reconnect", func() bool { return e.Status().Preview != nil })
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		e.Start()
+		eventually(t, "preview", func() bool { return e.Status().Preview != nil })
+		d.mu.Lock()
+		for _, c := range d.conns {
+			c.Close()
+		}
+		d.mu.Unlock()
+		eventually(t, "lost", func() bool { return l.has("Lost connection to Discord") })
+		// after the reconnect the engine sends again and the preview returns; in between it must not be stale
+		eventually(t, "preview back after reconnect", func() bool { return e.Status().Preview != nil })
+	})
 }
 
 // ---- privacy mode ----
@@ -732,44 +772,46 @@ func privacySetup(t *testing.T, edit func(*core.Config)) (*engine.Engine, *mpc, 
 
 func TestHideTitleRevealsNothingAndLooksNothingUp(t *testing.T) {
 	t.Parallel()
-	e, m, d, l, lc := privacySetup(t, func(c *core.Config) { c.HideTitle = true })
-	e.Start()
-	eventually(t, "a status is sent", func() bool { return len(d.list()) >= 1 })
-	for _, state := range []int{2, 1} {
-		if state == 1 {
-			n := len(d.list())
-			m.set(func(m *mpc) { m.state = 1 })
-			eventually(t, "paused update", func() bool { return len(d.list()) > n })
-		}
-		last := d.list()[len(d.list())-1]
-		b, _ := json.Marshal(last)
-		js := strings.ToLower(string(b))
-		js = strings.ReplaceAll(js, strings.ToLower(core.PlayerIconBase), "") // the player's logo names no title
-		for _, leak := range []string{"show", "name.s01", "season", "s01e01", "720p", ".mkv", "http"} {
-			if strings.Contains(js, leak) {
-				t.Errorf("state %d: the status mentions %q: %s", state, leak, b)
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l, lc := privacySetup(t, func(c *core.Config) { c.HideTitle = true })
+		e.Start()
+		eventually(t, "a status is sent", func() bool { return len(d.list()) >= 1 })
+		for _, state := range []int{2, 1} {
+			if state == 1 {
+				n := len(d.list())
+				m.set(func(m *mpc) { m.state = 1 })
+				eventually(t, "paused update", func() bool { return len(d.list()) > n })
+			}
+			last := d.list()[len(d.list())-1]
+			b, _ := json.Marshal(last)
+			js := strings.ToLower(string(b))
+			js = strings.ReplaceAll(js, strings.ToLower(core.PlayerIconBase), "") // the player's logo names no title
+			for _, leak := range []string{"show", "name.s01", "season", "s01e01", "720p", ".mkv", "http"} {
+				if strings.Contains(js, leak) {
+					t.Errorf("state %d: the status mentions %q: %s", state, leak, b)
+				}
+			}
+			if !strings.Contains(js, "watching a video") {
+				t.Errorf("state %d: expected the generic text: %s", state, b)
 			}
 		}
-		if !strings.Contains(js, "watching a video") {
-			t.Errorf("state %d: expected the generic text: %s", state, b)
+		s := e.Status()
+		if s.NowPlaying == nil || strings.Contains(strings.ToLower(*s.NowPlaying), "show") {
+			t.Errorf("the window must not show the title either: %+v", s.NowPlaying)
 		}
-	}
-	s := e.Status()
-	if s.NowPlaying == nil || strings.Contains(strings.ToLower(*s.NowPlaying), "show") {
-		t.Errorf("the window must not show the title either: %+v", s.NowPlaying)
-	}
-	if p := s.Preview; p == nil || strings.Contains(strings.ToLower(p.Name+p.Details+p.State), "show") || (p.LargeImage != "" && !strings.HasPrefix(p.LargeImage, core.PlayerIconBase)) || p.Button != "" {
-		t.Errorf("preview: %+v", p)
-	}
-	l.mu.Lock()
-	all := strings.ToLower(strings.Join(l.l, "\n"))
-	l.mu.Unlock()
-	if strings.Contains(all, "show") || strings.Contains(all, "mkv") {
-		t.Errorf("the log must not record the title:\n%s", all)
-	}
-	if lc.count() != 0 {
-		t.Errorf("hidden titles must not be looked up, but %d request(s) went out: %v", lc.count(), lc.remote)
-	}
+		if p := s.Preview; p == nil || strings.Contains(strings.ToLower(p.Name+p.Details+p.State), "show") || (p.LargeImage != "" && !strings.HasPrefix(p.LargeImage, core.PlayerIconBase)) || p.Button != "" {
+			t.Errorf("preview: %+v", p)
+		}
+		l.mu.Lock()
+		all := strings.ToLower(strings.Join(l.l, "\n"))
+		l.mu.Unlock()
+		if strings.Contains(all, "show") || strings.Contains(all, "mkv") {
+			t.Errorf("the log must not record the title:\n%s", all)
+		}
+		if lc.count() != 0 {
+			t.Errorf("hidden titles must not be looked up, but %d request(s) went out: %v", lc.count(), lc.remote)
+		}
+	})
 }
 
 func TestDontShowListHidesAndLooksNothingUp(t *testing.T) {
@@ -812,15 +854,17 @@ func TestDontShowListHidesAndLooksNothingUp(t *testing.T) {
 
 func TestDontShowListAddedWhileShowingClearsTheStatus(t *testing.T) {
 	t.Parallel()
-	e, _, d, _, _ := privacySetup(t, func(c *core.Config) { c.ShowArtwork = false })
-	e.Start()
-	eventually(t, "shown", func() bool { return len(d.list()) >= 1 && !isClear(d) })
-	cfg := e.Config()
-	cfg.HideFiles = []string{"Season 1"}
-	e.ApplySettings(cfg)
-	eventually(t, "cleared and hidden", func() bool { return isClear(d) && e.Status().Hidden })
-	// removing the entry shows it again
-	cfg.HideFiles = nil
-	e.ApplySettings(cfg)
-	eventually(t, "shown again", func() bool { return !isClear(d) && !e.Status().Hidden && e.Status().NowPlaying != nil })
+	inBubble(t, func(t *testing.T) {
+		e, _, d, _, _ := privacySetup(t, func(c *core.Config) { c.ShowArtwork = false })
+		e.Start()
+		eventually(t, "shown", func() bool { return len(d.list()) >= 1 && !isClear(d) })
+		cfg := e.Config()
+		cfg.HideFiles = []string{"Season 1"}
+		e.ApplySettings(cfg)
+		eventually(t, "cleared and hidden", func() bool { return isClear(d) && e.Status().Hidden })
+		// removing the entry shows it again
+		cfg.HideFiles = nil
+		e.ApplySettings(cfg)
+		eventually(t, "shown again", func() bool { return !isClear(d) && !e.Status().Hidden && e.Status().NowPlaying != nil })
+	})
 }

@@ -24,48 +24,50 @@ func (d *disc) handshakes() []string {
 // lookups, the players, a secret, a test hook and a name for the window.
 func TestSettingsChangeKeepsTheDiscordConnection(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	e.Start()
-	eventually(t, "shown", func() bool { return len(d.showing()) == 1 && e.Status().NowPlaying != nil })
-	changes := []struct {
-		name string
-		f    func(*core.Config)
-	}{
-		{"the look (check)", func(c *core.Config) { c.ActivityType = "playing" }},
-		{"the lookups", func(c *core.Config) { c.ArtworkWaitMs++ }},
-		{"a test hook (lookups)", func(c *core.Config) { c.CinemetaBase = "http://127.0.0.1:9" }},
-		{"the players", func(c *core.Config) { c.MpvPipe = "" }},
-		{"a secret (players)", func(c *core.Config) { c.JellyfinToken = "sample" }}, // no server address: nothing is asked
-		{"a name for the window (none)", func(c *core.Config) { c.PlexUser = "Sample User" }},
-	}
-	for _, ch := range changes {
-		n := len(d.list())
-		cfg := e.Config()
-		ch.f(&cfg)
-		e.ApplySettings(cfg)
-		if ch.name != "a name for the window (none)" {
-			eventually(t, "sent again after "+ch.name, func() bool { return len(d.list()) > n && len(d.showing()) == 1 })
-		} else {
-			time.Sleep(10 * testPoll)
-			if len(d.list()) != n {
-				t.Errorf("%s sent %d requests to Discord", ch.name, len(d.list())-n)
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		e.Start()
+		eventually(t, "shown", func() bool { return len(d.showing()) == 1 && e.Status().NowPlaying != nil })
+		changes := []struct {
+			name string
+			f    func(*core.Config)
+		}{
+			{"the look (check)", func(c *core.Config) { c.ActivityType = "playing" }},
+			{"the lookups", func(c *core.Config) { c.ArtworkWaitMs++ }},
+			{"a test hook (lookups)", func(c *core.Config) { c.CinemetaBase = "http://127.0.0.1:9" }},
+			{"the players", func(c *core.Config) { c.MpvPipe = "" }},
+			{"a secret (players)", func(c *core.Config) { c.JellyfinToken = "sample" }}, // no server address: nothing is asked
+			{"a name for the window (none)", func(c *core.Config) { c.PlexUser = "Sample User" }},
+		}
+		for _, ch := range changes {
+			n := len(d.list())
+			cfg := e.Config()
+			ch.f(&cfg)
+			e.ApplySettings(cfg)
+			if ch.name != "a name for the window (none)" {
+				eventually(t, "sent again after "+ch.name, func() bool { return len(d.list()) > n && len(d.showing()) == 1 })
+			} else {
+				time.Sleep(10 * testPoll)
+				if len(d.list()) != n {
+					t.Errorf("%s sent %d requests to Discord", ch.name, len(d.list())-n)
+				}
+			}
+			for _, a := range d.list()[n:] {
+				if _, has := a["activity"]; !has {
+					t.Errorf("%s cleared the status", ch.name)
+				}
+			}
+			if h := d.handshakes(); len(h) != 1 {
+				t.Fatalf("%s connected to Discord again: %v", ch.name, h)
 			}
 		}
-		for _, a := range d.list()[n:] {
-			if _, has := a["activity"]; !has {
-				t.Errorf("%s cleared the status", ch.name)
-			}
+		if l.count("Connected to Discord") != 1 || l.has("Stopped sending the status to Discord") {
+			t.Errorf("the run was restarted:\n%s", strings.Join(l.list(), "\n"))
 		}
-		if h := d.handshakes(); len(h) != 1 {
-			t.Fatalf("%s connected to Discord again: %v", ch.name, h)
+		if !l.has("Settings changed. Looking for a player on the web interface") {
+			t.Errorf("a change of the players is not in the log:\n%s", strings.Join(l.list(), "\n"))
 		}
-	}
-	if l.count("Connected to Discord") != 1 || l.has("Stopped sending the status to Discord") {
-		t.Errorf("the run was restarted:\n%s", strings.Join(l.list(), "\n"))
-	}
-	if !l.has("Settings changed. Looking for a player on the web interface") {
-		t.Errorf("a change of the players is not in the log:\n%s", strings.Join(l.list(), "\n"))
-	}
+	})
 }
 
 // Another Discord application (clientId) needs a new connection: the old one is let go (its status with it), and what

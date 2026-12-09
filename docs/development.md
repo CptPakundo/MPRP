@@ -542,11 +542,12 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`,
   `RecheckAfter` and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
   that has to (it shortens `discord.RequestTimeout`) stays sequential.
-- Pure timer logic (`TestNudgesArePaced`) and the engine tests that wait a fixed time to see that nothing was sent run
-  on `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
-  `discord.Client.Dial`), so the wait takes no time and covers the same checks on every machine. A test fits in a
-  bubble only when all its fakes live on the in-memory network; the ones that stay on the real clock (real pipes and
-  sockets, resting, subtests, a mutex the test holds) are named in `bubble_test.go`.
+- Pure timer logic (`TestNudgesArePaced`) and every engine test whose fakes all live on the in-memory network run on
+  `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
+  `discord.Client.Dial`), so their waits take no time and "nothing was sent for N" covers the same checks on every
+  machine. A test with subtests has the bubble inside each subtest (`t.Run` cannot be called in one). The tests that
+  need the real wire or the real clock (real pipes and sockets, resting, a late answer over a pipe's buffer) are named
+  in `bubble_test.go`. A fake must not block on a `sync.Mutex` a test holds: a bubble cannot move its clock past it.
 - `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is
   only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so test sockets go in a short
   folder under /tmp there (`sockDir`).

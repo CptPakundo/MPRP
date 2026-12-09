@@ -73,39 +73,43 @@ func TestFailedClearIsRetried(t *testing.T) {
 // While nothing plays and Discord is connected, the status is cleared again now and then, without a log line.
 func TestNothingPlayingIsClearedAgainNowAndThen(t *testing.T) {
 	t.Parallel()
-	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *engine.Options) { o.ReclearEvery = 300 * time.Millisecond })
-	e.Start()
-	eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
-	n := len(d.list())
-	m.set(func(m *mpc) { m.down = true })
-	eventually(t, "cleared", func() bool { return clears(d, n) >= 1 })
-	eventually(t, "cleared again", func() bool { return clears(d, n) >= 3 })
-	cleared := 0
-	l.mu.Lock()
-	for _, s := range l.l {
-		if s == "INFO Nothing playing - status cleared." {
-			cleared++
+	inBubble(t, func(t *testing.T) {
+		m := newMPC(t)
+		e, d, l := newTestEngine(t, withPort(m.port), shortPause, func(_ *core.Config, o *engine.Options) { o.ReclearEvery = 300 * time.Millisecond })
+		e.Start()
+		eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
+		n := len(d.list())
+		m.set(func(m *mpc) { m.down = true })
+		eventually(t, "cleared", func() bool { return clears(d, n) >= 1 })
+		eventually(t, "cleared again", func() bool { return clears(d, n) >= 3 })
+		cleared := 0
+		l.mu.Lock()
+		for _, s := range l.l {
+			if s == "INFO Nothing playing - status cleared." {
+				cleared++
+			}
 		}
-	}
-	l.mu.Unlock()
-	if cleared != 1 {
-		t.Fatalf("logged %d times; the repeats are quiet", cleared)
-	}
+		l.mu.Unlock()
+		if cleared != 1 {
+			t.Fatalf("logged %d times; the repeats are quiet", cleared)
+		}
+	})
 }
 
 // A player paused at the very end of its file (some stay on the last frame) has finished the video: the status is
 // cleared at once instead of showing "Paused" until the pause limit.
 func TestPausedAtTheEndClears(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	e.Start()
-	eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
-	n := len(d.list())
-	m.set(func(m *mpc) { m.state, m.pos = 1, m.dur-1000 })
-	eventually(t, "cleared", func() bool { return clears(d, n) >= 1 })
-	// Discord gets the clear a moment before the log and the status say so
-	eventually(t, "logged as ended", func() bool { return l.has("The video ended - status cleared.") && e.Status().NowPlaying == nil })
-	m.set(func(m *mpc) { m.state, m.pos = 2, 60000 }) // played again from earlier on: shown again
-	eventually(t, "shown again", func() bool { return e.Status().NowPlaying != nil })
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		e.Start()
+		eventually(t, "shown", func() bool { return e.Status().NowPlaying != nil })
+		n := len(d.list())
+		m.set(func(m *mpc) { m.state, m.pos = 1, m.dur-1000 })
+		eventually(t, "cleared", func() bool { return clears(d, n) >= 1 })
+		// Discord gets the clear a moment before the log and the status say so
+		eventually(t, "logged as ended", func() bool { return l.has("The video ended - status cleared.") && e.Status().NowPlaying == nil })
+		m.set(func(m *mpc) { m.state, m.pos = 2, 60000 }) // played again from earlier on: shown again
+		eventually(t, "shown again", func() bool { return e.Status().NowPlaying != nil })
+	})
 }

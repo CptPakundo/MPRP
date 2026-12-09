@@ -66,43 +66,47 @@ func vlcEngine(t *testing.T, port int, pipes []engine.PlayerPipe, v *fakeVLCWeb,
 
 func TestVLCOverItsWebInterface(t *testing.T) {
 	t.Parallel()
-	v := newFakeVLCWeb(t, "secret")
-	e, d, l := vlcEngine(t, deadPort(t), nil, v, "secret")
-	e.Start()
-	eventually(t, "VLC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "VLC" && s.PlayerAnswers })
-	if !l.has("VLC detected.") || !l.has("VLC's web interface on port") {
-		t.Error("the log should name VLC")
-	}
-	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-	act := d.list()[len(d.list())-1]["activity"].(map[string]any)
-	if assets, _ := act["assets"].(map[string]any); assets == nil || assets["large_text"] != "VLC media player" {
-		t.Errorf("VLC should be named as such: %v", act["assets"])
-	}
-	if !strings.Contains(*e.Status().NowPlaying, "Sample Movie") {
-		t.Errorf("now playing: %q", *e.Status().NowPlaying)
-	}
+	inBubble(t, func(t *testing.T) {
+		v := newFakeVLCWeb(t, "secret")
+		e, d, l := vlcEngine(t, deadPort(t), nil, v, "secret")
+		e.Start()
+		eventually(t, "VLC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "VLC" && s.PlayerAnswers })
+		if !l.has("VLC detected.") || !l.has("VLC's web interface on port") {
+			t.Error("the log should name VLC")
+		}
+		eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
+		act := d.list()[len(d.list())-1]["activity"].(map[string]any)
+		if assets, _ := act["assets"].(map[string]any); assets == nil || assets["large_text"] != "VLC media player" {
+			t.Errorf("VLC should be named as such: %v", act["assets"])
+		}
+		if !strings.Contains(*e.Status().NowPlaying, "Sample Movie") {
+			t.Errorf("now playing: %q", *e.Status().NowPlaying)
+		}
 
-	v.set(func(f *fakeVLCWeb) { f.state = "paused" })
-	eventually(t, "paused", func() bool { return e.Status().Paused })
+		v.set(func(f *fakeVLCWeb) { f.state = "paused" })
+		eventually(t, "paused", func() bool { return e.Status().Paused })
 
-	v.set(func(f *fakeVLCWeb) { f.state = "stopped" })
-	eventually(t, "cleared when VLC stops", func() bool { return isClear(d) && e.Status().NowPlaying == nil })
-	if s := e.Status(); !s.PlayerAnswers || s.Player != "VLC" {
-		t.Errorf("a stopped VLC is still a reachable player: %+v", s)
-	}
+		v.set(func(f *fakeVLCWeb) { f.state = "stopped" })
+		eventually(t, "cleared when VLC stops", func() bool { return isClear(d) && e.Status().NowPlaying == nil })
+		if s := e.Status(); !s.PlayerAnswers || s.Player != "VLC" {
+			t.Errorf("a stopped VLC is still a reachable player: %+v", s)
+		}
+	})
 }
 
 func TestVLCSpeed(t *testing.T) {
 	t.Parallel()
-	v := newFakeVLCWeb(t, "pw")
-	v.set(func(f *fakeVLCWeb) { f.rate = 2 })
-	e, d, _ := vlcEngine(t, deadPort(t), nil, v, "pw")
-	e.Start()
-	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-	ts := d.list()[len(d.list())-1]["activity"].(map[string]any)["timestamps"].(map[string]any)
-	if span := ts["end"].(float64) - ts["start"].(float64); span < 740000 || span > 760000 {
-		t.Errorf("2x speed should give a 750 s bar, got %v ms", span)
-	}
+	inBubble(t, func(t *testing.T) {
+		v := newFakeVLCWeb(t, "pw")
+		v.set(func(f *fakeVLCWeb) { f.rate = 2 })
+		e, d, _ := vlcEngine(t, deadPort(t), nil, v, "pw")
+		e.Start()
+		eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
+		ts := d.list()[len(d.list())-1]["activity"].(map[string]any)["timestamps"].(map[string]any)
+		if span := ts["end"].(float64) - ts["start"].(float64); span < 740000 || span > 760000 {
+			t.Errorf("2x speed should give a 750 s bar, got %v ms", span)
+		}
+	})
 }
 
 // VLC is asked last: a playing MPC-HC or mpv wins, an idle one does not hide a playing VLC.

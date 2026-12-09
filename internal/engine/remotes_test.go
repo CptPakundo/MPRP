@@ -50,26 +50,28 @@ func TestRemotesInThePlayerOrder(t *testing.T) {
 	t.Parallel()
 	for _, tc := range remoteRigs {
 		t.Run(tc.name, func(t *testing.T) {
-			m := newMPC(t)
-			rig := tc.build(t, m.port)
-			rig.e.Start()
-			eventually(t, "MPC-HC", func() bool { s := rig.e.Status(); return s.Player == "MPC-HC" && s.NowPlaying != nil })
-			rig.play()
-			eventually(t, "the remote asked", func() bool { return rig.count() >= 2 })
-			time.Sleep(600 * time.Millisecond)
-			if st := rig.e.Status(); st.Player != "MPC-HC" {
-				t.Fatalf("%s won over a playing MPC-HC: %+v", rig.name, st)
-			}
-			m.set(func(m *mpc) { m.state = 0; m.file = ""; m.filepath = "" })
-			eventually(t, rig.name, func() bool {
-				s := rig.e.Status()
-				return s.Player == rig.name && s.NowPlaying != nil && strings.Contains(*s.NowPlaying, "Sample Show")
+			inBubble(t, func(t *testing.T) {
+				m := newMPC(t)
+				rig := tc.build(t, m.port)
+				rig.e.Start()
+				eventually(t, "MPC-HC", func() bool { s := rig.e.Status(); return s.Player == "MPC-HC" && s.NowPlaying != nil })
+				rig.play()
+				eventually(t, "the remote asked", func() bool { return rig.count() >= 2 })
+				time.Sleep(600 * time.Millisecond)
+				if st := rig.e.Status(); st.Player != "MPC-HC" {
+					t.Fatalf("%s won over a playing MPC-HC: %+v", rig.name, st)
+				}
+				m.set(func(m *mpc) { m.state = 0; m.file = ""; m.filepath = "" })
+				eventually(t, rig.name, func() bool {
+					s := rig.e.Status()
+					return s.Player == rig.name && s.NowPlaying != nil && strings.Contains(*s.NowPlaying, "Sample Show")
+				})
+				if rig.stop != nil {
+					// an idle MPC-HC that answers is reported before an idle remote
+					rig.stop()
+					eventually(t, "idle MPC-HC", func() bool { s := rig.e.Status(); return s.Player == "MPC-HC" && s.NowPlaying == nil })
+				}
 			})
-			if rig.stop != nil {
-				// an idle MPC-HC that answers is reported before an idle remote
-				rig.stop()
-				eventually(t, "idle MPC-HC", func() bool { s := rig.e.Status(); return s.Player == "MPC-HC" && s.NowPlaying == nil })
-			}
 		})
 	}
 }
