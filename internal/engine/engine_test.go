@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -577,6 +578,7 @@ func TestPauseClearsAtTheLimit(t *testing.T) {
 			t.Fatalf("cleared %v after the pause, before the limit of %v", time.Since(paused), limit)
 		}
 		time.Sleep(time.Until(paused.Add(limit + testPoll)))
+		synctest.Wait() // the engine's check may be due at this very instant: let it finish first
 		if !isClear(d) || !e.Status().PauseCleared {
 			t.Fatalf("still shown %v after the pause, one check past the limit of %v", time.Since(paused), limit)
 		}
