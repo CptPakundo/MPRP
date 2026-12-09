@@ -133,9 +133,12 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	setTypeAndName(a, watching, titleInName, title)
 
 	genres, infoLine := infoParts(media, cfg, art)
-	effSeason := effectiveSeason(media, art)
+	lc := &lineCtx{
+		info: info, media: media, cfg: cfg, art: art, title: title, effSeason: effectiveSeason(media, art),
+		specialLabel: specialLabel, genres: genres, infoLine: infoLine, watching: watching, titleInName: titleInName, stream: stream,
+	}
 
-	details, seasonLine, infoLine, eraName := standardLines(media, cfg, art, title, effSeason, specialLabel, genres, infoLine, watching, titleInName, stream)
+	details, seasonLine, infoLine, eraName := lc.standardLines()
 	if eraName != "" {
 		a.Name = clip(eraName)
 	}
@@ -145,7 +148,7 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	var vals map[string]string
 	if titleInName && !stream {
 		if lines = linesFor(cfg, media.IsEpisode); lines != nil {
-			vals = lineValues(info, media, cfg, art, title, effSeason)
+			vals = lc.lineValues()
 			details = Expand(lines.details, vals)
 			seasonLine, infoLine = Expand(lines.state, vals), ""
 		}
@@ -157,9 +160,9 @@ func BuildActivity(info *Info, cfg *Config, now int64, media *Media, art *Art) *
 	if stream {
 		seasonLine = joinNonEmpty(" · ", StreamProgress(info, cfg), seasonLine)
 	}
-	a.State, a.Timestamps = stateAndTimes(info, cfg, now, watching, titleInName, seasonLine, infoLine)
-	a.Assets = buildAssets(media, cfg, art, title, watching, effSeason, specialLabel)
-	setCoverText(a, lines, vals, media, cfg, art)
+	a.State, a.Timestamps = lc.stateAndTimes(now, seasonLine, infoLine)
+	a.Assets = lc.buildAssets()
+	lc.setCoverText(a, lines, vals)
 
 	if u, site := TitleLink(cfg, art); u != "" && buttonURL(u) {
 		a.Buttons = []Button{{Label: viewOn(site), URL: u}}
@@ -197,18 +200,38 @@ func setTypeAndName(a *Activity, watching, titleInName bool, title string) {
 	}
 }
 
+// lineCtx is what BuildActivity has worked out for one status and the functions that build its lines and images share:
+// the player's state, the media, the settings, the catalog entry, the chosen title, the season to show, the special's
+// own label, the genres and info line, and the three layout switches (the type "Watching", the title in the name, the
+// stream form). It is built once; a value that differs per call stays a parameter.
+type lineCtx struct {
+	info         *Info
+	media        *Media
+	cfg          *Config
+	art          *Art
+	title        string
+	effSeason    int
+	specialLabel string
+	genres       string
+	infoLine     string
+	watching     bool
+	titleInName  bool
+	stream       bool
+}
+
 // standardLines is the Standard layout of the first two text lines: the details line, the season line, the info line
 // that is left for the state, and the era name that replaces the activity's name for a series that has eras.
-func standardLines(media *Media, cfg *Config, art *Art, title string, effSeason int, specialLabel, genres, infoLine string, watching, titleInName, stream bool) (details, seasonLine, info, eraName string) {
-	if !titleInName {
-		return media.Display, "", infoLine, ""
+func (c *lineCtx) standardLines() (details, seasonLine, info, eraName string) {
+	infoLine := c.infoLine
+	if !c.titleInName {
+		return c.media.Display, "", infoLine, ""
 	}
-	if media.IsEpisode {
-		details, seasonLine, eraName = episodeDetails(media, cfg, art, title, effSeason, specialLabel, watching)
+	if c.media.IsEpisode {
+		details, seasonLine, eraName = c.episodeDetails()
 		return details, seasonLine, infoLine, eraName
 	}
-	details = movieDetails(media, art, genres)
-	if stream && infoLine != "" {
+	details = c.movieDetails()
+	if c.stream && infoLine != "" {
 		// the stream form keeps its second line for where the video is: the rating and director join the first
 		details, infoLine = joinNonEmpty(" · ", details, infoLine), ""
 	}
@@ -216,8 +239,9 @@ func standardLines(media *Media, cfg *Config, art *Art, title string, effSeason 
 }
 
 // setCoverText gives a film's poster the cover text of a custom layout.
-func setCoverText(a *Activity, lines *lineSet, vals map[string]string, media *Media, cfg *Config, art *Art) {
-	if lines != nil && lines.cover != "" && a.Assets != nil && !media.IsEpisode && cfg.ShowArtwork && art != nil && a.Assets.LargeImage == art.Poster && art.Poster != "" {
+func (c *lineCtx) setCoverText(a *Activity, lines *lineSet, vals map[string]string) {
+	art := c.art
+	if lines != nil && lines.cover != "" && a.Assets != nil && !c.media.IsEpisode && c.cfg.ShowArtwork && art != nil && a.Assets.LargeImage == art.Poster && art.Poster != "" {
 		if t := Expand(lines.cover, vals); t != "" {
 			a.Assets.LargeText = clip(t)
 		}
@@ -244,7 +268,8 @@ func StreamProgress(info *Info, cfg *Config) string {
 
 // stateAndTimes is the second text line and the timestamps: while playing the season and info lines (or "Playing")
 // with the progress bar's start and end, while paused the position (and no timestamps).
-func stateAndTimes(info *Info, cfg *Config, now int64, watching, titleInName bool, seasonLine, infoLine string) (state string, ts *Timestamps) {
+func (c *lineCtx) stateAndTimes(now int64, seasonLine, infoLine string) (state string, ts *Timestamps) {
+	info, cfg, watching, titleInName := c.info, c.cfg, c.watching, c.titleInName
 	if info.State == StatePlaying {
 		rate := info.Rate
 		if !(rate > 0) {
@@ -283,7 +308,8 @@ func stateAndTimes(info *Info, cfg *Config, now int64, watching, titleInName boo
 
 // buildAssets is the cover and the small corner icon with their hover texts; nil when there is no image to show. A cover
 // address over 300 characters is left out: Discord refuses the whole status for it.
-func buildAssets(media *Media, cfg *Config, art *Art, title string, watching bool, effSeason int, specialLabel string) *Assets {
+func (c *lineCtx) buildAssets() *Assets {
+	media, cfg, art, title, watching, effSeason, specialLabel := c.media, c.cfg, c.art, c.title, c.watching, c.effSeason, c.specialLabel
 	poster := ""
 	if cfg.ShowArtwork && art != nil && art.Poster != "" && len(art.Poster) <= maxPosterURL {
 		poster = art.Poster

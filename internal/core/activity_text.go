@@ -268,7 +268,8 @@ func effectiveSeason(media *Media, art *Art) int {
 
 // episodeDetails is the first text line of an episode (label and episode title), the season line that goes in front
 // of the info line, and eraName, which replaces the status name when a Pokémon season or era is recognised ("" if not).
-func episodeDetails(media *Media, cfg *Config, art *Art, title string, effSeason int, specialLabel string, watching bool) (details, seasonLine, eraName string) {
+func (c *lineCtx) episodeDetails() (details, seasonLine, eraName string) {
+	media, cfg, art, title, effSeason, specialLabel, watching := c.media, c.cfg, c.art, c.title, c.effSeason, c.specialLabel, c.watching
 	p := episodeParts(media, art, title, effSeason)
 	sn, label, epTitle := p.seasonName, p.label, p.epTitle
 	badge := watching && media.Episode != NA && effSeason != NA
@@ -370,8 +371,8 @@ func episodeTitle(media *Media, ep *ArtEpisode) string {
 }
 
 // movieDetails is the first text line of a film: its year (the file's, else the catalog's) and the genres.
-func movieDetails(media *Media, art *Art, genres string) string {
-	return joinNonEmpty(" · ", filmYear(media, art), genres)
+func (c *lineCtx) movieDetails() string {
+	return joinNonEmpty(" · ", filmYear(c.media, c.art), c.genres)
 }
 
 // filmYear is a film's year: the file's, else the catalog's ("" when neither has one).
