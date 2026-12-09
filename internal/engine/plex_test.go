@@ -14,7 +14,7 @@ import (
 )
 
 // fakePlex is plex.tv (the account's one server) and that Plex Media Server, in one test server. The answers are
-// shaped like the ones a real server gave on CI (see tools/ci/live-plex.sh).
+// shaped like the ones a real server gave on CI (see tools/ci/live-servers.sh).
 type fakePlex struct {
 	*httptest.Server
 	events  chan string
