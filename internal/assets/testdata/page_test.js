@@ -489,6 +489,11 @@ const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.
   jfPass.value = 'left-over';
   jfIn.click();
   check(await until(() => jfErr.textContent === 'No server there.' && !hid(jfErr)) && !jfIn.disabled && !jfOut.disabled && !jfCancel.disabled && !jfPw.disabled && jfPass.value === '', 'Jellyfin: a refused call shows its error, the buttons come back, the password is cleared', [jfErr.textContent, jfPass.value]);
+  // while a call runs the error line is cleared and every button is off (the box shows the previous error until then)
+  let jfDuring = null;
+  scripted['jellyfin-signin'] = () => { jfDuring = [hid(jfErr), jfIn.disabled, jfOut.disabled, jfCancel.disabled, jfPw.disabled].join(); return {}; };
+  jfIn.click();
+  check(await until(() => jfDuring !== null) && jfDuring === 'true,true,true,true,true', 'Jellyfin: while a call runs the error line is cleared and all four buttons are off', jfDuring);
   // Emby answers with password: true from the start: the box opens on the password form, and signing out names Emby
   scripted.jellyfin = { password: true, address: 'http://emby.example:8096/emby', product: 'Emby' };
   check(await redraw(), 'the window draws its boxes again');
