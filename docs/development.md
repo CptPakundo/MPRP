@@ -475,6 +475,12 @@ private (shown as "(set)"). A setting that hides something from the status must 
 diagnostics too: "Why this title" (`readAs` in `engine/why.go`) and the lookup's explanation (`explainDetails` in
 `artwork/why.go`). The episode title, for example, is chosen in `episodeParts` (`core/activity.go`), which the built-in
 and the custom text lines (`core/lines.go`) both read.
+A setting that turns something off also stops the work that only serves it: with episode titles off, the episode
+lookup is skipped (`Resolver.Find` in `artwork/episodes.go`, `wantEp` in `artwork/lookup.go`, `noEpTitle` in
+`engine/build.go`). A setting that adds something to the status is also turned off in `HiddenActivity`
+(`core/privacy.go`), which shows only that something is being watched while the title is hidden. Its field in the
+window goes in the group it belongs to; `ui.js` shows and hides the Text lines group's fields together
+(`textLinesFollow`).
 A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
 `defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in.
 Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
