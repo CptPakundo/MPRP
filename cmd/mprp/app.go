@@ -291,11 +291,11 @@ func (a *app) startServices() {
 	// read once, here: after tidyUp, which may have renamed the program file.
 	exe := a.exePath()
 	engine.Go(a.log, "The run-at-login entry", func() {
-		if note := winsys.MigrateAutoStart(exe); note != "" {
+		if note := winsys.Migrate(exe); note != "" {
 			a.log("INFO", note)
 		}
 		if st.App().AutoStart {
-			winsys.RefreshAutoStart(exe)
+			winsys.Refresh(exe)
 		}
 	})
 	if st.App().StartPresence {

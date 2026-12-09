@@ -9,7 +9,7 @@ import "testing"
 func TestInstanceNamesFollowTheFormerHomeVariable(t *testing.T) {
 	onlyFormerHome(t, `C:\Temp\Home`)
 	got := instanceNames()
-	if len(got) != 2 || got[0] != `Local\MPRP-3e950f5e-single-instance` || got[1] != `Local\`+formerRunName()+`-single-instance` || formerRunName() == "MPCvibedRPC" {
+	if len(got) != 2 || got[0] != `Local\MPRP-3e950f5e-single-instance` || got[1] != `Local\MPCvibedRPC-3e950f5e-single-instance` {
 		t.Errorf("instanceNames() = %q", got)
 	}
 	onlyFormerHome(t, `D:\Portable\data`)

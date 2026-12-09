@@ -1,6 +1,11 @@
 package core
 
-import "os"
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"os"
+	"strings"
+)
 
 // Name is the program's name: its data folder, run-at-login entry, window identity and the answer of its local API
 // ("app" in /api/ping) carry it.
@@ -10,6 +15,18 @@ const Name = "MPRP"
 // use it: the data folder, the run-at-login entry, the program file's name and the check for a copy of the former
 // version that still runs.
 const FormerName = "MPCvibedRPC"
+
+// CopyName is the name base (Name or FormerName) for the copy with the data folder home ("": the default one). A copy
+// with a data folder of its own (MPRP_HOME) gets a name of its own, derived from that folder, for its run-at-login
+// entry, its single-instance lock and its window's taskbar ID, so it never touches the installed copy's.
+func CopyName(base, home string) string {
+	home = strings.ToLower(strings.TrimRight(strings.TrimSpace(home), `\/`))
+	if home == "" {
+		return base
+	}
+	sum := sha256.Sum256([]byte(home))
+	return base + "-" + hex.EncodeToString(sum[:4])
+}
 
 // FormerEnv pairs each environment variable the program reads with the one the former version read for the same
 // thing ({current, former}). The former version starts the copy it updated itself to with its own environment: a copy
