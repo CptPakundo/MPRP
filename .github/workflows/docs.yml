@@ -1,6 +1,6 @@
 # The tests that read documentation. ci.yml skips a change that touches only documentation (top-level .md files, docs/,
 # the issue templates), but these tests check the texts against the code: every setting in docs/config.md, every
-# player named in the texts that list them, every address in SECURITY.md, every relative link and anchor in the Markdown files, and the release notes rendered
+# player named in the texts that list them, every address in SECURITY.md, every relative link and anchor in the Markdown files, that the workflows find their scripts, and the release notes rendered
 # from the changelog. So they run on every push and pull request, with no paths filter. They are quick and need Linux only.
 name: docs
 on:
