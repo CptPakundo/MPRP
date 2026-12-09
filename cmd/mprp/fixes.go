@@ -53,20 +53,31 @@ func (a *app) matchHandlers(h map[string]server.Handler) {
 // what it matched by itself, the fix, the catalogs that are on and the version. The window shows it to be looked over
 // and posted by the user; the program sends nothing.
 func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
-	text := func(o *jsonx.Obj, k string) string {
-		if o == nil {
-			return ""
-		}
-		s, _ := o.M[k].(string)
-		return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }), " ")
+	fx, _ := body.M["fix"].(*jsonx.Obj)
+	lines := readAs(body, fx)
+	lines = append(lines, fixWhat(fx))
+	lines = append(lines, catalogsOn(cfg))
+	lines = append(lines, "Version: "+version)
+	return strings.Join(lines, "\n")
+}
+
+// reportText is a text the window sent, with its control characters made into spaces.
+func reportText(o *jsonx.Obj, k string) string {
+	if o == nil {
+		return ""
 	}
+	s, _ := o.M[k].(string)
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return r < 0x20 || r == 0x7f }), " ")
+}
+
+// readAs builds the report's File name, Read as and Matched by itself lines.
+func readAs(body, fx *jsonx.Obj) []string {
 	num := func(k string) int {
 		f, _ := body.M[k].(float64)
 		return int(f)
 	}
-	fx, _ := body.M["fix"].(*jsonx.Obj)
 	var lines []string
-	file := text(body, "file")
+	file := reportText(body, "file")
 	if i := strings.LastIndexAny(file, `/\`); i >= 0 {
 		file = file[i+1:] // a name only, never a folder
 	}
@@ -74,9 +85,9 @@ func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
 		file = "(none: the fix was made for a title that was not playing)"
 	}
 	lines = append(lines, "File name: "+file)
-	read := text(body, "title")
+	read := reportText(body, "title")
 	if read == "" {
-		read = text(fx, "match")
+		read = reportText(fx, "match")
 	}
 	if s := num("season"); s > 0 {
 		read += ", season " + strconv.Itoa(s)
@@ -85,19 +96,24 @@ func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
 		read += ", episode " + strconv.Itoa(e)
 	}
 	lines = append(lines, "Read as: "+read)
-	before := text(body, "before")
+	before := reportText(body, "before")
 	if before == "" {
 		before = "nothing"
 	}
 	lines = append(lines, "Matched by itself: "+before)
+	return lines
+}
+
+// fixWhat builds the report's The fix line.
+func fixWhat(fx *jsonx.Obj) string {
 	var what []string
 	switch {
-	case text(fx, "entry") != "":
-		what = append(what, strings.TrimSpace(text(fx, "label")+" ("+text(fx, "entry")+")"))
-	case text(fx, "search") != "":
-		what = append(what, `searched as "`+text(fx, "search")+`"`)
+	case reportText(fx, "entry") != "":
+		what = append(what, strings.TrimSpace(reportText(fx, "label")+" ("+reportText(fx, "entry")+")"))
+	case reportText(fx, "search") != "":
+		what = append(what, `searched as "`+reportText(fx, "search")+`"`)
 	}
-	if text(fx, "cover") != "" {
+	if reportText(fx, "cover") != "" {
 		what = append(what, "their own cover image")
 	}
 	so, eo := 0, 0
@@ -112,9 +128,13 @@ func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
 	if onlyFile := fx != nil && fx.M["file"] == true; onlyFile {
 		what = append(what, "for this file only")
 	} else {
-		what = append(what, `for every file read as "`+text(fx, "match")+`"`)
+		what = append(what, `for every file read as "`+reportText(fx, "match")+`"`)
 	}
-	lines = append(lines, "The fix: "+strings.Join(what, "; "))
+	return "The fix: " + strings.Join(what, "; ")
+}
+
+// catalogsOn builds the report's Catalogs on line.
+func catalogsOn(cfg core.Config) string {
 	var on []string
 	if cfg.ShowArtwork {
 		for _, s := range core.Sources {
@@ -131,7 +151,5 @@ func fixReport(body *jsonx.Obj, cfg core.Config, version string) string {
 	if len(on) == 0 {
 		on = []string{"none"}
 	}
-	lines = append(lines, "Catalogs on: "+strings.Join(on, ", "))
-	lines = append(lines, "Version: "+version)
-	return strings.Join(lines, "\n")
+	return "Catalogs on: " + strings.Join(on, ", ")
 }
