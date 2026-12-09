@@ -48,15 +48,15 @@ func (e *Engine) decideLocked(r *run, st stamp, o observation) (d decision, a ac
 		d, ok = decide(e.chk, e.world(), o), true
 		e.chk = d.next
 		if d.activeVisible {
-			e.hidden = false
+			e.shown.hidden = false
 		}
 		if d.pauseCleared {
-			e.preview = nil // the status is marked cleared after a long pause although nothing was up
+			e.shown.preview = nil // the status is marked cleared after a long pause although nothing was up
 		}
 		st.disc = e.discGen
-		a = acting{st: st, rpc: e.disc.rpc, art: e.art, shown: e.shown}
+		a = acting{st: st, rpc: e.disc.rpc, art: e.art, shown: e.shown.up}
 		// nothing plays: what is shown is cleared, and while nothing plays it is cleared again now and then
-		if d.step == stepClearIdle && e.disc.ready && (e.shown || time.Since(e.clearedAt) >= e.pace.reclearEvery) {
+		if d.step == stepClearIdle && e.disc.ready && (e.shown.up || time.Since(e.clears.at) >= e.pace.reclearEvery) {
 			a.clear = e.disc.rpc
 		}
 		*out = d.log
@@ -117,7 +117,7 @@ func (e *Engine) observe(ctx context.Context, cfg core.Config) observation {
 
 // world is what decide reads from the rest of the engine (e.mu held).
 func (e *Engine) world() world {
-	return world{shown: e.shown, ready: e.disc.ready, retryAt: e.backoff.at, pauseUnit: e.pace.pauseUnit}
+	return world{shown: e.shown.up, ready: e.disc.ready, retryAt: e.backoff.at, pauseUnit: e.pace.pauseUnit}
 }
 
 // stamp is what a check read its settings (cfgGen) and its Discord connection (discGen) under: a send is let go

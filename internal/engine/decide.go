@@ -44,6 +44,24 @@ type checkState struct {
 	recheck  recheckState
 }
 
+// newRun is the check's state for a new run (start). The pause flag (the stop before reset it) and the bar text (a
+// new run sends anyway: its prev is reset) are kept, as they always were.
+func (s *checkState) newRun() {
+	*s = checkState{pause: pauseState{paused: s.pause.paused}, barShown: s.barShown}
+}
+
+// dropPlayback forgets what the player reported and the pause clock: nothing is shown any more (stop, the clear when
+// nothing plays).
+func (s *checkState) dropPlayback() {
+	s.prev, s.resend, s.pause = nil, false, pauseState{}
+}
+
+// dropPlayer forgets the player that answered, what it reported and the pause clock: no player is asked (rest). A
+// resend that was due stays due.
+func (s *checkState) dropPlayer() {
+	s.player, s.prev, s.pause = "", nil, pauseState{}
+}
+
 // world is what decide reads from the rest of the engine and never changes.
 type world struct {
 	shown, ready bool          // a status may be up; Discord is connected
@@ -69,7 +87,7 @@ type decision struct {
 	next          checkState
 	showLive      bool // a stream began or ended (logged, and the status goes out again)
 	pauseCleared  bool // paused past the limit with nothing up: next is marked cleared; the preview is dropped, Discord is not asked
-	activeVisible bool // something plays that is not hidden: e.hidden turns false
+	activeVisible bool // something plays that is not hidden: e.shown.hidden turns false
 	log           pendingLog
 }
 

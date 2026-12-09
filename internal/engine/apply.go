@@ -94,10 +94,9 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 		e.art = e.newArtwork(cfg)
 	}
 	if need&reachPlayers != 0 {
-		if e.stopRemote != nil {
-			e.stopRemote()
+		if stop := e.work.dropRemotes(); stop != nil {
+			stop() // the next check starts them with the new sign-ins (unless it rests)
 		}
-		e.remotes, e.stopRemote = nil, nil // the next check starts them with the new sign-ins (unless it rests)
 		e.clearWebProblems()
 		e.startPlayerWatch(r)
 	}
@@ -108,7 +107,7 @@ func (e *Engine) applyLocked(cfg core.Config, out *pendingLog) (drop *discord.Cl
 		// The next check connects with the new settings; an attempt still under way for the old ones is let go.
 		drop, e.discGen = e.disc.rpc, e.discGen+1 // discGen is never reset: an attempt of an older connection must never match
 		e.disc, e.mode, e.backoff = discordConn{}, linkMode{}, sendBackoff{}
-		e.shown, e.preview = false, nil
+		e.shown.takenDown()
 	}
 	e.chk.resend = true // what plays goes out again with the new settings (a status cleared after a long pause stays cleared)
 

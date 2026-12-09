@@ -30,7 +30,7 @@ type remote struct {
 // resting meanwhile are not asked.
 func (e *Engine) askRemotes(rn *round, offer func(*core.Info) bool) {
 	var remotes []remote
-	e.locked(func(*pendingLog) { remotes = e.remotes })
+	e.locked(func(*pendingLog) { remotes = e.work.remotes })
 	for _, r := range remotes {
 		if rn.ctx.Err() != nil {
 			return
@@ -69,16 +69,16 @@ func (e *Engine) rest(r *run) bool {
 	var stop context.CancelFunc
 	e.locked(func(out *pendingLog) {
 		switch {
-		case e.cur != r, want && e.resting:
+		case e.cur != r, want && e.work.resting:
 		case want:
 			began, stop = true, e.restLocked()
 		default:
 			rests = false
-			if e.resting {
+			if e.work.resting {
 				out.add(slog.LevelInfo, "Resting ended: looking for a player again.")
 			}
-			e.resting = false
-			if e.stopRemote == nil {
+			e.work.resting = false
+			if e.work.stopRemote == nil {
 				e.startRemote(r)
 			}
 		}
@@ -99,13 +99,11 @@ func (e *Engine) rest(r *run) bool {
 // restLocked begins resting: it lets the remotes go and forgets what the check found (e.mu held). It returns the
 // remotes' stop, to be called once e.mu is released.
 func (e *Engine) restLocked() context.CancelFunc {
-	e.resting = true
-	stop := e.stopRemote
-	e.stopRemote, e.remotes = nil, nil
-	e.chk.player = ""
+	e.work.resting = true
+	stop := e.work.dropRemotes()
+	e.chk.dropPlayer()
 	e.clearWebProblems()
-	e.shown, e.chk.prev, e.nowPlaying, e.preview = false, nil, nil, nil
-	e.chk.pause, e.hidden = pauseState{}, false
+	e.shown.forget()
 	e.statTick = time.Time{}
 	return stop
 }
@@ -115,10 +113,10 @@ func (e *Engine) restLocked() context.CancelFunc {
 func (e *Engine) startRemote(r *run) {
 	cfg := e.cfg
 	ctx, cancel := context.WithCancel(r.ctx)
-	e.stopRemote = cancel
-	e.remotes = nil
+	e.work.stopRemote = cancel
+	e.work.remotes = nil
 	add := func(name string, w watcher) {
-		e.remotes = append(e.remotes, remote{name, w})
+		e.work.remotes = append(e.work.remotes, remote{name, w})
 		Go(e.log, "The "+name+" watcher", func() { w.Run(ctx) })
 	}
 	if cfg.PlexToken != "" {
