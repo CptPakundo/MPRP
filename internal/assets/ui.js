@@ -340,71 +340,82 @@ const MPRP_LINES = (() => {
   // Custom's five lines in two groups, each with its placeholders to insert and a sample drawn like the preview. A
   // line saves when it loses focus or after a second's pause in typing, not at each key: each save sends the status.
   let customFields = null; // the custom lines' controls while the Look tab is drawn
+  // Custom's two groups: the lines of each, with the placeholder chips and the sample under them
+  const CUSTOM_GROUPS = [
+    ['episode', 'Episodes', [['episodeDetails', 'First line'], ['episodeState', 'Second line']]],
+    ['movie', 'Films', [['movieDetails', 'First line'], ['movieState', 'Second line'], ['movieCover', 'Cover text']]],
+  ];
   function customLinesBox(f, v) {
-    const L = MPRP_LINES, vals = v || {}, inputs = {}, draws = [];
+    const L = MPRP_LINES;
+    const st = { vals: v || {}, inputs: {}, draws: [], timer: null };
     const wrap = el('div', { className: 'field tl-custom' });
-    let timer = null;
-    const draw = () => draws.forEach((d) => d());
-    const read = () => { const o = {}; L.KEYS.forEach((k) => { const s = inputs[k].value.trim(); if (s) o[k] = s; }); return o; };
-    const show = (o) => { L.KEYS.forEach((k) => { inputs[k].value = (o && o[k]) || ''; }); draw(); };
+    st.draw = () => st.draws.forEach((d) => d());
+    const read = () => { const o = {}; L.KEYS.forEach((k) => { const s = st.inputs[k].value.trim(); if (s) o[k] = s; }); return o; };
+    const show = (o) => { L.KEYS.forEach((k) => { st.inputs[k].value = (o && o[k]) || ''; }); st.draw(); };
     const run = saver('settings', f.key, read, show);
-    const save = () => { clearTimeout(timer); saveLater(run); };
-    const soon = () => { draw(); clearTimeout(timer); timer = setTimeout(save, SAVE_DEBOUNCE_MS); };
-    const groups = [
-      ['episode', 'Episodes', [['episodeDetails', 'First line'], ['episodeState', 'Second line']]],
-      ['movie', 'Films', [['movieDetails', 'First line'], ['movieState', 'Second line'], ['movieCover', 'Cover text']]],
-    ];
-    for (const [kind, title, lines] of groups) {
-      const box = el('div', { className: 'tl-grp' }, el('div', { className: 'tl-h', textContent: title }));
-      let target = null; // the field a placeholder goes into: the last one used in this group
-      for (const [key, label] of lines) {
-        const i = el('input', { type: 'text', value: vals[key] || '', spellcheck: false, autocomplete: 'off' });
-        i.id = 'f-' + f.key + '-' + key;
-        i.dataset.line = key;
-        if (key === 'movieCover') i.placeholder = L.COVER;
-        inputs[key] = i;
-        if (!target) target = i;
-        i.addEventListener('input', soon);
-        i.addEventListener('change', save);
-        i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
-        i.addEventListener('focus', () => { target = i; });
-        box.append(el('div', { className: 'tl-line' }, el('label', { htmlFor: i.id, textContent: label }), i));
-      }
-      const chips = el('div', { className: 'tl-chips' });
-      chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', title + ': placeholders');
-      L.CHIPS[kind].forEach((k) => {
-        const b = el('button', { type: 'button', className: 'chip', textContent: '{' + k + '}' });
-        b.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps the focus and the cursor
-        b.onclick = () => {
-          const t = target, pos = t.selectionStart == null ? t.value.length : t.selectionStart;
-          const before = t.value.slice(0, pos), after = t.value.slice(pos);
-          const ins = (before.trim() && !before.endsWith(L.SEP) ? L.SEP : '') + '{' + k + '}';
-          t.value = before + ins + after;
-          t.focus();
-          t.selectionStart = t.selectionEnd = (before + ins).length;
-          soon();
-        };
-        chips.append(b);
-      });
-      const bad = el('div', { className: 'help tl-bad' });
-      const l1 = el('div', { className: 'tl-l1' }), l2 = el('div', { className: 'tl-l2' });
-      const sample = el('div', { className: 'tl-sample' }, el('div', { className: 'tl-cover' + (kind === 'movie' ? ' film' : '') }),
-        el('div', { className: 'pv-text' }, el('div', { className: 'pv-name', textContent: 'Watching ' + L.SAMPLE[kind].title }), l1, l2));
-      const coverNote = kind === 'movie' ? el('div', { className: 'help tl-covertext' }) : null;
-      box.append(chips, bad, sample, ...(coverNote ? [coverNote] : []));
-      draws.push(() => {
-        const sv = L.SAMPLE[kind], keys = lines.map(([k]) => k);
-        l1.textContent = L.expand(inputs[keys[0]].value, sv);
-        l2.textContent = L.expand(inputs[keys[1]].value, sv);
-        bad.textContent = L.unknown(keys.map((k) => inputs[k].value), sv);
-        if (coverNote) coverNote.textContent = 'Shown when you point at the cover: ' + L.expand(inputs.movieCover.value.trim() || L.COVER, sv);
-      });
-      wrap.append(box);
-    }
+    const save = () => { clearTimeout(st.timer); saveLater(run); };
+    st.save = save;
+    st.soon = () => { st.draw(); clearTimeout(st.timer); st.timer = setTimeout(save, SAVE_DEBOUNCE_MS); };
+    for (const [kind, title, lines] of CUSTOM_GROUPS) wrap.append(customGroup(f, st, kind, title, lines));
     wrap.append(help('Parts in [ ] drop out when a value is missing. Discord shows up to 128 characters a line.'));
     customFields = { read, show, save };
-    draw();
+    st.draw();
     return wrap;
+  }
+  // one group's box: its fields, its placeholder chips (they go into the last field used) and its sample
+  function customGroup(f, st, kind, title, lines) {
+    const L = MPRP_LINES, inputs = st.inputs, vals = st.vals;
+    const box = el('div', { className: 'tl-grp' }, el('div', { className: 'tl-h', textContent: title }));
+    let target = null; // the field a placeholder goes into: the last one used in this group
+    for (const [key, label] of lines) {
+      const i = el('input', { type: 'text', value: vals[key] || '', spellcheck: false, autocomplete: 'off' });
+      i.id = 'f-' + f.key + '-' + key;
+      i.dataset.line = key;
+      if (key === 'movieCover') i.placeholder = L.COVER;
+      inputs[key] = i;
+      if (!target) target = i;
+      i.addEventListener('input', st.soon);
+      i.addEventListener('change', st.save);
+      i.addEventListener('keydown', (e) => { if (e.key === 'Enter') i.blur(); });
+      i.addEventListener('focus', () => { target = i; });
+      box.append(el('div', { className: 'tl-line' }, el('label', { htmlFor: i.id, textContent: label }), i));
+    }
+    const chips = el('div', { className: 'tl-chips' });
+    chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', title + ': placeholders');
+    L.CHIPS[kind].forEach((k) => {
+      const b = el('button', { type: 'button', className: 'chip', textContent: '{' + k + '}' });
+      b.addEventListener('mousedown', (e) => e.preventDefault()); // the field keeps the focus and the cursor
+      b.onclick = () => {
+        const t = target, pos = t.selectionStart == null ? t.value.length : t.selectionStart;
+        const before = t.value.slice(0, pos), after = t.value.slice(pos);
+        const ins = (before.trim() && !before.endsWith(L.SEP) ? L.SEP : '') + '{' + k + '}';
+        t.value = before + ins + after;
+        t.focus();
+        t.selectionStart = t.selectionEnd = (before + ins).length;
+        st.soon();
+      };
+      chips.append(b);
+    });
+    box.append(chips, ...customSample(st, kind, lines));
+    return box;
+  }
+  // the unknown-placeholder note, the sample drawn like the preview and (films) the cover text; each is drawn again
+  // by st.draw at every change
+  function customSample(st, kind, lines) {
+    const L = MPRP_LINES, inputs = st.inputs;
+    const bad = el('div', { className: 'help tl-bad' });
+    const l1 = el('div', { className: 'tl-l1' }), l2 = el('div', { className: 'tl-l2' });
+    const sample = el('div', { className: 'tl-sample' }, el('div', { className: 'tl-cover' + (kind === 'movie' ? ' film' : '') }),
+      el('div', { className: 'pv-text' }, el('div', { className: 'pv-name', textContent: 'Watching ' + L.SAMPLE[kind].title }), l1, l2));
+    const coverNote = kind === 'movie' ? el('div', { className: 'help tl-covertext' }) : null;
+    st.draws.push(() => {
+      const sv = L.SAMPLE[kind], keys = lines.map(([k]) => k);
+      l1.textContent = L.expand(inputs[keys[0]].value, sv);
+      l2.textContent = L.expand(inputs[keys[1]].value, sv);
+      bad.textContent = L.unknown(keys.map((k) => inputs[k].value), sv);
+      if (coverNote) coverNote.textContent = 'Shown when you point at the cover: ' + L.expand(inputs.movieCover.value.trim() || L.COVER, sv);
+    });
+    return [bad, sample, ...(coverNote ? [coverNote] : [])];
   }
   // The Text lines choice: Custom shows its five lines (filled with the lines of the choice that was on before, while
   // they are empty), and "Also show S01E02 in the title line" belongs to Standard only.
@@ -526,49 +537,69 @@ const MPRP_LINES = (() => {
     document.body.append(back);
     return { box, h, body, close };
   }
+  const boldText = (t) => el('b', { textContent: t }), plainText = (t) => document.createTextNode(t);
   // Fix this match. ctx.match: what plays (Status.match); ctx.fix: a fix to edit; ctx.add: a fix for a title that is not
-  // playing. Step 1 searches the catalogs and saves the pick; step 2 (fixed) offers the cover and the offsets.
+  // playing. Step 1 searches the catalogs and saves the pick; step 2 (fixedStep) offers the cover and the offsets. The
+  // steps share one state object: st.sel the picked row, st.n the number of the last search, st.cats the catalogs that
+  // answered, st.timer the typing pause, st.scopeFile the scope radio.
   function openFix(ctx) {
     const playing = ctx.match || null;
     const fix = ctx.fix || (playing ? fixFor(playing) : null) || null;
-    const s = sheet('Fix this match');
-    let cats = [], sel = null, n = 0, timer = null, scopeFile = !!(fix && fix.file);
+    const st = { s: sheet('Fix this match'), playing, fix, cats: [], sel: null, n: 0, timer: null, scopeFile: !!(fix && fix.file) };
+    const { from, readIn } = fixFromLine(playing, fix);
+    st.readIn = readIn;
+    st.q = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', value: fixStartTerm(playing, fix) });
+    st.q.setAttribute('aria-label', 'Search the catalogs');
+    st.qHelp = help('');
+    st.res = el('ul', { className: 'res' });
+    st.res.setAttribute('role', 'listbox'); st.res.setAttribute('aria-label', 'Results');
+    st.use = el('button', { className: 'primary', textContent: 'Use this', disabled: true });
+    const cancel = el('button', { className: 'quiet', textContent: 'Cancel' });
+    cancel.onclick = st.s.close;
+    st.s.body.append(from, st.q, st.qHelp, st.res, el('div', { className: 'foot' }, fixScope(st), cancel, st.use));
+    st.nowEntry = playing && playing.nowEntry ? playing.nowEntry : fix && fix.entry ? fix.entry : '';
+    const search = fixSearch(st);
+    fixUse(st);
+    search(true);
+    (readIn || st.q).focus();
+  }
+  // what the search box starts with: the saved search, else the playing title, else the fix's own title
+  const fixStartTerm = (playing, fix) => (fix && fix.search) || (playing ? playing.title : fix ? (fix.label ? fix.label.split(' · ')[0].replace(/ \(\d{4}\)$/, '') : fix.match) : '');
+  // the "From ..." paragraph; with no file and no fix it holds the typed title's input (returned as readIn)
+  function fixFromLine(playing, fix) {
     const from = el('p', { className: 'from' });
-    const b = (t) => el('b', { textContent: t }), tx = (t) => document.createTextNode(t);
     let readIn = null;
     if (playing) {
       const nums = (playing.season ? ', season ' + playing.season : '') + (playing.episode ? ', episode ' + playing.episode : '');
-      from.append(tx('From '), b(playing.file || 'this video'), tx(', read as '), b(playing.title), tx(nums + '. '), tx(playing.now ? 'Now matched to ' + playing.now + '.' : 'Nothing matched it yet.'));
+      from.append(plainText('From '), boldText(playing.file || 'this video'), plainText(', read as '), boldText(playing.title), plainText(nums + '. '), plainText(playing.now ? 'Now matched to ' + playing.now + '.' : 'Nothing matched it yet.'));
     } else if (fix) {
-      from.append(...(fix.file ? [tx('For the file '), b(fix.match), tx('.')] : [tx('For every file read as '), b(fix.match), tx('.')]));
+      from.append(...(fix.file ? [plainText('For the file '), boldText(fix.match), plainText('.')] : [plainText('For every file read as '), boldText(fix.match), plainText('.')]));
     } else {
       readIn = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', placeholder: 'Sample Show' });
       readIn.id = 'fixRead';
       from.append(el('label', { htmlFor: readIn.id, textContent: 'The title as it is read from the file name (the preview shows it while it plays):' }), readIn);
     }
-    const q = el('input', { type: 'text', spellcheck: false, autocomplete: 'off', value: (fix && fix.search) || (playing ? playing.title : fix ? (fix.label ? fix.label.split(' · ')[0].replace(/ \(\d{4}\)$/, '') : fix.match) : '') });
-    q.setAttribute('aria-label', 'Search the catalogs');
-    const qHelp = help('');
-    const res = el('ul', { className: 'res' });
-    res.setAttribute('role', 'listbox'); res.setAttribute('aria-label', 'Results');
-    const use = el('button', { className: 'primary', textContent: 'Use this', disabled: true });
-    const cancel = el('button', { className: 'quiet', textContent: 'Cancel' });
-    cancel.onclick = s.close;
-    let scope = el('span', { className: 'grow' });
-    if (playing && playing.file) {
-      const name = 'scope' + modalCount;
-      const r1 = el('input', { type: 'radio', name, checked: !scopeFile }), r2 = el('input', { type: 'radio', name, checked: scopeFile });
-      r1.onchange = () => { scopeFile = false; }; r2.onchange = () => { scopeFile = true; };
-      scope = el('div', { className: 'scope' }, el('label', {}, r1, el('span', {}, tx('Every file read as '), b(playing.title))), el('label', {}, r2, el('span', {}, tx('Only this file ('), b(playing.file), tx(')'))));
-      scope.setAttribute('role', 'radiogroup'); scope.setAttribute('aria-label', 'Apply the fix to');
-    }
-    s.body.append(from, q, qHelp, res, el('div', { className: 'foot' }, scope, cancel, use));
-    const nowEntry = playing && playing.nowEntry ? playing.nowEntry : fix && fix.entry ? fix.entry : '';
+    return { from, readIn };
+  }
+  // the scope radio (every file read as the title, or only this file); a spacer when no file plays
+  function fixScope(st) {
+    const playing = st.playing;
+    if (!(playing && playing.file)) return el('span', { className: 'grow' });
+    const name = 'scope' + modalCount;
+    const r1 = el('input', { type: 'radio', name, checked: !st.scopeFile }), r2 = el('input', { type: 'radio', name, checked: st.scopeFile });
+    r1.onchange = () => { st.scopeFile = false; }; r2.onchange = () => { st.scopeFile = true; };
+    const scope = el('div', { className: 'scope' }, el('label', {}, r1, el('span', {}, plainText('Every file read as '), boldText(playing.title))), el('label', {}, r2, el('span', {}, plainText('Only this file ('), boldText(playing.file), plainText(')'))));
+    scope.setAttribute('role', 'radiogroup'); scope.setAttribute('aria-label', 'Apply the fix to');
+    return scope;
+  }
+  // the result rows: returns render(list, err), which draws the help line, the rows and the "Search as" row
+  function fixResults(st) {
+    const { res, use, q, qHelp } = st;
     const rows = () => [...res.querySelectorAll('li[role="option"]')];
     const choose = (li, r) => {
       rows().forEach((x) => x.setAttribute('aria-selected', 'false'));
       li.setAttribute('aria-selected', 'true');
-      sel = r; use.disabled = !!r.now;
+      st.sel = r; use.disabled = !!r.now;
     };
     const row = (li, r) => {
       li.setAttribute('role', 'option'); li.setAttribute('aria-selected', 'false'); li.tabIndex = -1;
@@ -576,32 +607,38 @@ const MPRP_LINES = (() => {
       li.ondblclick = () => { choose(li, r); if (!use.disabled) use.click(); };
       res.append(li);
     };
-    function render(list, err) {
-      res.textContent = ''; sel = null; use.disabled = true;
-      qHelp.textContent = (cats.length ? 'Searches ' + cats.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (the catalogs on under Privacy).' : 'All catalogs are off (Privacy).') + (err ? ' ' + err : '');
+    return { rows, render(list, err) {
+      res.textContent = ''; st.sel = null; use.disabled = true;
+      qHelp.textContent = (st.cats.length ? 'Searches ' + st.cats.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (the catalogs on under Privacy).' : 'All catalogs are off (Privacy).') + (err ? ' ' + err : '');
       const term = q.value.trim();
-      if (cats.length && term.length >= 2 && !list.length) res.append(el('li', { className: 'wait', textContent: err ? 'No answer.' : 'Nothing found. Try another spelling.' }));
+      if (st.cats.length && term.length >= 2 && !list.length) res.append(el('li', { className: 'wait', textContent: err ? 'No answer.' : 'Nothing found. Try another spelling.' }));
       list.forEach((r) => {
-        const now = !!nowEntry && r.entry === nowEntry;
+        const now = !!st.nowEntry && r.entry === st.nowEntry;
         row(el('li', {}, thumb(r.poster), el('div', { className: 't' }, el('div', { className: 'n', textContent: r.name }), el('div', { className: 'm', textContent: entryLine(r) })),
           ...(now ? [el('span', { className: 'now', textContent: 'Now' })] : [])), Object.assign({}, r, { now }));
       });
       if (term) row(el('li', { className: 'as' }, el('span', { className: 'sq' }), el('div', { className: 't', textContent: 'Search as "' + term + '" instead (no entry pinned)' })), { search: term });
-    }
+    } };
+  }
+  // the search: a pause after typing, each one numbered so that an answer to an older keystroke is dropped, and the arrow
+  // keys and Enter in the box. Returns search(first).
+  function fixSearch(st) {
+    const { q, res, use, s } = st;
+    const { rows, render } = fixResults(st);
     async function search(first) {
-      clearTimeout(timer);
-      const term = q.value.trim(), my = ++n;
+      clearTimeout(st.timer);
+      const term = q.value.trim(), my = ++st.n;
       if (!first && term.length < 2) { render([], ''); return; }
       res.textContent = '';
       res.append(el('li', { className: 'wait', textContent: 'Searching…' }));
       try {
         const r = await api('match-search', { q: term, n: my });
         if (r.n !== my || !s.box.isConnected) return; // an answer to an older keystroke
-        cats = r.catalogs || [];
+        st.cats = r.catalogs || [];
         render(r.results || [], r.error || '');
-      } catch (e) { if (my === n) render([], e.message); }
+      } catch (e) { if (my === st.n) render([], e.message); }
     }
-    q.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => search(false), SEARCH_DEBOUNCE_MS); });
+    q.addEventListener('input', () => { clearTimeout(st.timer); st.timer = setTimeout(() => search(false), SEARCH_DEBOUNCE_MS); });
     q.addEventListener('keydown', (e) => {
       const all = rows(), i = all.findIndex((x) => x.getAttribute('aria-selected') === 'true');
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -610,14 +647,21 @@ const MPRP_LINES = (() => {
         if (to) { to.click(); to.scrollIntoView({ block: 'nearest' }); }
       } else if (e.key === 'Enter' && !use.disabled) use.click();
     });
+    return search;
+  }
+  // "Use this": which fix the pick makes (the title or the file, the entry or the search; a re-pick for the same title
+  // keeps the cover and the offsets), its place in the list, and its save; then step 2
+  function fixUse(st) {
+    const { use, readIn, playing, fix } = st;
     use.onclick = async () => {
+      const sel = st.sel;
       if (!sel || sel.now) return;
       let match, file = false;
       if (readIn) match = readIn.value.trim();
-      else if (playing && playing.file && scopeFile) { match = playing.file; file = true; }
+      else if (playing && playing.file && st.scopeFile) { match = playing.file; file = true; }
       else if (playing) match = playing.title;
       else { match = fix.match; file = !!fix.file; }
-      if (!match) { qHelp.textContent = 'Type the title as it is read from the file name first.'; readIn.focus(); return; }
+      if (!match) { st.qHelp.textContent = 'Type the title as it is read from the file name first.'; readIn.focus(); return; }
       const fx = { match };
       if (file) fx.file = true;
       if (sel.entry) { fx.entry = sel.entry; fx.label = entryLabel(sel); if (sel.poster) fx.poster = sel.poster; } else fx.search = sel.search;
@@ -626,79 +670,80 @@ const MPRP_LINES = (() => {
       let next = fix && !sameFix(fix, fx) && !playing ? before.filter((x) => !sameFix(x, fix)) : before;
       next = withFix(next, fx);
       use.disabled = true;
-      if (await saveFixes(next)) fixed(fx, before, sel); else use.disabled = false;
+      if (await saveFixes(next)) fixedStep(st, fx, before, st.sel); else use.disabled = false;
     };
-    // step 2: the fix is saved; its cover and its offsets
-    function fixed(fx, before, picked) {
-      s.h.textContent = 'Fixed';
-      s.body.textContent = '';
-      const name = picked.entry ? picked.name : 'Searched as "' + fx.search + '"';
-      const head = el('div', { className: 'done-head' }, thumb(fx.cover || fx.poster, 'big'), el('div', {}, el('div', { className: 'n', textContent: name }),
-        help(picked.entry ? entryLine(picked) : 'No entry pinned'), help(picked.entry ? 'The card shows it in a moment. Episode titles come from this entry.' : 'The card shows it in a moment.')));
-      const group = 'cov' + modalCount;
-      const rCat = el('input', { type: 'radio', name: group, checked: !fx.cover, id: group + '-cat' });
-      const rOwn = el('input', { type: 'radio', name: group, id: group + '-own' });
-      const own = el('input', { type: 'text', value: fx.cover || '', placeholder: 'https://example.com/poster.jpg', spellcheck: false, autocomplete: 'off' });
-      own.setAttribute('aria-label', 'Image address');
-      const covers = el('div', { className: 'covers' }), capt = help('Covers of this title from the other catalogs on under Privacy:');
-      capt.classList.add('hidden');
-      let picks = [];
-      const pick = (url) => { picks.forEach((x) => x.classList.toggle('sel', x.dataset.url === url)); };
-      rCat.onchange = () => pick(''); rOwn.onchange = () => pick('');
-      own.addEventListener('focus', () => { rOwn.checked = true; pick(''); });
-      if (fx.cover) rOwn.checked = true;
-      const bad = el('div', { className: 'help bad hidden' });
-      const sOff = el('input', { type: 'number', value: fx.seasonOffset || 0, min: -500, max: 500 }), eOff = el('input', { type: 'number', value: fx.episodeOffset || 0, min: -500, max: 500 });
-      sOff.setAttribute('aria-label', 'Season offset'); eOff.setAttribute('aria-label', 'Episode offset');
-      const fold = el('details', { className: 'fold', open: !!(fx.seasonOffset || fx.episodeOffset) }, el('summary', { textContent: "Episodes don't line up?" }),
-        el('div', { className: 'offs' }, tx('Season '), sOff, tx(' episode '), eOff),
-        help('Added to the numbers read from the file before the catalogs are asked (0 and 0: no change). Example: a file numbered S01E02 with +12 episodes is looked up as S01E14.'));
-      const undo = el('button', { className: 'link', textContent: 'Undo' }), tell = el('button', { className: 'link', textContent: 'Tell the project about this' });
-      const done = el('button', { className: 'primary', textContent: 'Done' });
-      s.body.append(head,
-        el('div', { className: 'opt' }, rCat, el('label', { htmlFor: rCat.id, textContent: picked.entry ? "This entry's cover" : 'The cover the search finds' })),
-        capt, covers,
-        el('div', { className: 'opt' }, rOwn, el('label', { htmlFor: rOwn.id, textContent: 'An image address' }), own),
-        bad, fold, el('div', { className: 'foot' }, undo, el('span', { className: 'help', textContent: '·' }), tell, el('span', { className: 'grow' }), done));
-      if (picked.entry) {
-        api('match-covers', { name: picked.name, year: picked.year || 0, kind: picked.kind, catalog: picked.catalog, n: 1 }).then((r) => {
-          (r.covers || []).forEach((c) => {
-            const i = el('img', { alt: 'Cover from ' + c.catalog, src: c.url, title: c.catalog, tabIndex: 0 });
-            i.dataset.url = c.url;
-            const choose = () => { rCat.checked = false; rOwn.checked = false; pick(c.url); };
-            i.onclick = choose;
-            i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
-            i.onerror = () => i.remove();
-            picks.push(i); covers.append(i);
-          });
-          capt.classList.toggle('hidden', !picks.length);
-          if (fx.cover) pick(fx.cover);
-        }).catch(() => {});
-      }
-      const current = () => {
-        const chosen = picks.find((x) => x.classList.contains('sel'));
-        const cover = rCat.checked ? '' : rOwn.checked ? own.value.trim() : chosen ? chosen.dataset.url : '';
-        const out = Object.assign({}, fx);
-        ['cover', 'seasonOffset', 'episodeOffset'].forEach((k) => { delete out[k]; });
-        if (cover) out.cover = cover;
-        const so = Math.trunc(Number(sOff.value) || 0), eo = Math.trunc(Number(eOff.value) || 0);
-        if (so) out.seasonOffset = so;
-        if (eo) out.episodeOffset = eo;
-        return out;
-      };
-      undo.onclick = async () => { if (await saveFixes(before)) { s.close(); note('Fix undone.'); } };
-      tell.onclick = () => tellProject(current(), playing);
-      done.onclick = async () => {
-        const out = current();
-        if (out.cover && !/^https?:\/\/\S+$/.test(out.cover)) { bad.textContent = 'Enter a web address of an image (starting with https).'; bad.classList.remove('hidden'); own.focus(); return; }
-        if (JSON.stringify(out) === JSON.stringify(fx)) { s.close(); return; }
-        done.disabled = true;
-        if (await saveFixes(withFix(fixesNow(), out))) s.close(); else done.disabled = false;
-      };
-      done.focus();
-    }
-    search(true);
-    (readIn || q).focus();
+  }
+  // the other catalogs' covers of the picked entry, as images to choose from (cv: the cover controls of step 2)
+  function loadCovers(picked, fx, cv) {
+    api('match-covers', { name: picked.name, year: picked.year || 0, kind: picked.kind, catalog: picked.catalog, n: 1 }).then((r) => {
+      (r.covers || []).forEach((c) => {
+        const i = el('img', { alt: 'Cover from ' + c.catalog, src: c.url, title: c.catalog, tabIndex: 0 });
+        i.dataset.url = c.url;
+        const choose = () => { cv.rCat.checked = false; cv.rOwn.checked = false; cv.pick(c.url); };
+        i.onclick = choose;
+        i.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(); } };
+        i.onerror = () => i.remove();
+        cv.picks.push(i); cv.covers.append(i);
+      });
+      cv.capt.classList.toggle('hidden', !cv.picks.length);
+      if (fx.cover) cv.pick(fx.cover);
+    }).catch(() => {});
+  }
+  // step 2: the fix is saved; its cover and its offsets
+  function fixedStep(st, fx, before, picked) {
+    const { s, playing } = st;
+    s.h.textContent = 'Fixed';
+    s.body.textContent = '';
+    const name = picked.entry ? picked.name : 'Searched as "' + fx.search + '"';
+    const head = el('div', { className: 'done-head' }, thumb(fx.cover || fx.poster, 'big'), el('div', {}, el('div', { className: 'n', textContent: name }),
+      help(picked.entry ? entryLine(picked) : 'No entry pinned'), help(picked.entry ? 'The card shows it in a moment. Episode titles come from this entry.' : 'The card shows it in a moment.')));
+    const group = 'cov' + modalCount;
+    const rCat = el('input', { type: 'radio', name: group, checked: !fx.cover, id: group + '-cat' });
+    const rOwn = el('input', { type: 'radio', name: group, id: group + '-own' });
+    const own = el('input', { type: 'text', value: fx.cover || '', placeholder: 'https://example.com/poster.jpg', spellcheck: false, autocomplete: 'off' });
+    own.setAttribute('aria-label', 'Image address');
+    const covers = el('div', { className: 'covers' }), capt = help('Covers of this title from the other catalogs on under Privacy:');
+    capt.classList.add('hidden');
+    const picks = [];
+    const pick = (url) => { picks.forEach((x) => x.classList.toggle('sel', x.dataset.url === url)); };
+    rCat.onchange = () => pick(''); rOwn.onchange = () => pick('');
+    own.addEventListener('focus', () => { rOwn.checked = true; pick(''); });
+    if (fx.cover) rOwn.checked = true;
+    const bad = el('div', { className: 'help bad hidden' });
+    const sOff = el('input', { type: 'number', value: fx.seasonOffset || 0, min: -500, max: 500 }), eOff = el('input', { type: 'number', value: fx.episodeOffset || 0, min: -500, max: 500 });
+    sOff.setAttribute('aria-label', 'Season offset'); eOff.setAttribute('aria-label', 'Episode offset');
+    const fold = el('details', { className: 'fold', open: !!(fx.seasonOffset || fx.episodeOffset) }, el('summary', { textContent: "Episodes don't line up?" }),
+      el('div', { className: 'offs' }, plainText('Season '), sOff, plainText(' episode '), eOff),
+      help('Added to the numbers read from the file before the catalogs are asked (0 and 0: no change). Example: a file numbered S01E02 with +12 episodes is looked up as S01E14.'));
+    const undo = el('button', { className: 'link', textContent: 'Undo' }), tell = el('button', { className: 'link', textContent: 'Tell the project about this' });
+    const done = el('button', { className: 'primary', textContent: 'Done' });
+    s.body.append(head,
+      el('div', { className: 'opt' }, rCat, el('label', { htmlFor: rCat.id, textContent: picked.entry ? "This entry's cover" : 'The cover the search finds' })),
+      capt, covers,
+      el('div', { className: 'opt' }, rOwn, el('label', { htmlFor: rOwn.id, textContent: 'An image address' }), own),
+      bad, fold, el('div', { className: 'foot' }, undo, el('span', { className: 'help', textContent: '·' }), tell, el('span', { className: 'grow' }), done));
+    if (picked.entry) loadCovers(picked, fx, { rCat, rOwn, covers, capt, picks, pick });
+    const current = () => {
+      const chosen = picks.find((x) => x.classList.contains('sel'));
+      const cover = rCat.checked ? '' : rOwn.checked ? own.value.trim() : chosen ? chosen.dataset.url : '';
+      const out = Object.assign({}, fx);
+      ['cover', 'seasonOffset', 'episodeOffset'].forEach((k) => { delete out[k]; });
+      if (cover) out.cover = cover;
+      const so = Math.trunc(Number(sOff.value) || 0), eo = Math.trunc(Number(eOff.value) || 0);
+      if (so) out.seasonOffset = so;
+      if (eo) out.episodeOffset = eo;
+      return out;
+    };
+    undo.onclick = async () => { if (await saveFixes(before)) { s.close(); note('Fix undone.'); } };
+    tell.onclick = () => tellProject(current(), playing);
+    done.onclick = async () => {
+      const out = current();
+      if (out.cover && !/^https?:\/\/\S+$/.test(out.cover)) { bad.textContent = 'Enter a web address of an image (starting with https).'; bad.classList.remove('hidden'); own.focus(); return; }
+      if (JSON.stringify(out) === JSON.stringify(fx)) { s.close(); return; }
+      done.disabled = true;
+      if (await saveFixes(withFix(fixesNow(), out))) s.close(); else done.disabled = false;
+    };
+    done.focus();
   }
   // "Tell the project about this": the report is shown to be looked over, copied, and posted by the user on GitHub's
   // issue form (opened at its plain address: no file name goes into a web address). The program sends nothing.
