@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 // runNameBase is the name of the registry value that starts the program at login.
@@ -87,7 +88,7 @@ func writeRunValue(name, exe string) bool {
 	if cur, found := registryRunValue(name); found && cur == want {
 		return true
 	}
-	return run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", want, "/f").ok
+	return proc.Run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", want, "/f").OK
 }
 
 // RefreshAutoStart keeps the run-at-login entry pointing at this copy of the program, which may have been moved: the
@@ -111,13 +112,13 @@ func SetAutoStart(enabled bool, exe string) bool {
 		ok := writeRunValue(name, exe)
 		// switched off in Task Manager: whoever turns the setting on here wants it on
 		if startupDisabled(approvedData(name)) {
-			run("reg", "delete", startupApprovedKey, "/v", name, "/f")
+			proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f")
 		}
 		return ok
 	}
-	run("reg", "delete", runKey, "/v", name, "/f")
+	proc.Run("reg", "delete", runKey, "/v", name, "/f")
 	if _, found := registryStartupApproved(name); found {
-		run("reg", "delete", startupApprovedKey, "/v", name, "/f") // nothing of ours is left behind
+		proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f") // nothing of ours is left behind
 	}
 	_, still := registryRunValue(name) // a delete that failed leaves the entry: the program would still start
 	return !still
@@ -138,13 +139,13 @@ var systemRegistry = runRegistry{
 	run:      registryRunValue,
 	approved: registryStartupApproved,
 	setRun: func(name, command string) bool {
-		return run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", command, "/f").ok
+		return proc.Run("reg", "add", runKey, "/v", name, "/t", "REG_SZ", "/d", command, "/f").OK
 	},
 	setApproved: func(name string, data []byte) bool {
-		return run("reg", "add", startupApprovedKey, "/v", name, "/t", "REG_BINARY", "/d", hex.EncodeToString(data), "/f").ok
+		return proc.Run("reg", "add", startupApprovedKey, "/v", name, "/t", "REG_BINARY", "/d", hex.EncodeToString(data), "/f").OK
 	},
-	deleteRun:      func(name string) bool { return run("reg", "delete", runKey, "/v", name, "/f").ok },
-	deleteApproved: func(name string) bool { return run("reg", "delete", startupApprovedKey, "/v", name, "/f").ok },
+	deleteRun:      func(name string) bool { return proc.Run("reg", "delete", runKey, "/v", name, "/f").OK },
+	deleteApproved: func(name string) bool { return proc.Run("reg", "delete", startupApprovedKey, "/v", name, "/f").OK },
 }
 
 // MigrateAutoStart carries run-at-login over from the program's former name: the Run value (Windows), the

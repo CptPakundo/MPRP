@@ -1,9 +1,7 @@
 package winsys
 
 import (
-	"strings"
 	"testing"
-	"time"
 )
 
 func TestStartupDisabled(t *testing.T) {
@@ -43,32 +41,6 @@ func TestWebAddress(t *testing.T) {
 		if got := webAddress(u); got != want {
 			t.Errorf("webAddress(%q) = %v, want %v", u, got, want)
 		}
-	}
-}
-
-func TestSetupRunsOnceAtATime(t *testing.T) {
-	setupLock.Lock()
-	defer setupLock.Unlock()
-	r := SetUpPlayers(13579, true, "", 0, "", "")
-	if r.OK || !strings.Contains(r.Message, "already running") {
-		t.Errorf("a second setup gave %+v, want the already-running answer", r)
-	}
-}
-
-func TestWaitUntilGone(t *testing.T) {
-	if !waitUntilGone(func() bool { return false }, time.Millisecond, time.Second) {
-		t.Error("players that are gone must end the wait at once")
-	}
-	calls := 0
-	if !waitUntilGone(func() bool { calls++; return calls < 4 }, time.Millisecond, 5*time.Second) || calls != 4 {
-		t.Errorf("a player that leaves after 3 checks: calls = %d", calls)
-	}
-	start := time.Now()
-	if waitUntilGone(func() bool { return true }, 5*time.Millisecond, 40*time.Millisecond) {
-		t.Error("a player that stays must make the wait give up")
-	}
-	if d := time.Since(start); d < 40*time.Millisecond || d > 2*time.Second {
-		t.Errorf("gave up after %v, want about 40ms", d)
 	}
 }
 

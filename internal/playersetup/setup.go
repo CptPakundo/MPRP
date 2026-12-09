@@ -1,10 +1,15 @@
-package winsys
+// Package playersetup is "Set up the player connection": it switches on what each player needs to be read (the web
+// interface of MPC-HC and MPC-BE in the registry and their ini files, input-ipc-server in mpv.conf, VLC's web interface
+// in vlcrc, IINA's mpv option), closing and reopening the players that rewrite their settings on exit, and it lists the
+// running players for diagnostics. It is the only code that closes other programs and writes their settings.
+package playersetup
 
 import (
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +17,9 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/proc"
 )
+
+// isWindows is true on Windows.
+const isWindows = runtime.GOOS == "windows"
 
 // When the players are closed for the setup, they are looked at every closeCheckStep; the polite request gets
 // closeGraceWait to take effect before the players are forced, which gets closeForceWait.
@@ -21,8 +29,20 @@ const (
 	closeForceWait = 3 * time.Second
 )
 
-// SetupResult is the answer of SetUpPlayers.
-type SetupResult struct {
+// Request is what SetUp is asked to do, from the settings: the port MPC-HC and MPC-BE answer on, whether open players
+// may be closed for a moment, the IPC name for mpv (empty skips mpv), VLC's web interface port and password (used
+// unless VLC already has its own), and IINA's connection (macOS).
+type Request struct {
+	Port        int
+	MayClose    bool
+	MpvPipe     string
+	VlcPort     int
+	VlcPassword string
+	IinaPipe    string
+}
+
+// Result is the answer of SetUp.
+type Result struct {
 	OK         bool     `json:"ok"`
 	NeedsClose bool     `json:"needsClose,omitempty"`
 	Message    string   `json:"message"`
@@ -38,164 +58,57 @@ type SetupResult struct {
 	SettingsChanged bool `json:"settingsChanged,omitempty"`
 }
 
-// player describes where one supported player keeps its web-interface switch.
-type player struct {
-	name        string
-	procs       []string // process names without .exe
-	regKey      string   // registry key that holds the two values
-	section     string   // the same two values inside the player's .ini file
-	enableKey   string
-	portKey     string
-	localKey    string // "answer this PC only"
-	iniNames    []string
-	installDirs []string // under Program Files
-	userIniDir  string   // under %APPDATA%, where a player may keep its .ini
-	always      bool     // switch the registry values on even when no install is found
-}
-
-var players = []player{
-	{
-		name: "MPC-HC", procs: []string{"mpc-hc", "mpc-hc64"},
-		regKey: `HKCU\Software\MPC-HC\MPC-HC\Settings`, section: "Settings", enableKey: "EnableWebServer", portKey: "WebServerPort", localKey: "WebServerLocalhostOnly",
-		iniNames:    []string{"mpc-hc.ini", "mpc-hc64.ini"},
-		installDirs: []string{"MPC-HC", `K-Lite Codec Pack\MPC-HC64`, `K-Lite Codec Pack\MPC-HC`},
-		always:      true,
-	},
-	{
-		name: "MPC-BE", procs: []string{"mpc-be", "mpc-be64"},
-		regKey: `HKCU\Software\MPC-BE\WebServer`, section: "WebServer", enableKey: "EnableWebServer", portKey: "Port", localKey: "LocalhostOnly",
-		iniNames:    []string{"mpc-be.ini", "mpc-be64.ini"},
-		installDirs: []string{"MPC-BE", "MPC-BE x64"},
-		userIniDir:  "MPC-BE",
-	},
-}
-
-func (p player) iniCandidates(extraDirs []string) []string {
-	var dirs []string
-	dirs = append(dirs, extraDirs...)
-	for _, pf := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")} {
-		if pf != "" {
-			for _, d := range p.installDirs {
-				dirs = append(dirs, filepath.Join(pf, d))
-			}
-		}
-	}
-	if ad := os.Getenv("APPDATA"); ad != "" && p.userIniDir != "" {
-		dirs = append(dirs, filepath.Join(ad, p.userIniDir))
-	}
-	seen := map[string]bool{}
-	var out []string
-	for _, d := range dirs {
-		if seen[d] {
-			continue
-		}
-		seen[d] = true
-		for _, n := range p.iniNames {
-			f := filepath.Join(d, n)
-			if _, err := os.Stat(f); err == nil {
-				out = append(out, f)
-			}
-		}
-	}
-	return out
-}
-
-// installed reports whether the player seems to be on this PC (it is running, has an install folder or settings).
-func (p player) installed(running []string, inis []string) bool {
-	if len(running) > 0 || len(inis) > 0 {
-		return true
-	}
-	for _, pf := range []string{os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)")} {
-		for _, d := range p.installDirs {
-			if pf != "" {
-				if _, err := os.Stat(filepath.Join(pf, d)); err == nil {
-					return true
-				}
-			}
-		}
-	}
-	if parts := strings.Split(p.regKey, `\`); len(parts) >= 3 {
-		return run("reg", "query", strings.Join(parts[:3], `\`)).ok
-	}
-	return false
-}
-
-// belongs reports whether an executable path is one of the player's programs.
-func (p player) belongs(exe string) bool {
-	base := strings.ToLower(exe[strings.LastIndexAny(exe, `\/`)+1:])
-	base = strings.TrimSuffix(base, ".exe")
-	for _, n := range p.procs {
-		if base == n {
-			return true
-		}
-	}
-	return false
-}
-
-// otherPlayers are only looked for (diagnostics, the setup of mpv and VLC): they have no web interface switch of MPC's
-// kind. Only VLC is ever closed, and only when its settings have to change.
-var otherPlayers = []player{mpcQTPlayer, mpvPlayer, vlcPlayer}
-
-// readOnlyPlayers need no setup and are only named in diagnostics.
-var readOnlyPlayers = []player{{name: "PotPlayer", procs: []string{"potplayermini64", "potplayermini", "potplayer64", "potplayer"}}}
-
-var (
-	mpcQTPlayer = player{name: "MPC-QT", procs: []string{"mpc-qt"}, installDirs: []string{"MPC-QT"}, userIniDir: "mpc-qt"}
-	mpvPlayer   = player{name: "mpv", procs: []string{"mpv"}}
-	vlcPlayer   = player{name: "VLC", procs: []string{"vlc"}, installDirs: []string{"VideoLAN\\VLC"}, userIniDir: "vlc"}
-)
-
 // setupLock lets one player setup run at a time (Windows and the other systems alike).
 var setupLock sync.Mutex
 
-// SetUpPlayers switches the web interface of MPC-HC and MPC-BE on (whichever is installed), sets mpv up to
-// accept our connection (mpvPipe; empty skips mpv) and switches VLC's web interface on (vlcPort, vlcPassword: used
-// unless VLC already has its own). MPC-HC, MPC-BE and VLC rewrite their settings when they exit, so they have to be
-// closed while those change (VLC only when something changes); without mayClose the caller is told (needsClose) and
-// can ask the user. mpv is never closed: it reads mpv.conf when it next starts. MPC-QT needs nothing. On macOS and
-// Linux, setUpUnix does the same for the players there (iinaPipe: IINA's connection on macOS).
+// SetUp switches the web interface of MPC-HC and MPC-BE on (whichever is installed), sets mpv up to accept our
+// connection (r.MpvPipe; empty skips mpv) and switches VLC's web interface on (r.VlcPort, r.VlcPassword: used unless
+// VLC already has its own). MPC-HC, MPC-BE and VLC rewrite their settings when they exit, so they have to be closed
+// while those change (VLC only when something changes); without r.MayClose the caller is told (needsClose) and can ask
+// the user. mpv is never closed: it reads mpv.conf when it next starts. MPC-QT needs nothing. On macOS and Linux,
+// setUpUnix does the same for the players there (r.IinaPipe: IINA's connection on macOS).
 //
 // The steps run in this order: look for the running players, close them, set up MPC-HC and MPC-BE, reopen them, set
 // up mpv, set up VLC (and reopen it), and word the result.
-func SetUpPlayers(port int, mayClose bool, mpvPipe string, vlcPort int, vlcPassword string, iinaPipe string) SetupResult {
+func SetUp(r Request) Result {
 	// A double click sends two requests: a second setup would close and reopen the players again and write the same
 	// files at the same time.
 	if !setupLock.TryLock() {
-		return SetupResult{Message: "Player setup is already running. Wait a moment and look at the result."}
+		return Result{Message: "Player setup is already running. Wait a moment and look at the result."}
 	}
 	defer setupLock.Unlock()
-	if !IsWindows {
-		return setUpUnix(port, mayClose, mpvPipe, vlcPort, vlcPassword, iinaPipe)
+	if !isWindows {
+		return setUpUnix(r)
 	}
 	exes := runningPlayers()
 	others := runningExes(otherPlayers)
 	vlcAt := findVlc(others)
 	closeVlc := vlcAt.file != "" && !vlcReady(vlcAt.text) && len(vlcAt.exes) > 0
-	if (len(exes) > 0 || closeVlc) && !mayClose {
-		return SetupResult{NeedsClose: true, Message: openPlayersMessage(len(exes) > 0, closeVlc)}
+	if (len(exes) > 0 || closeVlc) && !r.MayClose {
+		return Result{NeedsClose: true, Message: openPlayersMessage(len(exes) > 0, closeVlc)}
 	}
 	if !closeVlc {
 		vlcAt.exes = nil // left alone
 	}
 	closePlayers(exes, &vlcAt)
-	mpc := setUpMpcFamily(exes, port)
+	mpc := setUpMpcFamily(exes, r.Port)
 	reopenPlayers(exes)
 
 	// MPC-QT needs nothing (its own connection is always on); mpv needs input-ipc-server in mpv.conf
-	mpv, qtFound := setUpMpv(others, mpvPipe)
+	mpv, qtFound := setUpMpv(others, r.MpvPipe)
 	edited := mpc.edited
 	if mpv.Edited != "" {
 		edited = append(edited, mpv.Edited)
 	}
 
 	// VLC needs its web interface on (extraintf=http) with a password, in the vlcrc it reads
-	vlc := setUpVlc(vlcAt, vlcPort, vlcPassword)
+	vlc := setUpVlc(vlcAt, r.VlcPort, r.VlcPassword)
 	if vlc.Edited != "" {
 		edited = append(edited, vlc.Edited)
 	}
 
-	message, ok := describeSetup(port, mpc, len(exes) > 0, mpv, vlc, qtFound)
-	return SetupResult{OK: ok, Message: message, Edited: edited, MpvPipe: mpv.Using, VlcPort: vlc.Port, VlcPassword: vlc.Password}
+	message, ok := describeSetup(r.Port, mpc, len(exes) > 0, mpv, vlc, qtFound)
+	return Result{OK: ok, Message: message, Edited: edited, MpvPipe: mpv.Using, VlcPort: vlc.Port, VlcPassword: vlc.Password}
 }
 
 // vlcSpot is the VLC found on this PC before the setup: its running programs, the vlcrc it reads and that file's text.
@@ -256,7 +169,7 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 			procs = append(procs, vlcPlayer.procs...)
 		}
 		for _, n := range procs {
-			run("taskkill", "/IM", n+".exe")
+			proc.Run("taskkill", "/IM", n+".exe")
 		}
 		stillOpen := func() bool {
 			return len(runningPlayers()) > 0 || (len(vlc.exes) > 0 && len(runningExes([]player{vlcPlayer})) > 0)
@@ -264,7 +177,7 @@ func closePlayers(exes []string, vlc *vlcSpot) {
 		// The players write their settings while they exit, so a slow exit gets time before it is forced.
 		if !waitUntilGone(stillOpen, closeCheckStep, closeGraceWait) {
 			for _, n := range procs {
-				run("taskkill", "/F", "/IM", n+".exe")
+				proc.Run("taskkill", "/F", "/IM", n+".exe")
 			}
 			waitUntilGone(stillOpen, closeCheckStep, closeForceWait)
 		}
@@ -327,11 +240,11 @@ func setUpMpcFamily(exes []string, port int) mpcSetup {
 				}
 			}
 		}
-		a := run("reg", "add", p.regKey, "/v", p.enableKey, "/t", "REG_DWORD", "/d", "1", "/f")
-		b := run("reg", "add", p.regKey, "/v", p.portKey, "/t", "REG_DWORD", "/d", prt, "/f")
-		ok = ok && a.ok && b.ok
+		a := proc.Run("reg", "add", p.regKey, "/v", p.enableKey, "/t", "REG_DWORD", "/d", "1", "/f")
+		b := proc.Run("reg", "add", p.regKey, "/v", p.portKey, "/t", "REG_DWORD", "/d", prt, "/f")
+		ok = ok && a.OK && b.OK
 		if !wasOn {
-			if run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f").ok {
+			if proc.Run("reg", "add", p.regKey, "/v", p.localKey, "/t", "REG_DWORD", "/d", "1", "/f").OK {
 				locked = true
 			} else {
 				ok = false // switched on, but maybe for the whole network: the result must not read as all done
@@ -445,31 +358,4 @@ func describeSetup(port int, mpc mpcSetup, mpcReopened bool, mpv mpvResult, vlc 
 		ok = ok && vlc.OK
 	}
 	return strings.Join(parts, " "), ok
-}
-
-// regDword reads a REG_DWORD value (-1 when it is not there).
-func regDword(key, name string) int {
-	r := run("reg", "query", key, "/v", name)
-	if !r.ok {
-		return -1
-	}
-	return parseRegDword(r.stdout)
-}
-
-// parseRegDword finds the number in reg.exe's answer ("    EnableWebServer    REG_DWORD    0x1").
-func parseRegDword(out string) int {
-	f := strings.Fields(out)
-	for i := 0; i+1 < len(f); i++ {
-		if f[i] == "REG_DWORD" {
-			if n, err := strconv.ParseInt(strings.TrimPrefix(f[i+1], "0x"), 16, 64); err == nil {
-				return int(n)
-			}
-		}
-	}
-	return -1
-}
-
-func dirExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && st.IsDir()
 }
