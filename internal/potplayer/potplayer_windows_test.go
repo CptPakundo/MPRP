@@ -3,6 +3,8 @@
 package potplayer
 
 import (
+	"fmt"
+	"os"
 	"runtime"
 	"sync/atomic"
 	"syscall"
@@ -20,9 +22,13 @@ var (
 	pGetThreadID    = kernel32.NewProc("GetCurrentThreadId")
 	fakeProcPointer = syscall.NewCallback(fakeProc)
 	pSetWindowText  = user32.NewProc("SetWindowTextW")
-	fakePath        = []byte(`D:\Videos\Sample Show\Sample Show - S01E02.mkv`)
-	fakeMute        atomic.Bool // the fake does not send the path while set
-	fakeHwnd        uintptr     // the window startFake opened; set before startFake returns
+	// Query sees every PotPlayer window on the computer, so the fake's file carries this process's number: a second
+	// test run at the same time (another working copy) opens a fake of its own, and each run finds only its own.
+	fakeFile  = fmt.Sprintf("Sample Show - S01E02 [%d].mkv", os.Getpid())
+	fakeTitle = fakeFile + " - PotPlayer"
+	fakePath  = []byte(`D:\Videos\Sample Show\` + fakeFile)
+	fakeMute  atomic.Bool // the fake does not send the path while set
+	fakeHwnd  uintptr     // the window startFake opened; set before startFake returns
 )
 
 // fakeProc answers like PotPlayer's main window: the numbers as results, the path as WM_COPYDATA to the window in
@@ -61,7 +67,7 @@ func startFake(t *testing.T) {
 		wc := wndClassEx{lpfnWndProc: fakeProcPointer, hInstance: h, lpszClassName: cls}
 		wc.cbSize = uint32(unsafe.Sizeof(wc))
 		pRegisterClassEx.Call(uintptr(unsafe.Pointer(&wc)))
-		title, _ := syscall.UTF16PtrFromString("Sample Show - S01E02.mkv - PotPlayer")
+		title, _ := syscall.UTF16PtrFromString(fakeTitle)
 		hwnd, _, _ := pCreateWindowEx.Call(0, uintptr(unsafe.Pointer(cls)), uintptr(unsafe.Pointer(title)), 0, 0, 0, 0, 0, 0, 0, h, 0)
 		tid, _, _ := pGetThreadID.Call()
 		fakeHwnd = hwnd
@@ -87,7 +93,7 @@ func TestQueryFakePotPlayer(t *testing.T) {
 	startFake(t)
 	var got *struct{ file, dir string }
 	for _, in := range Query() {
-		if in.File == "Sample Show - S01E02.mkv" {
+		if in.File == fakeFile {
 			got = &struct{ file, dir string }{in.File, in.FullDir}
 			if in.State != 2 || in.Position != 61000 || in.Duration != 1440000 || in.Rate != 1 {
 				t.Fatalf("answers: %+v", in)
@@ -107,25 +113,27 @@ func TestPathAskedAgainWhenTheTitleChanges(t *testing.T) {
 	fakeMute.Store(true)
 	t.Cleanup(func() { fakeMute.Store(false) })
 	startFake(t)
+	// The fake's own answer: its file comes from the title while no path came back, and from the path once it did.
 	find := func(title string) *core.Info {
 		for _, in := range Query() {
-			if in.State == 2 && in.Duration == 1440000 && windowText(fakeHwnd) == title {
+			if in.File == fakeFile && in.State == 2 && in.Duration == 1440000 && windowText(fakeHwnd) == title {
 				return in
 			}
 		}
 		return nil
 	}
-	if in := find("Sample Show - S01E02.mkv - PotPlayer"); in == nil || in.FullDir != "" {
+	if in := find(fakeTitle); in == nil || in.FullDir != "" {
 		t.Fatalf("no answer should give no folder: %+v", in)
 	}
 	// still the same text: not asked again, even though the player could answer now
 	fakeMute.Store(false)
-	if in := find("Sample Show - S01E02.mkv - PotPlayer"); in == nil || in.FullDir != "" {
+	if in := find(fakeTitle); in == nil || in.FullDir != "" {
 		t.Fatalf("asked again without a change: %+v", in)
 	}
-	title, _ := syscall.UTF16PtrFromString("Sample Show - S01E03.mkv - PotPlayer")
+	newTitle := fmt.Sprintf("Sample Show - S01E03 [%d].mkv - PotPlayer", os.Getpid())
+	title, _ := syscall.UTF16PtrFromString(newTitle)
 	pSetWindowText.Call(fakeHwnd, uintptr(unsafe.Pointer(title)))
-	if in := find("Sample Show - S01E03.mkv - PotPlayer"); in == nil || in.FullDir != `D:\Videos\Sample Show` {
+	if in := find(newTitle); in == nil || in.FullDir != `D:\Videos\Sample Show` {
 		t.Fatalf("a new title should ask again: %+v", in)
 	}
 }
