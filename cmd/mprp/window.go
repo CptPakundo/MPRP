@@ -91,7 +91,7 @@ func (a *app) windowClosed() {
 	inTray, opened, h := a.inTray.Load(), a.opened.Load(), a.winHandle.Load()
 	w := a.win()
 	quitIfClosed := a.safely("The check for a closed window", func() {
-		if a.opened.Load() == opened && closeQuits(a.windows.Load(), a.appWindow.Load(), inTray, a.quitting.Load(), w.goos) {
+		if a.opened.Load() == opened && closeQuits(a.windows.Load(), a.appWindow.Load(), inTray, a.leaving(), w.goos) {
 			a.log(slog.LevelInfo, "The settings window was closed: quitting.")
 			w.quit(a)
 		}
@@ -111,10 +111,14 @@ func (a *app) windowClosed() {
 	})
 }
 
+// leaving says whether the program ends already: it is quitting, or an update's new copy was started. handOverTo then
+// closes the window itself, and must stay to put the old version back if the new one does not come up.
+func (a *app) leaving() bool { return a.quitting.Load() || a.upd.handedOver.Load() }
+
 // closeQuits decides whether the settings window having gone means the user closed it: none is open, it was the
-// program's app window, the program did not send it to the tray itself and is not quitting already, and not macOS.
-func closeQuits(windows int32, appWindow, inTray, quitting bool, goos string) bool {
-	return windows == 0 && appWindow && !inTray && !quitting && goos != "darwin"
+// program's app window, the program did not send it to the tray itself and is not leaving already, and not macOS.
+func closeQuits(windows int32, appWindow, inTray, leaving bool, goos string) bool {
+	return windows == 0 && appWindow && !inTray && !leaving && goos != "darwin"
 }
 
 // watchMinimise runs while a window is open (Windows): a window that gets minimised is closed instead when

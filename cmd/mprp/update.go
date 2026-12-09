@@ -28,6 +28,10 @@ type updates struct {
 	// installing: the program file is being replaced (an install) or renamed (followName); each takes it with
 	// CompareAndSwap
 	installing atomic.Bool
+	// swapping is held while the program file is swapped and the new copy started: a quit waits for it, so that the
+	// program never ends between the two renames, with no program file in place
+	swapping   sync.Mutex
+	handedOver atomic.Bool  // the new copy was started: this one closes its window itself and leaves in handOverTo
 	auto       atomic.Bool  // an automatic install waits for a quiet moment
 	busyUntil  atomic.Int64 // until then (Unix nanoseconds) no update installs itself: see updateSys.settle
 	sys        *updateSys   // nil: systemUpdate (see system)
@@ -240,8 +244,15 @@ func (a *app) installUpdate(quiet func() bool) error {
 
 // swapAndStart puts the downloaded program file next in place of this one and starts it with --after-update; this copy
 // then hands over to it (handOverTo; auto: the update installed itself). It reports whether the new copy took over.
-// When it did not, this copy goes back to work (unless a quit began meanwhile) and the error says why.
+// When it did not, this copy goes back to work (unless a quit began meanwhile) and the error says why. A quit that
+// began first wins: nothing is installed, and the program file stays this version's.
 func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver bool, err error) {
+	a.upd.swapping.Lock()
+	defer a.upd.swapping.Unlock()
+	if a.quitting.Load() {
+		_ = os.Remove(next)
+		return false, errQuitting
+	}
 	wasRunning := a.eng.Status().Running
 	a.eng.Stop()
 	a.log(slog.LevelInfo, "Update downloaded; restarting.")
@@ -260,19 +271,30 @@ func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver
 		goOn()
 		return false, err
 	}
+	putBack := func() {
+		if err := updater.Restore(a.exePath()); err != nil {
+			a.log(slog.LevelError, "The old version could not be put back: "+oneLine(err))
+		}
+	}
+	if a.quitting.Load() { // the user quit during the swap: no new copy may come up
+		putBack()
+		return false, errQuitting
+	}
 	child, err := a.upd.system().start(a.exePath(), "--after-update")
 	if err != nil {
-		if rerr := updater.Restore(a.exePath()); rerr != nil {
-			a.log(slog.LevelError, "The old version could not be put back: "+oneLine(rerr))
-		}
+		putBack()
 		err = fmt.Errorf("The new version could not be started: %v", err)
 		a.log(slog.LevelError, "Update failed: "+err.Error())
 		goOn()
 		return false, err
 	}
+	a.upd.handedOver.Store(true)
 	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, info.Latest, auto) })
 	return true, nil
 }
+
+// errQuitting is swapAndStart's answer when the program is quitting.
+var errQuitting = errors.New("The program is quitting.")
 
 // oneLine is err as one log line: an error that joins several (Swap and Restore, when their undo failed too) has
 // one line for each.
