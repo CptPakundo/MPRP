@@ -71,9 +71,10 @@ func TestFirstCheckIsTriedAgain(t *testing.T) {
 // asked yet and a window may be opening. It installs once that time is over (here it then fails: the release has
 // no file).
 func TestAutoInstallWaitsForTheStartToSettle(t *testing.T) {
-	defer func(w, s time.Duration) { autoWait, settle = w, s }(autoWait, settle)
-	autoWait, settle = time.Hour, 300*time.Millisecond // the look after the start must not wait for autoWait
 	a, logs := autoApp(t)
+	s := systemUpdate
+	s.autoWait, s.settle = time.Hour, 300*time.Millisecond // the look after the start must not wait for autoWait
+	a.upd.sys = &s
 	a.busy()
 	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
 	if !a.autoInstall() {
@@ -96,9 +97,10 @@ func TestAutoInstallWaitsForTheStartToSettle(t *testing.T) {
 
 // A window that was just asked for counts as open before its page has loaded.
 func TestOpeningAWindowIsNoQuietMoment(t *testing.T) {
-	defer func(s time.Duration) { settle = s }(settle)
-	settle = time.Hour
 	a, _ := autoApp(t)
+	s := systemUpdate
+	s.settle = time.Hour
+	a.upd.sys = &s
 	if a.settleLeft() > 0 {
 		t.Fatal("nothing asked for a window yet")
 	}

@@ -28,7 +28,7 @@ const (
 	singleInstanceWait = 10 * time.Second
 	// singleInstancePoll is how often that wait asks again.
 	singleInstancePoll = 250 * time.Millisecond
-	// leftoverGrace is the time after proofWait that the clean-up after an update waits, so the copy that started
+	// leftoverGrace is the time after proofWait (updateSys) that the clean-up after an update waits, so the copy that started
 	// this one is gone before its leftovers are removed.
 	leftoverGrace = 30 * time.Second
 )
@@ -51,7 +51,6 @@ type app struct {
 	jellyfin *jellyfinAccount
 	upd      updates
 	windowTracker
-	busyUntil atomic.Int64 // until then (Unix nanoseconds) no update installs itself: see settle
 
 	mu       sync.Mutex // guards tray, notifier and exe
 	tray     *winsys.Tray
@@ -141,7 +140,7 @@ func run() error {
 		// back otherwise. So the leftovers go a little later, once that copy is gone, and only then may the program
 		// file get the program's name.
 		engine.Go(a.log, "The clean-up after the update", func() {
-			time.Sleep(proofWait + leftoverGrace)
+			time.Sleep(a.upd.system().proofWait + leftoverGrace)
 			a.afterHandOver()
 		})
 	case renameAtStart:
