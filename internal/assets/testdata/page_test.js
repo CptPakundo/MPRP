@@ -177,6 +177,7 @@ const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
 const calls = [];
 let refuseNextSave = null; // the error the next save answers with
 let staleSearch = false;   // the next search answers with an older request number
+const scripted = {};       // answers a check scripts by call name: an object, a function of the body, or { __error } for a refusal
 const opened = [], copied = [];
 const SEARCH = [
   { name: 'Sample Show', year: 2019, kind: 'series', catalog: 'IMDb', entry: 'https://www.imdb.com/title/tt0000003/', poster: 'https://img.example/a.jpg' },
@@ -205,7 +206,11 @@ async function fakeFetch(url, init) {
     case 'match-report': return answer(200, { text: 'File name: ' + body.file + '\nThe fix: ' + (body.fix.label || body.fix.search) });
     case 'log': return answer(200, { lines: [] });
     case 'connections': return answer(200, { hosts: [] });
-    default: return answer(200, {});
+    default: {
+      if (!(name in scripted)) return answer(200, {});
+      const r = typeof scripted[name] === 'function' ? scripted[name](body) : scripted[name];
+      return r && r.__error ? answer(400, { error: r.__error }) : answer(200, r);
+    }
   }
 }
 
@@ -371,6 +376,150 @@ const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.
   const aboutLinks = $('p-help').querySelectorAll('.about a').map((a) => a.attrs.href);
   check(aboutLinks.length >= 4 && aboutLinks.every((u) => u.startsWith('https://github.com/')) && aboutLinks.includes('https://github.com/CptPakundo/MPRP'),
     'About links to the project page, the licence and the credit', aboutLinks);
+
+  // 11. The sign-in boxes on the Players tab (Plex, Stremio, Jellyfin / Emby): the program keeps the sign-in, the page
+  // asks for it with the scripted answers below and draws what comes back
+  const players = () => $('p-players'); // drawn again by redraw: look it up each time
+  const hid = (e) => e.classList.contains('hidden');
+  const callsOf = (name) => calls.filter((c) => c.name === name);
+  const lastCall = (name) => { const l = callsOf(name); return l[l.length - 1]; };
+  const boxWith = (text) => [...players().querySelectorAll('.field')].find((f) => [...f.querySelectorAll('button')].some((b) => b.textContent === text));
+  const dlgOf = (title) => { const h = doc.querySelector('.dlg h2'); return h && h.textContent === title ? doc.querySelector('.dlg') : null; };
+  const dlgPress = (text) => [...doc.querySelectorAll('.dlg button')].find((b) => b.textContent === text).click();
+  const inputOf = (root, label) => root.querySelectorAll('input').find((i) => i.attrs['aria-label'] === label);
+  const redraw = async () => { // the window draws all its boxes again (what a player setup that changed settings does)
+    const old = players().querySelector('.actions');
+    scripted['player-setup'] = { ok: true, settingsChanged: true, message: 'Done.' };
+    $('enableWeb').click();
+    return until(() => players().querySelector('.actions') !== old && !old.isConnected);
+  };
+
+  // Plex: a button, the wait for approval, the signed-in line with the server list, sign out
+  const plex = boxWith('Sign in to Plex');
+  check(!!plex, 'Plex: the box asks to sign in');
+  const [plexIn, plexAgain, plexOut] = plex.querySelector('.actions').children, plexText = plex.children[0], plexErr = plex.children[1], plexSel = plex.querySelector('select');
+  check(plexText.textContent.startsWith('Shows what you play on Plex on any device.') && hid(plexOut) && hid(plexAgain) && hid(plexSel), 'Plex signed out: the intro, no Sign out, no server list');
+  scripted['plex-signin'] = () => { scripted.plex = { waiting: true, url: 'https://plex.example/auth/1' }; return scripted.plex; };
+  plexIn.click();
+  check(await until(() => plexIn.textContent === 'Cancel') && callsOf('plex-signin').length === 1, 'Plex: Sign in sends plex-signin and the button becomes Cancel');
+  check(plexText.textContent === 'Approve the sign-in on the page that opened in your browser.' && !hid(plexAgain) && hid(plexOut), 'Plex waiting: the approve text, and Open the sign-in page again', plexText.textContent);
+  plexAgain.click();
+  check(opened[opened.length - 1] === 'https://plex.example/auth/1', 'Plex: the sign-in page opens again', opened);
+  scripted['plex-cancel'] = () => { scripted.plex = {}; return scripted.plex; };
+  plexIn.click();
+  check(await until(() => callsOf('plex-cancel').length === 1 && plexIn.textContent === 'Sign in to Plex' && hid(plexAgain)), 'Plex: Cancel while waiting sends plex-cancel and the box asks to sign in again');
+  plexIn.click();
+  check(await until(() => callsOf('plex-signin').length === 2 && plexIn.textContent === 'Cancel'), 'Plex: and signing in again waits again');
+  scripted.plex = { signedIn: true, user: 'U', server: 's1', serverName: 'Sample Server' }; // approved: the next refresh sees it
+  scripted['plex-servers'] = { servers: [{ id: 's1', name: 'Sample Server', owned: true }, { id: 's2', name: 'Other Server', owned: false }] };
+  check(await until(() => plexText.textContent === 'Signed in as U. Server:', 4000), 'Plex: the next refresh shows Signed in as U. Server:', plexText.textContent);
+  check(await until(() => plexSel.options.length === 2) && !hid(plexOut) && hid(plexIn) && !hid(plexSel), 'Plex signed in: the server list is filled, Sign out is shown');
+  check(plexSel.options.map((o) => o.textContent).join('|') === 'Sample Server|Other Server (shared with you)' && plexSel.value === 's1', 'with the server in use chosen', plexSel.options.map((o) => o.textContent));
+  scripted['plex-server'] = () => { scripted.plex = { signedIn: true, user: 'U', server: 's2', serverName: 'Other Server' }; return scripted.plex; };
+  change(plexSel, 's2');
+  check(await until(() => callsOf('plex-server').length === 1) && JSON.stringify(lastCall('plex-server').body) === '{"id":"s2"}', 'Plex: a change of server sends plex-server with the id', lastCall('plex-server'));
+  plexOut.click();
+  check(await until(() => dlgOf('Sign out of Plex?')), 'Plex: Sign out asks Sign out of Plex?');
+  scripted['plex-signout'] = () => { scripted.plex = {}; return scripted.plex; };
+  dlgPress('Sign out');
+  check(await until(() => callsOf('plex-signout').length === 1) && await until(() => plexIn.textContent === 'Sign in to Plex' && hid(plexOut)), 'Plex: it signs out and the box asks to sign in again');
+  scripted['plex-signin'] = { __error: 'Plex did not answer.' };
+  plexIn.click();
+  check(await until(() => plexErr.textContent === 'Plex did not answer.' && !hid(plexErr)), 'Plex: a refused call shows its error', plexErr.textContent);
+  check(!plexIn.disabled && !plexOut.disabled && plexIn.textContent === 'Sign in to Plex', 'and the buttons come back');
+
+  // Stremio: the same, without the server
+  const strem = boxWith('Sign in to Stremio');
+  check(!!strem, 'Stremio: the box asks to sign in');
+  const [stIn, stAgain, stOut] = strem.querySelector('.actions').children, stText = strem.children[0], stErr = strem.children[1];
+  check(stText.textContent.startsWith('Shows what you watch in Stremio on any device.') && hid(stOut) && hid(stAgain) && !strem.querySelector('select'), 'Stremio signed out: the intro, no Sign out, no server list');
+  scripted['stremio-signin'] = () => { scripted.stremio = { waiting: true, url: 'https://stremio.example/auth/1' }; return scripted.stremio; };
+  stIn.click();
+  check(await until(() => stIn.textContent === 'Cancel') && callsOf('stremio-signin').length === 1, 'Stremio: Sign in sends stremio-signin and the button becomes Cancel');
+  check(stText.textContent === 'Approve the sign-in on the page that opened in your browser.' && !hid(stAgain), 'Stremio waiting: the approve text, and Open the sign-in page again', stText.textContent);
+  scripted.stremio = { signedIn: true };
+  check(await until(() => stText.textContent === 'Signed in. Pausing takes the status down; it comes back when you resume.', 4000) && !hid(stOut) && hid(stIn), 'Stremio: the next refresh shows it signed in', stText.textContent);
+  stOut.click();
+  check(await until(() => dlgOf('Sign out of Stremio?')), 'Stremio: Sign out asks Sign out of Stremio?');
+  scripted['stremio-signout'] = () => { scripted.stremio = {}; return scripted.stremio; };
+  dlgPress('Sign out');
+  check(await until(() => callsOf('stremio-signout').length === 1) && await until(() => stIn.textContent === 'Sign in to Stremio' && hid(stOut)), 'Stremio: it signs out');
+  scripted['stremio-signin'] = { __error: 'Stremio did not answer.' };
+  stIn.click();
+  check(await until(() => stErr.textContent === 'Stremio did not answer.' && !hid(stErr)) && !stIn.disabled && !stOut.disabled, 'Stremio: a refused call shows its error, and the buttons come back', stErr.textContent);
+
+  // Jellyfin / Emby: the address, the Quick Connect code, the password form, sign out
+  const jf = boxWith('Sign in to Jellyfin / Emby');
+  check(!!jf, 'Jellyfin: the box asks for the address');
+  const [jfIn, jfPw, jfCancel, jfOut] = jf.querySelector('.actions').children, jfText = jf.children[0], jfCode = jf.querySelector('.jf-code'), jfPwRow = jf.querySelector('.jf-pw');
+  const jfAddr = inputOf(jf, 'Server address'), jfUser = inputOf(jfPwRow, 'User name'), jfPass = inputOf(jfPwRow, 'Password');
+  check(!hid(jfAddr.parentNode) && hid(jfPwRow) && hid(jfCode) && hid(jfOut) && hid(jfPw) && hid(jfCancel), 'Jellyfin signed out: only the address form and Sign in');
+  jfAddr.value = 'http://media.example:8096';
+  scripted['jellyfin-signin'] = () => { scripted.jellyfin = { waiting: true, code: '123456', address: 'http://media.example:8096' }; return scripted.jellyfin; };
+  jfIn.click();
+  check(await until(() => callsOf('jellyfin-signin').length === 1) && JSON.stringify(lastCall('jellyfin-signin').body) === '{"address":"http://media.example:8096"}', 'Jellyfin: Sign in sends jellyfin-signin with the address', lastCall('jellyfin-signin'));
+  check(await until(() => !hid(jfCode)) && jfCode.textContent === '123456' && jfText.textContent === 'Enter this code in Jellyfin: your profile > Quick Connect.' && !hid(jfPw) && !hid(jfCancel) && hid(jfAddr.parentNode),
+    'Jellyfin waiting: the code, and Use a password instead', [jfCode.textContent, jfText.textContent]);
+  scripted['jellyfin-cancel'] = () => { scripted.jellyfin = {}; return scripted.jellyfin; };
+  const wait = async () => { jfIn.click(); return until(() => !hid(jfCode) && !hid(jfCancel)); };
+  jfCancel.click(); // Cancel while the code waits
+  check(await until(() => callsOf('jellyfin-cancel').length === 1 && !hid(jfAddr.parentNode) && hid(jfCode)) && JSON.stringify(lastCall('jellyfin-cancel').body) === '{}', 'Jellyfin: Cancel while waiting for the code sends jellyfin-cancel and the address form is back', lastCall('jellyfin-cancel'));
+  check(await wait(), 'Jellyfin: and signing in again waits again');
+  jfPw.click();
+  check(await until(() => callsOf('jellyfin-cancel').length === 2), 'Jellyfin: Use a password instead sends jellyfin-cancel');
+  check(await until(() => !hid(jfPwRow)) && hid(jfAddr.parentNode) && hid(jfCode) && jfIn.textContent === 'Sign in' && !hid(jfCancel) && hid(jfPw), 'then shows the password form', jfText.textContent);
+  jfCancel.click(); // Cancel on the password form
+  check(await until(() => callsOf('jellyfin-cancel').length === 3 && !hid(jfAddr.parentNode) && hid(jfPwRow)) && JSON.stringify(lastCall('jellyfin-cancel').body) === '{}', 'Jellyfin: Cancel on the password form sends jellyfin-cancel and the address form is back', lastCall('jellyfin-cancel'));
+  check(await wait(), 'Jellyfin: signing in waits once more');
+  jfPw.click();
+  check(await until(() => callsOf('jellyfin-cancel').length === 4 && !hid(jfPwRow)), 'Jellyfin: and Use a password instead shows the password form again');
+  jfUser.value = 'U'; jfPass.value = 'sample-password';
+  scripted['jellyfin-password'] = () => { scripted.jellyfin = { signedIn: true, user: 'U', server: 'S', product: 'Jellyfin', address: 'http://media.example:8096' }; return scripted.jellyfin; };
+  jfIn.click();
+  check(await until(() => callsOf('jellyfin-password').length === 1) && JSON.stringify(lastCall('jellyfin-password').body) === '{"address":"http://media.example:8096","user":"U","password":"sample-password"}',
+    'Jellyfin: Sign in sends jellyfin-password with the kept address, the user and the password', lastCall('jellyfin-password'));
+  check(await until(() => jfText.textContent === 'Signed in as U on "S" (Jellyfin).') && jfPass.value === '' && !hid(jfOut) && hid(jfIn), 'Jellyfin signed in: the line names the server, and the password field is empty', [jfText.textContent, jfPass.value]);
+  jfOut.click();
+  check(await until(() => dlgOf('Sign out of Jellyfin?')), 'Jellyfin: Sign out asks Sign out of Jellyfin?');
+  scripted['jellyfin-signout'] = () => { scripted.jellyfin = {}; return scripted.jellyfin; };
+  dlgPress('Sign out');
+  check(await until(() => callsOf('jellyfin-signout').length === 1) && await until(() => jfIn.textContent === 'Sign in to Jellyfin / Emby' && hid(jfOut)), 'Jellyfin: it signs out');
+  scripted['jellyfin-signin'] = { __error: 'No server there.' };
+  const jfErr = jf.children[1];
+  jfPass.value = 'left-over';
+  jfIn.click();
+  check(await until(() => jfErr.textContent === 'No server there.' && !hid(jfErr)) && !jfIn.disabled && !jfOut.disabled && !jfCancel.disabled && !jfPw.disabled && jfPass.value === '', 'Jellyfin: a refused call shows its error, the buttons come back, the password is cleared', [jfErr.textContent, jfPass.value]);
+  // Emby answers with password: true from the start: the box opens on the password form, and signing out names Emby
+  scripted.jellyfin = { password: true, address: 'http://emby.example:8096/emby', product: 'Emby' };
+  check(await redraw(), 'the window draws its boxes again');
+  const emby = players().querySelector('.jf-pw').parentNode, embyPw = emby.querySelector('.jf-pw');
+  check(await until(() => !hid(embyPw)) && hid(inputOf(emby, 'Server address').parentNode) && emby.querySelector('.actions').children[0].textContent === 'Sign in'
+    && emby.children[0].textContent === 'Sign in to your server (Emby) with your user name and password. The password goes to your server once and is not kept.', 'Emby (password from the start): the box opens on the password form', emby.children[0].textContent);
+  scripted['jellyfin-password'] = () => { scripted.jellyfin = { signedIn: true, user: 'E', server: 'S2', product: 'Emby' }; return scripted.jellyfin; };
+  inputOf(emby, 'Password').value = 'sample-password';
+  emby.querySelector('.actions').children[0].click();
+  check(await until(() => emby.children[0].textContent === 'Signed in as E on "S2" (Emby).'), 'Emby: signed in names the product', emby.children[0].textContent);
+  emby.querySelector('.actions').children[3].click();
+  check(await until(() => dlgOf('Sign out of Emby?')), 'Emby: Sign out asks Sign out of Emby?');
+  key('Escape');
+  check(await until(() => !doc.querySelector('.dlg')), 'and Escape leaves it signed in', callsOf('jellyfin-signout').length);
+
+  // 12. The update dialog: a newer version found by the program is offered once; the banner brings it back
+  const dlgs = () => doc.querySelectorAll('.dlg-back').length;
+  state.status.update = { newer: true, latest: '9.9.9', current: '0.0.0', canInstall: true, notes: '- A sample change', page: 'https://github.com/CptPakundo/MPRP/releases/tag/v9.9.9', url: 'https://example.invalid/MPRP.exe' };
+  check(await until(() => dlgOf('MPRP 9.9.9 is available'), 3000), 'a newer version found by the program opens its dialog by itself');
+  check([...doc.querySelectorAll('.dlg .row button')].map((b) => b.textContent).join('|') === 'Not now|Update now' && doc.querySelector('.dlg').textContent.includes('You have 0.0.0.') && doc.querySelector('.dlg .chg li').textContent === 'A sample change',
+    'it says what is new and offers Not now and Update now', doc.querySelector('.dlg').textContent);
+  dlgPress('Not now');
+  check(await until(() => !dlgs()), 'Not now closes it');
+  await sleep(2300); // two more status polls
+  check(!dlgs(), 'it does not come up again by itself for the same version');
+  check(!hid($('updBanner')) && $('updBannerText').textContent === 'MPRP 9.9.9 is available.', 'the banner offers it', $('updBannerText').textContent);
+  $('updBannerBtn').click();
+  check(await until(() => dlgOf('MPRP 9.9.9 is available')), 'the banner brings the dialog back');
+  scripted['update-install'] = {};
+  dlgPress('Update now');
+  check(await until(() => callsOf('update-install').length === 1) && await until(() => doc.querySelector('.dlg p').textContent === 'Downloading… MPRP restarts by itself.'), 'Update now sends update-install and says it downloads', doc.querySelector('.dlg').textContent);
 
   console.log(failed ? failed + ' failed' : 'all passed');
   process.exit(failed ? 1 : 0);

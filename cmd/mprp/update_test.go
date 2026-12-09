@@ -141,3 +141,22 @@ func TestAutoInstallAtQuietMoment(t *testing.T) {
 		t.Fatal("marker left after a failed install")
 	}
 }
+
+// An install that fails before the new copy is started (here: the release has no file to download) frees the install:
+// a second one is tried and is not refused as running already.
+func TestFailedInstallFreesTheInstall(t *testing.T) {
+	a, _ := autoApp(t)
+	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
+	for i := 1; i <= 2; i++ {
+		err := a.installUpdate(nil)
+		if err == nil {
+			t.Fatalf("install %d: a release without its file cannot install", i)
+		}
+		if strings.Contains(err.Error(), "already being installed") {
+			t.Fatalf("install %d was refused as running: the failed one did not free the install (%v)", i, err)
+		}
+		if a.upd.installing.Load() {
+			t.Fatalf("after the failed install %d, installing is still set", i)
+		}
+	}
+}
