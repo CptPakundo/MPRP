@@ -328,3 +328,28 @@ func TestParseArgs(t *testing.T) {
 		}
 	}
 }
+
+// An install from before the welcome card has it marked as seen at start, and config.json is written byte for byte
+// as it always was (recorded before Store.ChangeApp): the key order, the numbers' form and the keys the program does
+// not know are kept.
+func TestStartWritesMarkTheWelcomeSeen(t *testing.T) {
+	dir := t.TempDir()
+	old := `{"port":13579,"small":0.1,"app":{"sampleOther":1e21,"checkUpdates":false},"tail":"z"}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(old), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.New(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &app{st: st, log: func(slog.Level, string) {}}
+	a.startWrites(false)
+	b, err := os.ReadFile(st.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "{\n  \"port\": 13579,\n  \"small\": 0.1,\n  \"app\": {\n    \"autoStart\": false,\n    \"startPresence\": true,\n    \"checkUpdates\": false,\n    \"autoUpdate\": true,\n    \"updateRepo\": \"CptPakundo/MPRP\",\n    \"openWindow\": true,\n    \"minimizeToTray\": true,\n    \"welcomeSeen\": true,\n    \"sampleOther\": 1e+21\n  },\n  \"tail\": \"z\"\n}"
+	if string(b) != want {
+		t.Errorf("config.json is\n%s\nwant\n%s", b, want)
+	}
+}
