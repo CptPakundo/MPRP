@@ -71,19 +71,18 @@ func handOverApp(t *testing.T) (a *app, logs func() string) {
 // the old program file was started again with (nil: it was not).
 func runHandOver(t *testing.T, a *app, child *os.Process, auto bool, wait time.Duration) (code int, restarted []string) {
 	t.Helper()
-	defer func(s func(string, ...string) (*os.Process, error), e func(int), p, d time.Duration) {
-		startCopy, exitProgram, proofWait, handOverDelay = s, e, p, d
-	}(startCopy, exitProgram, proofWait, handOverDelay)
-	proofWait, handOverDelay = wait, 0
+	s := systemUpdate
+	s.proofWait, s.handOverDelay = wait, 0
 	code = -1
-	exitProgram = func(c int) { code = c }
-	startCopy = func(exe string, args ...string) (*os.Process, error) {
+	s.exit = func(c int) { code = c }
+	s.start = func(exe string, args ...string) (*os.Process, error) {
 		if exe != a.exe {
 			t.Errorf("started %s, want the program's own file", exe)
 		}
 		restarted = append([]string{}, args...)
 		return os.FindProcess(os.Getpid())
 	}
+	a.upd.sys = &s
 	a.handOverTo(child, "9.9.9", auto)
 	return code, restarted
 }
@@ -142,8 +141,9 @@ func TestAutoInstallSkipsAVersionThatDidNotStart(t *testing.T) {
 	if a.autoInstall() {
 		t.Fatal("9.9.9 did not start the last time: it must not install itself again")
 	}
-	defer func(w time.Duration) { autoWait = w }(autoWait)
-	autoWait = 10 * time.Millisecond
+	s := systemUpdate
+	s.autoWait = 10 * time.Millisecond
+	a.upd.sys = &s
 	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.10"})
 	if !a.autoInstall() {
 		t.Fatal("a newer version must be tried")

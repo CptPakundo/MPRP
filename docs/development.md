@@ -422,9 +422,12 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 - **When:** as the program starts, then every six hours by the wall clock (`scheduleUpdateChecks`).
 - **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui.js`: Update now or Not now, once
   per version; the notice at the top brings it back).
-- **Automatic install** (`autoUpdate`, on by default; Windows and Linux): at a quiet moment (`quietMoment`: nothing
-  shown on Discord, no settings window; never in the first ten seconds after the start or after a window was asked for,
-  `settle`). The new copy starts in the tray (`auto-updated` marker in the data folder) and says so once.
+- **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `autoEnabled`): at a quiet
+  moment (`quietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
+  or after a window was asked for, `settle`). The new copy starts in the tray (`auto-updated` marker in the data
+  folder) and says so once.
+- **Waits and system calls:** the waits (`settle`, `proofWait`, ...) and the starting and ending of a copy are
+  `updateSys` (`cmd/mprp/update.go`; tests give their own).
 - **Hand-over** (`handOverTo` in `cmd/mprp/update.go`): the old copy frees the window, tray, port and
   single-instance lock and waits for the new copy's `ipc.json`. If it does not come, it puts the old program file back,
   writes `update-failed` (the version, which is not installed by itself again) and starts itself again with

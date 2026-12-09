@@ -14,18 +14,55 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/proc"
+	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/updater"
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
-// updates is what the program knows about newer versions.
+// updates is what the program knows about newer versions, and what it does about them.
 type updates struct {
-	mu         sync.Mutex
-	last       *updater.Info // the last check's answer
-	next       time.Time     // when the next check by itself is due (wall clock; zero: now)
-	notified   string        // the newest version the user was told about (once per version per run)
-	installing atomic.Bool   // an update is being downloaded or swapped in
-	auto       atomic.Bool   // an automatic install waits for a quiet moment
+	mu       sync.Mutex
+	last     *updater.Info // the last check's answer
+	next     time.Time     // when the next check by itself is due (wall clock; zero: now)
+	notified string        // the newest version the user was told about (once per version per run)
+	// installing: the program file is being replaced (an install) or renamed (followName); each takes it with
+	// CompareAndSwap
+	installing atomic.Bool
+	auto       atomic.Bool  // an automatic install waits for a quiet moment
+	busyUntil  atomic.Int64 // until then (Unix nanoseconds) no update installs itself: see updateSys.settle
+	sys        *updateSys   // nil: systemUpdate (see system)
+}
+
+// updateSys is what the update code asks of the system, and its waits (the same pattern as windowSys). Tests give an
+// app one of their own (a.upd.sys); nil is systemUpdate.
+type updateSys struct {
+	start func(exe string, args ...string) (*os.Process, error) // starts a copy of the program, detached
+	exit  func(code int)                                        // ends this copy
+
+	// autoWait: an automatic install looks again for a quiet moment after this
+	autoWait time.Duration
+	// settle: after the start, or a window asked for, no update installs itself for this long. At the start the
+	// players have not been asked yet, so nothing seems to play; and a window that is opening does not count as open
+	// until its page has loaded. Without it an update found by the check at the start would restart the program
+	// under a window that is just coming up, or under a video.
+	settle time.Duration
+	// handOverDelay: the old copy still serves this long after starting the new one, so the settings window gets the
+	// answer to its install request
+	handOverDelay time.Duration
+	// proofWait: the new copy has this long to show that it runs (ipc.json). It starts in a second or two; a virus
+	// scanner that reads a program file it has not seen before can add several.
+	proofWait time.Duration
+}
+
+var systemUpdate = updateSys{start: startDetached, exit: os.Exit,
+	autoWait: 2 * time.Minute, settle: 10 * time.Second, handOverDelay: 400 * time.Millisecond, proofWait: 30 * time.Second}
+
+// system is what the update code asks of the system: the app's own (tests) or systemUpdate.
+func (u *updates) system() *updateSys {
+	if u.sys != nil {
+		return u.sys
+	}
+	return &systemUpdate
 }
 
 func (u *updates) get() *updater.Info  { u.mu.Lock(); defer u.mu.Unlock(); return u.last }
@@ -63,11 +100,7 @@ func (a *app) checkUpdates(manual bool) (*updater.Info, error) {
 		// installed by itself at a quiet moment (it says so afterwards instead), or the window says it
 		return r, nil
 	}
-	a.upd.mu.Lock()
-	first := a.upd.notified != r.Latest
-	a.upd.notified = r.Latest
-	a.upd.mu.Unlock()
-	if first {
+	if a.upd.firstNotice(r.Latest) {
 		if a.notify("MPRP "+r.Latest+" is available", "You have "+version+". Click here to see what's new and install it.") {
 			a.log("INFO", "Showed an update notice.")
 		} else {
@@ -77,8 +110,14 @@ func (a *app) checkUpdates(manual bool) (*updater.Info, error) {
 	return r, nil
 }
 
-// autoWait is how long an automatic install waits before looking again for a quiet moment.
-var autoWait = 2 * time.Minute
+// firstNotice says whether the user was not told about version latest yet in this run, and books it as told.
+func (u *updates) firstNotice(latest string) bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	first := u.notified != latest
+	u.notified = latest
+	return first
+}
 
 // quietMoment: nothing is shown on Discord (nothing plays, or a pause was cleared) and no settings window is open,
 // so restarting into a new version interrupts nobody.
@@ -86,28 +125,24 @@ func quietMoment(windows int32, s engine.Status) bool {
 	return windows == 0 && (s.NowPlaying == nil || s.PauseCleared)
 }
 
-// settle is how long after the program started, or a settings window was asked for, no update installs itself. At the
-// start the players have not been asked yet, so nothing seems to play; and a window that is opening does not count as
-// open until its page has loaded. Without it an update found by the check at the start would restart the program
-// under a window that is just coming up, or under a video.
-var settle = 10 * time.Second
-
-// busy makes the next settle no quiet moment.
-func (a *app) busy() { a.busyUntil.Store(time.Now().Add(settle).UnixNano()) }
+// busy makes the next settle (updateSys) no quiet moment.
+func (a *app) busy() { a.upd.busyUntil.Store(time.Now().Add(a.upd.system().settle).UnixNano()) }
 
 // settleLeft is how much of that time is left (zero or less: none).
-func (a *app) settleLeft() time.Duration { return time.Until(time.Unix(0, a.busyUntil.Load())) }
+func (a *app) settleLeft() time.Duration { return time.Until(time.Unix(0, a.upd.busyUntil.Load())) }
+
+// autoEnabled says whether the update i installs itself: "Check for updates automatically" and "Install updates
+// automatically" are on (s), i is a newer version the program can install, and it is not the version failed (the
+// one that was installed and did not start, failedVersion: it is not tried by itself again).
+func autoEnabled(s store.App, i *updater.Info, failed string) bool {
+	return s.CheckUpdates && s.AutoUpdate && i != nil && i.CanInstall && i.Latest != failed
+}
 
 // autoInstall installs a found update by itself, at the next quiet moment, when "Install updates automatically" is
 // on (with checks on, and where the program can replace itself: Windows and Linux). It reports whether it will. It
-// waits in the background, looking again every autoWait; a failed install is left to the next check.
+// waits in the background, looking again every autoWait (updateSys); a failed install is left to the next check.
 func (a *app) autoInstall() bool {
-	enabled := func() bool {
-		s := a.st.App()
-		i := a.upd.newer()
-		// a version that was installed and did not start is not tried by itself again
-		return s.CheckUpdates && s.AutoUpdate && i != nil && i.CanInstall && i.Latest != failedVersion(a.st.Dir)
-	}
+	enabled := func() bool { return autoEnabled(a.st.App(), a.upd.newer(), failedVersion(a.st.Dir)) }
 	if !enabled() {
 		return false
 	}
@@ -119,7 +154,7 @@ func (a *app) autoInstall() bool {
 		defer a.upd.auto.Store(false)
 		for {
 			for !quiet() {
-				wait := autoWait
+				wait := a.upd.system().autoWait
 				if left := a.settleLeft(); left > 0 && left < wait {
 					wait = left // the start is over sooner than the next look would be
 				}
@@ -247,9 +282,11 @@ func (a *app) installUpdate(quiet func() bool) error {
 	if !a.upd.installing.CompareAndSwap(false, true) {
 		return errors.New("An update is already being installed.")
 	}
-	failed := true
+	// Only here is the install freed: on every error path. Once the new copy took over (swapAndStart), further installs
+	// stay refused until this one exits.
+	tookOver := false
 	defer func() {
-		if failed {
+		if !tookOver {
 			a.upd.installing.Store(false)
 		}
 	}()
@@ -272,6 +309,14 @@ func (a *app) installUpdate(quiet func() bool) error {
 		_ = os.Remove(next)
 		return errNotQuiet
 	}
+	tookOver, err = a.swapAndStart(info, next, quiet != nil)
+	return err
+}
+
+// swapAndStart puts the downloaded program file next in place of this one and starts it with --after-update; this copy
+// then hands over to it (handOverTo; auto: the update installed itself). It reports whether the new copy took over.
+// When it did not, this copy goes back to work (unless a quit began meanwhile) and the error says why.
+func (a *app) swapAndStart(info *updater.Info, next string, auto bool) (tookOver bool, err error) {
 	wasRunning := a.eng.Status().Running
 	a.eng.Stop()
 	a.log("INFO", "Update downloaded; restarting.")
@@ -288,9 +333,9 @@ func (a *app) installUpdate(quiet func() bool) error {
 	if err := updater.Swap(a.exePath(), next); err != nil {
 		a.log("ERROR", "Update failed: "+err.Error())
 		goOn()
-		return err
+		return false, err
 	}
-	child, err := startCopy(a.exePath(), "--after-update")
+	child, err := a.upd.system().start(a.exePath(), "--after-update")
 	if err != nil {
 		if rerr := updater.Restore(a.exePath()); rerr != nil {
 			a.log("ERROR", "The old version could not be put back: "+rerr.Error())
@@ -298,33 +343,20 @@ func (a *app) installUpdate(quiet func() bool) error {
 		err = fmt.Errorf("The new version could not be started: %v", err)
 		a.log("ERROR", "Update failed: "+err.Error())
 		goOn()
-		return err
+		return false, err
 	}
-	failed = false // the new copy takes over: further installs stay refused until this one exits
-	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, info.Latest, quiet != nil) })
-	return nil
+	engine.Go(a.log, "The hand-over to the new version", func() { a.handOverTo(child, info.Latest, auto) })
+	return true, nil
 }
 
-// startCopy starts the program file exe, detached, and gives its process. A variable: tests start a stand-in.
-var startCopy = func(exe string, args ...string) (*os.Process, error) {
+// startDetached starts the program file exe, detached, and gives its process (updateSys.start).
+func startDetached(exe string, args ...string) (*os.Process, error) {
 	c := proc.Detach(exec.Command(exe, args...))
 	if err := c.Start(); err != nil {
 		return nil, err
 	}
 	return c.Process, nil
 }
-
-// exitProgram ends this copy (a variable: tests look at the code instead).
-var exitProgram = os.Exit
-
-var (
-	// handOverDelay is how long the old copy still serves after the new one was started, so the settings window gets
-	// the answer to its install request.
-	handOverDelay = 400 * time.Millisecond
-	// proofWait is how long the new copy has to show that it runs. It starts in a second or two; a virus scanner that
-	// reads a program file it has not seen before can add several.
-	proofWait = 30 * time.Second
-)
 
 // childGoneWait is how long a killed new copy gets to end before its program file is put back.
 const childGoneWait = 5 * time.Second
@@ -351,7 +383,8 @@ func failedVersion(dir string) string {
 // program that does not start any more, at this start and at every login. In that case the old program file is put
 // back and started again, and the version is remembered so it is not installed by itself a second time.
 func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
-	time.Sleep(handOverDelay)
+	sys := a.upd.system()
+	time.Sleep(sys.handOverDelay)
 	if a.srv != nil {
 		a.srv.Close() // the window closes; the port is free for the new copy
 	}
@@ -362,11 +395,11 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 		if a.lg != nil {
 			a.lg.close()
 		}
-		exitProgram(code)
+		sys.exit(code)
 	}
 	gone := make(chan struct{})
 	go func() { _, _ = child.Wait(); close(gone) }()
-	if copyCameUp(a.ipcFile, child.Pid, gone, proofWait) {
+	if copyCameUp(a.ipcFile, child.Pid, gone, sys.proofWait) {
 		leave(0)
 		return
 	}
@@ -389,7 +422,7 @@ func (a *app) handOverTo(child *os.Process, latest string, auto bool) {
 	if auto {
 		args = append(args, "--background") // it updated itself in the background, so it comes back there
 	}
-	if _, err := startCopy(a.exePath(), args...); err != nil {
+	if _, err := sys.start(a.exePath(), args...); err != nil {
 		a.log("ERROR", "The old version is back in place but could not be started: "+err.Error())
 		leave(1)
 		return
