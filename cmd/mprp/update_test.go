@@ -104,74 +104,78 @@ func setApp(t *testing.T, st *store.Store, js string) {
 // Installing by itself needs both switches (on by default) and an update the program can install (not on macOS);
 // it waits while a window is open, and gives up when switched off meanwhile.
 func TestAutoInstallWaitsAndStops(t *testing.T) {
-	a, _ := autoApp(t)
-	s := systemUpdate
-	s.autoWait = 10 * time.Millisecond
-	a.upd.sys = &s
-	if a.autoInstall() {
-		t.Fatal("no update known: nothing to install")
-	}
-	a.upd.set(&updater.Info{Newer: true, Latest: "9.9.9"}) // a release the program can't install (macOS)
-	if a.autoInstall() {
-		t.Fatal("not installable")
-	}
-	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
-	setApp(t, a.st, `{"autoUpdate":false}`)
-	if a.autoInstall() {
-		t.Fatal("switched off")
-	}
-	setApp(t, a.st, `{"autoUpdate":true,"checkUpdates":false}`)
-	if a.autoInstall() {
-		t.Fatal("checks off")
-	}
-	setApp(t, a.st, `{"checkUpdates":true}`)
-	a.windows.Store(1) // a settings window is open: not now
-	if !a.autoInstall() || !a.upd.auto.Load() {
-		t.Fatal("should wait for a quiet moment")
-	}
-	if !a.autoInstall() {
-		t.Fatal("a second check while waiting says it is in hand")
-	}
-	time.Sleep(50 * time.Millisecond)
-	if a.upd.installing.Load() {
-		t.Fatal("installed while the window was open")
-	}
-	setApp(t, a.st, `{"autoUpdate":false}`)
-	for i := 0; a.upd.auto.Load(); i++ {
-		if i > 200 {
-			t.Fatal("still waiting after it was switched off")
+	inBubble(t, func(t *testing.T) {
+		a, _ := autoApp(t)
+		s := systemUpdate
+		s.autoWait = 10 * time.Millisecond
+		a.upd.sys = &s
+		if a.autoInstall() {
+			t.Fatal("no update known: nothing to install")
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
-		t.Fatal("a marker was left without an install")
-	}
+		a.upd.set(&updater.Info{Newer: true, Latest: "9.9.9"}) // a release the program can't install (macOS)
+		if a.autoInstall() {
+			t.Fatal("not installable")
+		}
+		a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
+		setApp(t, a.st, `{"autoUpdate":false}`)
+		if a.autoInstall() {
+			t.Fatal("switched off")
+		}
+		setApp(t, a.st, `{"autoUpdate":true,"checkUpdates":false}`)
+		if a.autoInstall() {
+			t.Fatal("checks off")
+		}
+		setApp(t, a.st, `{"checkUpdates":true}`)
+		a.windows.Store(1) // a settings window is open: not now
+		if !a.autoInstall() || !a.upd.auto.Load() {
+			t.Fatal("should wait for a quiet moment")
+		}
+		if !a.autoInstall() {
+			t.Fatal("a second check while waiting says it is in hand")
+		}
+		time.Sleep(50 * time.Millisecond)
+		if a.upd.installing.Load() {
+			t.Fatal("installed while the window was open")
+		}
+		setApp(t, a.st, `{"autoUpdate":false}`)
+		for i := 0; a.upd.auto.Load(); i++ {
+			if i > 200 {
+				t.Fatal("still waiting after it was switched off")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
+			t.Fatal("a marker was left without an install")
+		}
+	})
 }
 
 // At a quiet moment it installs; a failed install (here: the release has no file) leaves no marker behind and is
 // left to the next check.
 func TestAutoInstallAtQuietMoment(t *testing.T) {
-	a, logs := autoApp(t)
-	s := systemUpdate
-	s.autoWait = 10 * time.Millisecond
-	a.upd.sys = &s
-	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
-	if !a.autoInstall() {
-		t.Fatal("should install")
-	}
-	for i := 0; a.upd.auto.Load(); i++ {
-		if i > 300 {
-			t.Fatal("did not finish")
+	inBubble(t, func(t *testing.T) {
+		a, logs := autoApp(t)
+		s := systemUpdate
+		s.autoWait = 10 * time.Millisecond
+		a.upd.sys = &s
+		a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
+		if !a.autoInstall() {
+			t.Fatal("should install")
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	l := logs()
-	if !strings.Contains(l, "Installing 9.9.9 by itself") || !strings.Contains(l, "The automatic update to 9.9.9 failed") {
-		t.Fatal(l)
-	}
-	if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
-		t.Fatal("marker left after a failed install")
-	}
+		for i := 0; a.upd.auto.Load(); i++ {
+			if i > 300 {
+				t.Fatal("did not finish")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		l := logs()
+		if !strings.Contains(l, "Installing 9.9.9 by itself") || !strings.Contains(l, "The automatic update to 9.9.9 failed") {
+			t.Fatal(l)
+		}
+		if _, err := os.Stat(filepath.Join(a.st.Dir, autoMarker)); err == nil {
+			t.Fatal("marker left after a failed install")
+		}
+	})
 }
 
 // An install that fails before the new copy is started (here: the release has no file to download) frees the install:

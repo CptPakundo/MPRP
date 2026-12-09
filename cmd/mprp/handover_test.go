@@ -135,25 +135,27 @@ func TestHandOverPutsTheOldVersionBackWhenTheNewOneHangs(t *testing.T) {
 
 // A version that did not start is not installed by itself again; a newer one is.
 func TestAutoInstallSkipsAVersionThatDidNotStart(t *testing.T) {
-	a, _ := autoApp(t)
-	os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte("9.9.9\n"), 0o644)
-	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
-	if a.autoInstall() {
-		t.Fatal("9.9.9 did not start the last time: it must not install itself again")
-	}
-	s := systemUpdate
-	s.autoWait = 10 * time.Millisecond
-	a.upd.sys = &s
-	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.10"})
-	if !a.autoInstall() {
-		t.Fatal("a newer version must be tried")
-	}
-	for i := 0; a.upd.auto.Load(); i++ { // it fails (the release has no file) and gives up; wait for that
-		if i > 300 {
-			t.Fatal("did not finish")
+	inBubble(t, func(t *testing.T) {
+		a, _ := autoApp(t)
+		os.WriteFile(filepath.Join(a.st.Dir, failedMarker), []byte("9.9.9\n"), 0o644)
+		a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
+		if a.autoInstall() {
+			t.Fatal("9.9.9 did not start the last time: it must not install itself again")
 		}
-		time.Sleep(10 * time.Millisecond)
-	}
+		s := systemUpdate
+		s.autoWait = 10 * time.Millisecond
+		a.upd.sys = &s
+		a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.10"})
+		if !a.autoInstall() {
+			t.Fatal("a newer version must be tried")
+		}
+		for i := 0; a.upd.auto.Load(); i++ { // it fails (the release has no file) and gives up; wait for that
+			if i > 300 {
+				t.Fatal("did not finish")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 }
 
 // A start in the background (at login) that finds the program running just leaves; one by hand asks it to show its
