@@ -457,8 +457,8 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
   writes `update-failed` (the version, which is not installed by itself again) and starts itself again with
   `--update-failed`. On the new copy's side, config.json is held (`Store.HoldWrites`) until its `ipc.json` is written:
   the old version, if put back, must be able to read the file. The window that goes in a hand-over is not its X
-  (`handedOver`), and a quit waits for a running swap (`swapping`): one that comes before the new copy is started
-  keeps the old version.
+  (`handedOver`). A quit waits for a running swap and lets no other begin (`swapping`): one that comes before the
+  hand-over keeps the old version.
 - **The program file's former name** (`selfrename.go`): an install from before the rename keeps its file name across
   in-app updates (`MPCvibedRPC.exe`, `MPCvibedRPC-linux-amd64`, ...). `followName` gives such a file (exact name; any
   case on Windows) the current release name, at a normal start, or after an update once the hand-over is over

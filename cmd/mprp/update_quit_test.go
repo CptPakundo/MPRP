@@ -128,13 +128,18 @@ func (r *installRig) waitQuit(t *testing.T) {
 	}
 }
 
-// A quit during an install wins, before the swap and in the middle of it: no new copy is started, and the program file
-// is this version's.
+// A quit during an install wins, before the swap, in the middle of it and while the new copy is being started: no new
+// copy stays, and the program file is this version's.
 func TestQuitDuringAnInstallWins(t *testing.T) {
 	for _, c := range []struct {
-		name   string
-		quitAt string // the log line at which the user quits ("": before the swap begins)
-	}{{"before the swap", ""}, {"during the swap", swapLine}} {
+		name            string
+		quitAt          string // the log line at which the user quits ("": not at one)
+		swaps, starting bool   // the swap begins; the user quits while the new copy is being started
+	}{
+		{name: "before the swap"},
+		{name: "during the swap", quitAt: swapLine, swaps: true},
+		{name: "while the new copy is started", swaps: true, starting: true},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			r := newInstallRig(t, "up")
 			a := r.a
@@ -146,18 +151,24 @@ func TestQuitDuringAnInstallWins(t *testing.T) {
 					a.quit()
 				}
 			}
+			var child *os.Process
 			a.upd.sys.start = func(string, ...string) (*os.Process, error) {
-				t.Error("a copy was started although the user quit")
-				return nil, errors.New("no copy here")
+				if !c.starting {
+					t.Error("a copy was started although the user quit")
+					return nil, errors.New("no copy here")
+				}
+				a.quit()
+				child = standIn(t, "hang", a.ipcFile)
+				return child, nil
 			}
-			if c.quitAt == "" {
+			if !c.swaps {
 				a.quit()
 			}
 			if err := a.installUpdate(nil); !errors.Is(err, errQuitting) {
 				t.Errorf("install: %v, want %v", err, errQuitting)
 			}
 			r.waitQuit(t)
-			if swapped := strings.Contains(r.logs(), swapLine); swapped != (c.quitAt != "") {
+			if swapped := strings.Contains(r.logs(), swapLine); swapped != c.swaps {
 				t.Errorf("a swap began: %v\n%s", swapped, r.logs())
 			}
 			if fileText(a.exe) != "old" {
@@ -166,6 +177,35 @@ func TestQuitDuringAnInstallWins(t *testing.T) {
 			if _, err := os.Stat(a.exe + ".old"); err == nil {
 				t.Error("the program file set aside was left behind")
 			}
+			if child != nil && child.Kill() == nil {
+				t.Error("the new copy still ran after the quit")
+			}
 		})
+	}
+}
+
+// The old program file is put back under the same lock as the swap, so a quit cannot end the program between the two
+// renames; and once a quit has begun, nothing is put back or started again: the quit ends this copy.
+func TestPutBackAndQuit(t *testing.T) {
+	a, logs := handOverApp(t)
+	a.upd.swapping.Lock()
+	done := make(chan []string, 1)
+	go func() {
+		_, restarted := runHandOver(t, a, standIn(t, "exit", a.ipcFile), false, handOverTestWait)
+		done <- restarted
+	}()
+	for end := time.Now().Add(handOverTestWait); !strings.Contains(logs(), "did not start"); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the hand-over did not see the new copy end")
+		}
+	}
+	time.Sleep(quitHeldFor)
+	if fileText(a.exe) != "new" {
+		t.Error("the old file was put back without the lock")
+	}
+	a.quitting.Store(true)
+	a.upd.swapping.Unlock()
+	if restarted := <-done; restarted != nil || fileText(a.exe) != "new" {
+		t.Errorf("after a quit began: restarted with %v, program file %q", restarted, fileText(a.exe))
 	}
 }

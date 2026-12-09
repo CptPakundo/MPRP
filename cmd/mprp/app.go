@@ -452,7 +452,8 @@ func (a *app) quit() {
 		go func() {
 			defer close(a.quitDone)
 			engine.Safe(a.log, "Quitting", func() {
-				a.upd.waitForSwap()
+				a.upd.swapping.Lock() // from here on no program file is swapped or put back
+				defer a.upd.swapping.Unlock()
 				a.srv.Close() // ends the page's keep-alive connection, so an open window closes right away
 				// the port and token are gone with the server: a new copy must not find them while this one winds down
 				a.removeIPCFiles()
