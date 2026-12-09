@@ -44,7 +44,7 @@ func TestRestartAsksAgainForTheTitle(t *testing.T) {
 	cfg := e.Config()
 	cfg.ShowArtwork, cfg.ArtworkWaitMs = true, 50
 	e.EditConfig(func(c *core.Config) { *c = cfg })
-	e.EditOptions(func(o *engine.Options) { o.HTTPClient = &http.Client{Transport: &failingCatalogs{}} })
+	e.EditOptions(func(o *engine.Options) { o.HTTPClient = &http.Client{Transport: newFailingCatalogs(t)} })
 	m.set(func(m *mpc) { m.file = "Sample.Show.S01E02.mkv"; m.filepath = `C:\Videos\Sample.Show.S01E02.mkv` })
 	advance(t, m)
 	sent := func() int { return len(d.list()) }

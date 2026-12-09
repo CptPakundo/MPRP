@@ -526,11 +526,12 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - Engine and `discord` tests use a fake Discord (`pipe/pipetest`: a Unix socket on Linux and macOS, a named pipe on Windows) and the engine tests fake players (`players_test.go`,
   `vlc_test.go`). Wait for state with the `eventually()` helper rather than reading it once.
 - The fake web servers (players, Plex, Stremio, Jellyfin, Kodi, catalogs) run on an in-memory network
-  (`memnet_test.go`): start one with `newMemServer`, not `httptest.NewServer`, and the engine reaches it through the
-  `Options.HTTPClient` that `newTestEngine` sets. Over loopback TCP every closed connection holds a port for about two
-  minutes, and a long run (`MPRP_CONVERGE_SEEDS=500`) would use up Windows' ports. An address no fake listens on is
-  refused, never dialled for real. Only Kodi's notification port and `TestLivePlayer` use loopback TCP; the program
-  itself runs with `Options.HTTPClient` unset, which these tests do not cover.
+  (`memnet_test.go`; a test in a bubble has one of its own): start one with `newMemServer(t, h)`, not
+  `httptest.NewServer`, and the engine reaches it through the `Options.HTTPClient` that `newTestEngine` sets. Over
+  loopback TCP every closed connection holds a port for about two minutes, and a long run (`MPRP_CONVERGE_SEEDS=500`)
+  would use up Windows' ports. An address no fake listens on is refused, never dialled for real. Only Kodi's
+  notification port and `TestLivePlayer` use loopback TCP; the program itself runs with `Options.HTTPClient` unset,
+  which these tests do not cover.
 - Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
   that file, never a test's checks. Unit tests of single functions (`decide`, `disc`, `fixes`, `folder`, `stream`,
@@ -538,7 +539,11 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`,
   `RecheckAfter` and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
   that has to (it shortens `discord.RequestTimeout`) stays sequential.
-- Pure timer logic is tested on `testing/synctest`'s clock (`TestNudgesArePaced`).
+- Pure timer logic (`TestNudgesArePaced`) and the engine tests that wait a fixed time to see that nothing was sent run
+  on `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
+  `discord.Client.Dial`), so the wait takes no time and covers the same checks on every machine. A test fits in a
+  bubble only when all its fakes live on the in-memory network; the ones that stay on the real clock (real pipes and
+  sockets, resting, subtests, a mutex the test holds) are named in `bubble_test.go`.
 - `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is
   only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so test sockets go in a short
   folder under /tmp there (`sockDir`).

@@ -26,7 +26,7 @@ type fakeVLCWeb struct {
 
 func newFakeVLCWeb(t *testing.T, password string) *fakeVLCWeb {
 	f := &fakeVLCWeb{password: password, state: "playing", rate: 1}
-	srv := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.calls++
@@ -138,35 +138,39 @@ func TestVLCInThePlayerOrder(t *testing.T) {
 // Without a password VLC is never asked (that is the default).
 func TestVLCNotAskedWithoutPassword(t *testing.T) {
 	t.Parallel()
-	v := newFakeVLCWeb(t, "pw")
-	e, _, l := vlcEngine(t, deadPort(t), nil, v, "")
-	e.Start()
-	time.Sleep(700 * time.Millisecond)
-	if v.count() != 0 || e.Status().PlayerAnswers {
-		t.Errorf("VLC asked %d times", v.count())
-	}
-	if l.has("VLC") {
-		t.Error("the log should not mention VLC")
-	}
+	inBubble(t, func(t *testing.T) {
+		v := newFakeVLCWeb(t, "pw")
+		e, _, l := vlcEngine(t, deadPort(t), nil, v, "")
+		e.Start()
+		time.Sleep(700 * time.Millisecond)
+		if v.count() != 0 || e.Status().PlayerAnswers {
+			t.Errorf("VLC asked %d times", v.count())
+		}
+		if l.has("VLC") {
+			t.Error("the log should not mention VLC")
+		}
+	})
 }
 
 func TestVLCWrongPassword(t *testing.T) {
 	t.Parallel()
-	v := newFakeVLCWeb(t, "right")
-	e, _, l := vlcEngine(t, deadPort(t), nil, v, "wrong")
-	e.Start()
-	eventually(t, "hint", func() bool { return strings.Contains(e.Status().Hint, "refused the password") })
-	time.Sleep(700 * time.Millisecond)
-	if s := e.Status(); s.PlayerAnswers || s.Player != "" {
-		t.Errorf("VLC refused us, yet %+v", s)
-	}
-	if n := countLogs(l, "refused the password"); n != 1 {
-		t.Errorf("logged %d times, want once", n)
-	}
-	cfg := e.Config()
-	cfg.VlcPassword = "right"
-	e.ApplySettings(cfg)
-	eventually(t, "VLC answers with the right password", func() bool { s := e.Status(); return s.Player == "VLC" && s.Hint == "" })
+	inBubble(t, func(t *testing.T) {
+		v := newFakeVLCWeb(t, "right")
+		e, _, l := vlcEngine(t, deadPort(t), nil, v, "wrong")
+		e.Start()
+		eventually(t, "hint", func() bool { return strings.Contains(e.Status().Hint, "refused the password") })
+		time.Sleep(700 * time.Millisecond)
+		if s := e.Status(); s.PlayerAnswers || s.Player != "" {
+			t.Errorf("VLC refused us, yet %+v", s)
+		}
+		if n := countLogs(l, "refused the password"); n != 1 {
+			t.Errorf("logged %d times, want once", n)
+		}
+		cfg := e.Config()
+		cfg.VlcPassword = "right"
+		e.ApplySettings(cfg)
+		eventually(t, "VLC answers with the right password", func() bool { s := e.Status(); return s.Player == "VLC" && s.Hint == "" })
+	})
 }
 
 func countLogs(l *logs, sub string) int {

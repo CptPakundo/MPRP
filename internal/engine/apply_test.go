@@ -72,27 +72,29 @@ func TestSettingsChangeKeepsTheDiscordConnection(t *testing.T) {
 // plays goes up on the new one.
 func TestClientIDChangeReconnectsToDiscord(t *testing.T) {
 	t.Parallel()
-	e, _, d, l := setup(t)
-	e.Start()
-	eventually(t, "shown", func() bool { return len(d.showing()) == 1 })
-	cfg := e.Config()
-	cfg.ClientID = "123456789012345678"
-	e.ApplySettings(cfg)
-	eventually(t, "connected with the new application", func() bool {
-		h := d.handshakes()
-		return len(h) == 2 && h[1] == cfg.ClientID && e.Status().Discord == "connected"
+	inBubble(t, func(t *testing.T) {
+		e, _, d, l := setup(t)
+		e.Start()
+		eventually(t, "shown", func() bool { return len(d.showing()) == 1 })
+		cfg := e.Config()
+		cfg.ClientID = "123456789012345678"
+		e.ApplySettings(cfg)
+		eventually(t, "connected with the new application", func() bool {
+			h := d.handshakes()
+			return len(h) == 2 && h[1] == cfg.ClientID && e.Status().Discord == "connected"
+		})
+		eventually(t, "the status on the new connection only", func() bool { return len(d.showing()) == 1 })
+		if h := d.handshakes(); h[0] != core.DefaultConfig().ClientID {
+			t.Errorf("the first connection used %q", h[0])
+		}
+		if l.has("Stopped sending the status to Discord") || l.has("Lost connection") {
+			t.Errorf("the reconnect was not a quiet one:\n%s", strings.Join(l.list(), "\n"))
+		}
+		time.Sleep(10 * testPoll)
+		if h := d.handshakes(); len(h) != 2 {
+			t.Errorf("connected %d times", len(h))
+		}
 	})
-	eventually(t, "the status on the new connection only", func() bool { return len(d.showing()) == 1 })
-	if h := d.handshakes(); h[0] != core.DefaultConfig().ClientID {
-		t.Errorf("the first connection used %q", h[0])
-	}
-	if l.has("Stopped sending the status to Discord") || l.has("Lost connection") {
-		t.Errorf("the reconnect was not a quiet one:\n%s", strings.Join(l.list(), "\n"))
-	}
-	time.Sleep(10 * testPoll)
-	if h := d.handshakes(); len(h) != 2 {
-		t.Errorf("connected %d times", len(h))
-	}
 }
 
 // Every setting says what a change of it reaches (core.Config's reach tag).

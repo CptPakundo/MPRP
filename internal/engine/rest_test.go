@@ -97,7 +97,7 @@ type fakeStremioAPI struct {
 
 func newFakeStremio(t *testing.T) *fakeStremioAPI {
 	f := &fakeStremioAPI{}
-	f.Server = newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	f.Server = newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.asked++

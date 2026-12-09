@@ -71,56 +71,58 @@ func TestIinaNamedAsItself(t *testing.T) {
 // MPRIS players come after every other player, only on the systems that have D-Bus, and only while the setting is on.
 func TestMPRISAskedLast(t *testing.T) {
 	t.Parallel()
-	web := newMPC(t)
-	var asked atomic.Int32
-	mprisPlaying := atomic.Bool{}
-	mprisPlaying.Store(true)
-	e, d, l := pipeEngine(t, web.port, nil)
-	mpris := func(time.Duration) []*core.Info {
-		asked.Add(1)
-		idle := core.NewInfo("", "", "", -1, 0, 0, 1)
-		idle.Player = "VLC"
-		state := 2
-		if !mprisPlaying.Load() {
-			state = -1
+	inBubble(t, func(t *testing.T) {
+		web := newMPC(t)
+		var asked atomic.Int32
+		mprisPlaying := atomic.Bool{}
+		mprisPlaying.Store(true)
+		e, d, l := pipeEngine(t, web.port, nil)
+		mpris := func(time.Duration) []*core.Info {
+			asked.Add(1)
+			idle := core.NewInfo("", "", "", -1, 0, 0, 1)
+			idle.Player = "VLC"
+			state := 2
+			if !mprisPlaying.Load() {
+				state = -1
+			}
+			in := core.NewInfo("Sample Movie (2020).mkv", "/home/someone/Videos/Sample Movie (2020).mkv", "/home/someone/Videos", state, 1000, 60000, 1)
+			in.Player = "Celluloid"
+			return []*core.Info{idle, in}
 		}
-		in := core.NewInfo("Sample Movie (2020).mkv", "/home/someone/Videos/Sample Movie (2020).mkv", "/home/someone/Videos", state, 1000, 60000, 1)
-		in.Player = "Celluloid"
-		return []*core.Info{idle, in}
-	}
-	e.EditOptions(func(o *engine.Options) { o.MPRIS = mpris })
-	e.Start()
-	eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
-	if asked.Load() != 0 {
-		t.Error("MPRIS must not be asked while MPC-HC plays")
-	}
-	web.set(func(m *mpc) { m.down = true })
-	if !engine.HasMPRIS {
-		eventually(t, "no player", func() bool { return e.Status().Player == "" })
-		time.Sleep(600 * time.Millisecond)
+		e.EditOptions(func(o *engine.Options) { o.MPRIS = mpris })
+		e.Start()
+		eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
 		if asked.Load() != 0 {
-			t.Errorf("MPRIS is never asked on %s", runtime.GOOS)
+			t.Error("MPRIS must not be asked while MPC-HC plays")
 		}
-		return
-	}
-	eventually(t, "Celluloid shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "Celluloid" })
-	eventually(t, "activity names Celluloid", func() bool { return largeText(d) == "Celluloid" })
-	if !l.has("Celluloid detected.") {
-		t.Error("the log should name Celluloid")
-	}
+		web.set(func(m *mpc) { m.down = true })
+		if !engine.HasMPRIS {
+			eventually(t, "no player", func() bool { return e.Status().Player == "" })
+			time.Sleep(600 * time.Millisecond)
+			if asked.Load() != 0 {
+				t.Errorf("MPRIS is never asked on %s", runtime.GOOS)
+			}
+			return
+		}
+		eventually(t, "Celluloid shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "Celluloid" })
+		eventually(t, "activity names Celluloid", func() bool { return largeText(d) == "Celluloid" })
+		if !l.has("Celluloid detected.") {
+			t.Error("the log should name Celluloid")
+		}
 
-	// nothing plays: the first player that answers is reported
-	mprisPlaying.Store(false)
-	eventually(t, "idle VLC reported", func() bool { s := e.Status(); return s.Player == "VLC" && s.NowPlaying == nil })
+		// nothing plays: the first player that answers is reported
+		mprisPlaying.Store(false)
+		eventually(t, "idle VLC reported", func() bool { s := e.Status(); return s.Player == "VLC" && s.NowPlaying == nil })
 
-	// switched off: not asked any more
-	cfg := e.Config()
-	cfg.Mpris = false
-	e.ApplySettings(cfg)
-	time.Sleep(300 * time.Millisecond)
-	n := asked.Load()
-	time.Sleep(700 * time.Millisecond)
-	if asked.Load() != n {
-		t.Error("MPRIS is asked although it is switched off")
-	}
+		// switched off: not asked any more
+		cfg := e.Config()
+		cfg.Mpris = false
+		e.ApplySettings(cfg)
+		time.Sleep(300 * time.Millisecond)
+		n := asked.Load()
+		time.Sleep(700 * time.Millisecond)
+		if asked.Load() != n {
+			t.Error("MPRIS is asked although it is switched off")
+		}
+	})
 }

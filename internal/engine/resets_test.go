@@ -17,7 +17,7 @@ import (
 
 // linkedMovie plays a movie a fake Cinemeta knows (so the status carries links), with the player returned.
 func linkedMovie(t *testing.T) (*engine.Engine, *mpc, *disc, *logs) {
-	cat := newMemServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cat := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/catalog/movie/") {
 			http.NotFound(w, r)
 			return
@@ -86,31 +86,33 @@ func TestNewDiscordApplicationTriesTheFullStatusAgain(t *testing.T) {
 // to the basic one.
 func TestRefusedModeHoldsForTheSameFile(t *testing.T) {
 	t.Parallel()
-	e, m, d, l := setup(t)
-	d.set(func(d *disc) { d.reject = true })
-	e.Start()
-	eventually(t, "the basic status", func() bool {
-		s := d.showing()
-		return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
-	})
-	full := func() (n int) { // the full (Watching) statuses Discord was asked to show
-		for _, a := range d.list() {
-			if act, _ := a["activity"].(map[string]any); act != nil && act["type"] != nil {
-				n++
+	inBubble(t, func(t *testing.T) {
+		e, m, d, l := setup(t)
+		d.set(func(d *disc) { d.reject = true })
+		e.Start()
+		eventually(t, "the basic status", func() bool {
+			s := d.showing()
+			return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
+		})
+		full := func() (n int) { // the full (Watching) statuses Discord was asked to show
+			for _, a := range d.list() {
+				if act, _ := a["activity"].(map[string]any); act != nil && act["type"] != nil {
+					n++
+				}
 			}
+			return n
 		}
-		return n
-	}
-	before, n := full(), sends(d)
-	m.set(func(m *mpc) { m.state = 1 }) // paused: the same file goes out again
-	eventually(t, "the paused status of the same file", func() bool { return sends(d) > n && e.Status().Paused })
-	time.Sleep(4 * testPoll)
-	if got := full(); got != before {
-		t.Errorf("the full status was tried %d more times for the same file after Discord refused it", got-before)
-	}
-	if basic, _ := e.LinkModes(); !basic {
-		t.Errorf("the basic mode was not kept for the same file")
-	}
+		before, n := full(), sends(d)
+		m.set(func(m *mpc) { m.state = 1 }) // paused: the same file goes out again
+		eventually(t, "the paused status of the same file", func() bool { return sends(d) > n && e.Status().Paused })
+		time.Sleep(4 * testPoll)
+		if got := full(); got != before {
+			t.Errorf("the full status was tried %d more times for the same file after Discord refused it", got-before)
+		}
+		if basic, _ := e.LinkModes(); !basic {
+			t.Errorf("the basic mode was not kept for the same file")
+		}
+	})
 }
 
 // sends counts the statuses sent to the fake Discord (a clear carries none: a player missing a check under load may
@@ -127,23 +129,25 @@ func sends(d *disc) (n int) {
 // A settings change that does not reach Discord does not cut short the wait after a status Discord did not take.
 func TestSettingsChangeKeepsTheSendWait(t *testing.T) {
 	t.Parallel()
-	m := newMPC(t)
-	e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.RetryAfter = 80 * testPoll })
-	d.set(func(d *disc) { d.rejectAll = true })
-	e.Start()
-	eventually(t, "a first refusal", func() bool { return l.has("Failed to update the status") })
-	n := sends(d)
-	d.set(func(d *disc) { d.rejectAll = false })
-	cfg := e.Config()
-	cfg.TitleAsName = !cfg.TitleAsName // reach "check": the status is only sent again
-	e.ApplySettings(cfg)
-	// 20 checks pass, well within the wait (80 checks)
-	time.Sleep(20 * testPoll)
-	if got := sends(d); got != n {
-		t.Errorf("%d statuses sent during the wait after a settings change (want none)", got-n)
-	}
-	eventually(t, "the status once the wait is over", func() bool {
-		s := e.Status()
-		return s.NowPlaying != nil && s.LastError == nil
+	inBubble(t, func(t *testing.T) {
+		m := newMPC(t)
+		e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.RetryAfter = 80 * testPoll })
+		d.set(func(d *disc) { d.rejectAll = true })
+		e.Start()
+		eventually(t, "a first refusal", func() bool { return l.has("Failed to update the status") })
+		n := sends(d)
+		d.set(func(d *disc) { d.rejectAll = false })
+		cfg := e.Config()
+		cfg.TitleAsName = !cfg.TitleAsName // reach "check": the status is only sent again
+		e.ApplySettings(cfg)
+		// 20 checks pass, well within the wait (80 checks)
+		time.Sleep(20 * testPoll)
+		if got := sends(d); got != n {
+			t.Errorf("%d statuses sent during the wait after a settings change (want none)", got-n)
+		}
+		eventually(t, "the status once the wait is over", func() bool {
+			s := e.Status()
+			return s.NowPlaying != nil && s.LastError == nil
+		})
 	})
 }
