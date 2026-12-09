@@ -233,8 +233,30 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 	if _, has := cur.M["matchFixes"]; has {
 		return 0, false, nil
 	}
-	var order []string
-	fixes := map[string]*core.MatchFix{}
+	order, fixes := legacyFixes(cur)
+	if len(order) == 0 {
+		return 0, false, nil
+	}
+	list, changed, skipped := fitLegacyFixes(order, fixes)
+	if changed+skipped > 0 {
+		s.logf("WARN", fmt.Sprintf("Fix a match: %d of the old artworkAliases and artworkOverrides titles were changed to fit the rules "+
+			"(a cover that is not an http(s) address left out, text over its limit shortened) and %d were left out.", changed, skipped))
+	}
+	// an empty list is written too: the old lines, which the window could not save, are then no longer read
+	if list == nil {
+		list = []any{}
+	}
+	cur.Set("matchFixes", list)
+	if err := s.write(cur); err != nil {
+		return 0, false, err
+	}
+	return len(list), true, nil
+}
+
+// legacyFixes reads the old artworkAliases and artworkOverrides lines as one fix per title: the titles in the file's
+// order, and each title's fix.
+func legacyFixes(cur *jsonx.Obj) (order []string, fixes map[string]*core.MatchFix) {
+	fixes = map[string]*core.MatchFix{}
 	for _, src := range []string{"artworkAliases", "artworkOverrides"} {
 		m, ok := cur.M[src].(*jsonx.Obj)
 		if !ok {
@@ -258,11 +280,12 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 			}
 		}
 	}
-	if len(order) == 0 {
-		return 0, false, nil
-	}
-	var list []any
-	changed, skipped := 0, 0
+	return order, fixes
+}
+
+// fitLegacyFixes makes each carried-over fix pass fitFix, in order, up to maxFixes of them. It returns the fixes to
+// write, how many had to be changed and how many were left out.
+func fitLegacyFixes(order []string, fixes map[string]*core.MatchFix) (list []any, changed, skipped int) {
 	for _, k := range order {
 		fx, ok, ch := fitFix(*fixes[k])
 		switch {
@@ -274,19 +297,7 @@ func (s *Store) MigrateMatchFixes() (n int, wrote bool, err error) {
 		}
 		list = append(list, fixObj(fx))
 	}
-	if changed+skipped > 0 {
-		s.logf("WARN", fmt.Sprintf("Fix a match: %d of the old artworkAliases and artworkOverrides titles were changed to fit the rules "+
-			"(a cover that is not an http(s) address left out, text over its limit shortened) and %d were left out.", changed, skipped))
-	}
-	// an empty list is written too: the old lines, which the window could not save, are then no longer read
-	if list == nil {
-		list = []any{}
-	}
-	cur.Set("matchFixes", list)
-	if err := s.write(cur); err != nil {
-		return 0, false, err
-	}
-	return len(list), true, nil
+	return list, changed, skipped
 }
 
 // fitFix makes a fix carried over from the old Fix a match lines one that cleanFixes takes: the text trimmed, text

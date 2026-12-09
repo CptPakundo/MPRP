@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func init() { Asset, Magic = "MPRP.exe", "MZ" } // the Windows release, whatever system runs the tests
@@ -322,6 +323,9 @@ func TestCheckFallsBackToTheWebsite(t *testing.T) {
 	_, err = Check(nil, "o/r", "3.0.0")
 	if err == nil || !strings.Contains(err.Error(), "limits how often") || strings.Contains(err.Error(), "403") {
 		t.Fatalf("both refused: %v", err)
+	}
+	if want := "; try again after " + time.Unix(1791593604, 0).Format("15:04") + "."; !strings.HasSuffix(err.Error(), want) {
+		t.Fatalf("the reset time is named: %v, want the end %q", err, want)
 	}
 }
 

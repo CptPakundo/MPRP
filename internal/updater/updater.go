@@ -245,20 +245,39 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 		return &Info{Configured: true, Error: "No releases published there yet."}, nil
 	}
 	if res.StatusCode == http.StatusForbidden || res.StatusCode == http.StatusTooManyRequests {
-		// GitHub's API allows 60 checks an hour per internet address without an account, shared by every program
-		// and person behind it; the website has no such limit.
-		if info, err := checkWeb(client, repo, current); err == nil {
-			return info, nil
-		}
-		msg := "GitHub refused the check for now (it limits how often one internet address may ask)"
-		if reset, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && reset > 0 {
-			msg += "; try again after " + time.Unix(reset, 0).Format("15:04")
-		}
-		return nil, errors.New(msg + ".")
+		return rateLimitedCheck(client, repo, current, res)
 	}
 	if !remote.OK(res.StatusCode) {
 		return nil, fmt.Errorf("GitHub answered HTTP %d", res.StatusCode)
 	}
+	info, err := decodeRelease(res.Body, current)
+	if err != nil {
+		return nil, err
+	}
+	if tag := res.Header.Get("ETag"); tag != "" {
+		keepRelease(api, tag, info)
+	}
+	return info, nil
+}
+
+// rateLimitedCheck answers a check that the API refused (403 or 429): it asks the website instead, and only when that
+// fails too says that GitHub refused, with the time the limit resets when GitHub named it.
+func rateLimitedCheck(client *http.Client, repo, current string, res *http.Response) (*Info, error) {
+	// GitHub's API allows 60 checks an hour per internet address without an account, shared by every program
+	// and person behind it; the website has no such limit.
+	if info, err := checkWeb(client, repo, current); err == nil {
+		return info, nil
+	}
+	msg := "GitHub refused the check for now (it limits how often one internet address may ask)"
+	if reset, err := strconv.ParseInt(res.Header.Get("X-RateLimit-Reset"), 10, 64); err == nil && reset > 0 {
+		msg += "; try again after " + time.Unix(reset, 0).Format("15:04")
+	}
+	return nil, errors.New(msg + ".")
+}
+
+// decodeRelease reads the API's release answer into the update offer: the version, its notes (cut to maxNotesRunes)
+// and this system's program and checksum files.
+func decodeRelease(body io.Reader, current string) (*Info, error) {
 	var rel struct {
 		TagName string `json:"tag_name"`
 		Body    string `json:"body"`
@@ -268,7 +287,7 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 			URL  string `json:"browser_download_url"`
 		} `json:"assets"`
 	}
-	if err := json.NewDecoder(io.LimitReader(res.Body, maxReleaseJSON)).Decode(&rel); err != nil {
+	if err := json.NewDecoder(io.LimitReader(body, maxReleaseJSON)).Decode(&rel); err != nil {
 		return nil, err
 	}
 	latest := trimV(rel.TagName)
@@ -288,9 +307,6 @@ func Check(client *http.Client, repo, current string) (*Info, error) {
 		}
 	}
 	info.CanInstall = info.URL != "" && info.ShaURL != "" // a release without a checksum is offered on its page only
-	if tag := res.Header.Get("ETag"); tag != "" {
-		keepRelease(api, tag, info)
-	}
 	return info, nil
 }
 
@@ -337,24 +353,57 @@ func checkAddress(raw string) error {
 // Download fetches the new program next to exe (as exe+".new") and returns its path. The checksum file comes first
 // (a release without a valid one is refused before the program is downloaded); both addresses must be on GitHub.
 func Download(client *http.Client, info *Info, exe string) (string, error) {
-	if info == nil || info.URL == "" {
-		if Asset == "" {
-			return "", errors.New("Download the new version from its release page.")
-		}
-		return "", fmt.Errorf("The release has no %s file.", Asset)
-	}
-	if info.ShaURL == "" {
-		return "", errors.New("The release has no checksum file, so the download was not installed. Get it from the release page.")
-	}
-	for _, a := range []string{info.URL, info.ShaURL} {
-		if err := checkAddress(a); err != nil {
-			return "", err
-		}
+	if err := checkReleaseFiles(info); err != nil {
+		return "", err
 	}
 	if client == nil {
 		client = http.DefaultClient
 	}
-	// a redirect (GitHub sends release files on to its content host) must stay on an allowed host too
+	client = staysOnGitHub(client)
+
+	ctx, cancel := context.WithTimeout(context.Background(), downloadWait)
+	defer cancel()
+	want, err := fetchChecksum(ctx, client, info.ShaURL)
+	if err != nil {
+		return "", err
+	}
+	buf, err := fetchProgram(ctx, client, info.URL)
+	if err != nil {
+		return "", err
+	}
+	if err := verifyProgram(buf, want); err != nil {
+		return "", err
+	}
+	next := exe + ".new"
+	if err := os.WriteFile(next, buf, 0o755); err != nil {
+		return "", err
+	}
+	return next, nil
+}
+
+// checkReleaseFiles refuses a release that has no program file or no checksum file, or whose addresses are not on
+// GitHub.
+func checkReleaseFiles(info *Info) error {
+	if info == nil || info.URL == "" {
+		if Asset == "" {
+			return errors.New("Download the new version from its release page.")
+		}
+		return fmt.Errorf("The release has no %s file.", Asset)
+	}
+	if info.ShaURL == "" {
+		return errors.New("The release has no checksum file, so the download was not installed. Get it from the release page.")
+	}
+	for _, a := range []string{info.URL, info.ShaURL} {
+		if err := checkAddress(a); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// staysOnGitHub returns a copy of client whose redirects must stay on an allowed host too (GitHub sends release files
+// on to its content host).
+func staysOnGitHub(client *http.Client) *http.Client {
 	c := *client
 	prev := c.CheckRedirect
 	c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
@@ -369,11 +418,12 @@ func Download(client *http.Client, info *Info, exe string) (string, error) {
 		}
 		return nil
 	}
-	client = &c
+	return &c
+}
 
-	ctx, cancel := context.WithTimeout(context.Background(), downloadWait)
-	defer cancel()
-	sres, err := get(ctx, client, info.ShaURL, "", "")
+// fetchChecksum reads the program's SHA-256 (lower case) from its checksum file.
+func fetchChecksum(ctx context.Context, client *http.Client, shaURL string) (string, error) {
+	sres, err := get(ctx, client, shaURL, "", "")
 	if err != nil {
 		return "", err
 	}
@@ -386,42 +436,46 @@ func Download(client *http.Client, info *Info, exe string) (string, error) {
 	if len(f) == 0 || !reSHA256.MatchString(f[0]) {
 		return "", errors.New("The checksum file is not valid, so the download was not installed.")
 	}
-	want := strings.ToLower(f[0])
+	return strings.ToLower(f[0]), nil
+}
 
-	res, err := get(ctx, client, info.URL, "", "")
+// fetchProgram downloads the program file, refusing one larger than maxProgram.
+func fetchProgram(ctx context.Context, client *http.Client, fileURL string) ([]byte, error) {
+	res, err := get(ctx, client, fileURL, "", "")
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	defer res.Body.Close()
 	if !remote.OK(res.StatusCode) {
-		return "", fmt.Errorf("Download failed (HTTP %d)", res.StatusCode)
+		return nil, fmt.Errorf("Download failed (HTTP %d)", res.StatusCode)
 	}
 	tooBig := fmt.Errorf("The download is larger than %d MiB, so it was not installed.", maxProgram>>mibShift)
 	if res.ContentLength > maxProgram {
-		return "", tooBig
+		return nil, tooBig
 	}
 	buf, err := io.ReadAll(io.LimitReader(res.Body, maxProgram+1))
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if int64(len(buf)) > maxProgram {
-		return "", tooBig
+		return nil, tooBig
 	}
+	return buf, nil
+}
+
+// verifyProgram checks that the download looks like a program for this system and matches its checksum.
+func verifyProgram(buf []byte, want string) error {
 	if len(buf) < minSize || !bytes.HasPrefix(buf, []byte(Magic)) {
 		if runtime.GOOS == "linux" {
-			return "", errors.New("The downloaded file does not look like a Linux program.")
+			return errors.New("The downloaded file does not look like a Linux program.")
 		}
-		return "", errors.New("The downloaded file does not look like a Windows program.")
+		return errors.New("The downloaded file does not look like a Windows program.")
 	}
 	sum := sha256.Sum256(buf)
 	if want != hex.EncodeToString(sum[:]) {
-		return "", errors.New("The download is corrupted (checksum mismatch).")
+		return errors.New("The download is corrupted (checksum mismatch).")
 	}
-	next := exe + ".new"
-	if err := os.WriteFile(next, buf, 0o755); err != nil {
-		return "", err
-	}
-	return next, nil
+	return nil
 }
 
 // Swap puts the new program file next in exe's place and keeps the running one as exe + ".old" (Windows lets a

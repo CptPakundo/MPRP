@@ -240,25 +240,7 @@ func (a *Art) UnmarshalJSON(b []byte) error {
 
 func (a Art) MarshalJSON() ([]byte, error) {
 	m := map[string]any{"poster": nullStr(a.Poster), "url": nullStr(a.URL), "urlLabel": a.URLLabel, "name": a.Name, "source": a.Source}
-	if a.Type != "" {
-		m["type"] = a.Type
-	}
-	if a.Year != NA && a.Year != 0 {
-		m["year"] = a.Year
-	}
-	if a.Split {
-		m["split"] = true
-		m["shift"] = a.Shift
-	}
-	if a.SeasonName != "" {
-		m["seasonName"] = a.SeasonName
-	}
-	if a.SeasonNo != NA {
-		m["seasonNo"] = a.SeasonNo
-	}
-	if a.EntryEps != 0 {
-		m["entryEps"] = a.EntryEps
-	}
+	a.addTitleFields(m)
 	if a.ViaRank {
 		m["viaRank"] = true
 	}
@@ -280,20 +262,7 @@ func (a Art) MarshalJSON() ([]byte, error) {
 		m["epInEntry"] = a.EpInEntry
 	}
 	if a.IDs != nil {
-		ids := map[string]any{}
-		if a.IDs.Imdb != "" {
-			ids["imdb"] = a.IDs.Imdb
-		}
-		if a.IDs.Tvmaze != "" {
-			ids["tvmaze"] = a.IDs.Tvmaze
-		}
-		if a.IDs.Tmdb != "" {
-			ids["tmdb"] = a.IDs.Tmdb
-		}
-		if a.IDs.Kitsu != "" {
-			ids["kitsu"] = a.IDs.Kitsu
-		}
-		m["ids"] = ids
+		m["ids"] = a.IDs.named()
 	}
 	if a.Episode != nil {
 		m["episode"] = a.Episode
@@ -304,4 +273,45 @@ func (a Art) MarshalJSON() ([]byte, error) {
 		m["letterboxd"] = nil
 	}
 	return json.Marshal(m)
+}
+
+// addTitleFields adds the type, year, season and entry fields that are set.
+func (a Art) addTitleFields(m map[string]any) {
+	if a.Type != "" {
+		m["type"] = a.Type
+	}
+	if a.Year != NA && a.Year != 0 {
+		m["year"] = a.Year
+	}
+	if a.Split {
+		m["split"] = true
+		m["shift"] = a.Shift
+	}
+	if a.SeasonName != "" {
+		m["seasonName"] = a.SeasonName
+	}
+	if a.SeasonNo != NA {
+		m["seasonNo"] = a.SeasonNo
+	}
+	if a.EntryEps != 0 {
+		m["entryEps"] = a.EntryEps
+	}
+}
+
+// named is the ids that are known, by name.
+func (i *ArtIDs) named() map[string]any {
+	ids := map[string]any{}
+	if i.Imdb != "" {
+		ids["imdb"] = i.Imdb
+	}
+	if i.Tvmaze != "" {
+		ids["tvmaze"] = i.Tvmaze
+	}
+	if i.Tmdb != "" {
+		ids["tmdb"] = i.Tmdb
+	}
+	if i.Kitsu != "" {
+		ids["kitsu"] = i.Kitsu
+	}
+	return ids
 }
