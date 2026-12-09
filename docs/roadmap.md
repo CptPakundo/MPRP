@@ -56,9 +56,9 @@ The updater checks a checksum from the same release, so anyone able to publish a
 - Steps: a release manifest signed with an Ed25519 key that the maintainer keeps offline, whose public key is built into the
   program; GitHub's immutable releases; CI actions pinned by commit and write permissions only where needed; a CI job
   that rebuilds the Windows and Linux files from the tag and compares them byte for byte.
-- *Status:* done: the pins, read-only workflows by default, and the rebuild (`tools/ci/reproduce.sh`; a release is only
-  published when every program file matches).
-- *Left:* the signed manifest (needs the maintainer's key) and immutable releases (open decision 1).
+- *Status:* done: the pins, read-only workflows by default, the rebuild (`tools/ci/reproduce.sh`; a release is only
+  published when every program file matches) and immutable releases (a published release can never change).
+- *Left:* the signed manifest (needs the maintainer's key).
 - Not planned: checking GitHub's build attestations inside the program (much security code, a moving format, narrow
   benefit). The attestations stay available to check by hand.
 
@@ -136,9 +136,8 @@ Ideas weighed and not done, each with its reason, so nobody has to weigh them ag
 - **An episode number in the basic fallback status:** the recorded golden data pins it without one.
 
 ## Open decisions (the maintainer's)
-1. Turn on immutable releases (a repository setting; [how they fit the release flow](research/immutable-releases.md)).
-2. Keep an offline signing key and sign each stable release (one manual step each).
-3. Turn `plexJwt` on by default. It needs one real Plex sign-in to test it first (goal 2), which needs someone with a Plex
+1. Keep an offline signing key and sign each stable release (one manual step each).
+2. Turn `plexJwt` on by default. It needs one real Plex sign-in to test it first (goal 2), which needs someone with a Plex
    account to try it; the maintainer has none.
 
 Settled: the macOS minimum is 13. On 2026-11-25 the maintainer registered the project's own Discord application,

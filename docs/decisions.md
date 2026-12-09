@@ -175,6 +175,7 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
 - **A release stays a draft until it checks out**: its files, checksums, build records, a rebuild from the tag that
   must match byte for byte, and then a real self-update from the release before. *Why:* nobody's updater should ever
   see a broken release.
+- **Releases are immutable** (on since 2026-12-09, a repository setting): once a release is public, its tag and files can never change, and it cannot be deleted and retagged. *Why:* what an install downloaded and checked stays what it was; a defect in a public release means a new version (a draft can still be deleted and redone).
 - **The macOS minimum is macOS 13.** *Why:* the Go version the program is built with needs it, and so does Discord.
 - **Not code-signed for now.** A code-signing certificate names a person or company; the plan is SignPath
   Foundation's free signing for open-source projects once the project qualifies. *Why:* a personal signature is not
