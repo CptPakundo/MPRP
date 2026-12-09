@@ -21,6 +21,13 @@ import (
 	"github.com/CptPakundo/MPRP/internal/engine"
 )
 
+// eventDeadline is how long a test of a player's events waits for each step. The regular check is a minute away
+// (PollInterval 60000), so a pause that shows within this was brought by the event, however slow the machine is: a
+// tighter wait would test the machine's speed (a loaded machine can stall a step for seconds), and a watch whose first
+// connection fails tries again only after watchRetry (5 s). The wait is the test's own: nothing says when the
+// engine has seen the event, so it cannot wait on the event instead.
+const eventDeadline = 30 * time.Second
+
 // With mpv's events, a pause shows at once although the next regular check is a minute away.
 func TestMpvPauseShowsAtOnce(t *testing.T) {
 	t.Parallel()
@@ -33,20 +40,16 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 	})
 	e.Start()
 	// the first check finds mpv and connects to Discord; the next regular one would be a minute later
-	eventually(t, "connected and watching", func() bool { return e.Status().Discord == "connected" && m.watchers() == 1 })
+	eventuallyWithin(t, eventDeadline, "connected and watching", func() bool { return e.Status().Discord == "connected" && m.watchers() == 1 })
 	// the playing status goes out on its own: it must be sent before the pause, or it is taken for the pause's
-	eventually(t, "playing shown", func() bool { return len(d.list()) > 0 && !isClear(d) && e.Status().NowPlaying != nil })
+	eventuallyWithin(t, eventDeadline, "playing shown", func() bool { return len(d.list()) > 0 && !isClear(d) && e.Status().NowPlaying != nil })
 	n := len(d.list())
 
 	m.set("pause", true)
-	start := time.Now()
 	m.event(`{"event":"property-change","id":1,"name":"pause","data":true}`)
-	eventually(t, "the pause sent", func() bool {
+	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool {
 		return len(d.list()) > n && e.Status().Paused && strings.Contains(lastDetails(d), "1:00 / 25:00")
 	})
-	if d := time.Since(start); d > 2*time.Second {
-		t.Fatalf("the pause took %v to show", d)
-	}
 }
 
 // A burst of events (seeking) makes one early check, and early checks are at least nudgeGap apart. The nudger only
@@ -157,15 +160,11 @@ func TestKodiPauseShowsAtOnce(t *testing.T) {
 		o.KodiEvents = k.ln.Addr().String()
 	})
 	e.Start()
-	eventually(t, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })
+	eventuallyWithin(t, eventDeadline, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })
 	n := len(d.list())
 	k.speed.Store(0)
-	start := time.Now()
 	k.notify("Player.OnPause")
-	eventually(t, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("the pause took %v to show", took)
-	}
+	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
 }
 
 // MPRIS players' signals bring the check forward on the systems that read MPRIS; elsewhere the bus is never watched.
@@ -194,14 +193,10 @@ func TestMPRISPauseShowsAtOnce(t *testing.T) {
 		}
 		return
 	}
-	eventually(t, "connected and watching", func() bool { return e.Status().Discord == "connected" && bus.Watchers() == 1 })
+	eventuallyWithin(t, eventDeadline, "connected and watching", func() bool { return e.Status().Discord == "connected" && bus.Watchers() == 1 })
 	n := len(d.list())
 	paused.Store(true)
-	start := time.Now()
 	bus.Emit(&dbus.Message{Serial: 9, Path: "/org/mpris/MediaPlayer2", Interface: "org.freedesktop.DBus.Properties", Member: "PropertiesChanged",
 		Sender: ":1.9", Signature: "sa{sv}as", Body: []any{"org.mpris.MediaPlayer2.Player", map[string]any{"PlaybackStatus": dbus.Variant{Sig: "s", Value: "Paused"}}, []any{}}})
-	eventually(t, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
-	if took := time.Since(start); took > 2*time.Second {
-		t.Fatalf("the pause took %v to show", took)
-	}
+	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
 }
