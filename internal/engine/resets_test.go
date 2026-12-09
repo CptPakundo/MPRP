@@ -164,9 +164,7 @@ func TestSettingsChangeKeepsTheSendWait(t *testing.T) {
 //
 // Kept on purpose: the counters (discord and settings generation), never reset; the stats' video (a video counts
 // once); over a stop, the Discord failure notes (until the next start) and the last error (Status shows it while
-// stopped). Recorded as they are, though no reason is written down: why and match are read only while now playing is
-// set; the check's bar text is compared with the next one, and a new run sends anyway (its prev is reset); start
-// keeps the pause flag, which the stop before it reset. match is reset nowhere.
+// stopped).
 var resetTable = map[string]string{
 	//                         start stop  rest  play  disc  idle  lost  login
 	"run":                    "new   reset kept  kept  kept  kept  kept  kept",
@@ -190,8 +188,8 @@ var resetTable = map[string]string{
 	"check live":             "reset kept  kept  kept  kept  kept  kept  kept",
 	"check prev":             "reset reset reset kept  kept  reset kept  kept",
 	"check resend":           "reset reset kept  new   new   reset kept  new",
-	"check bar shown":        "kept  kept  kept  kept  kept  kept  kept  kept",
-	"pause paused":           "kept  reset reset kept  kept  reset kept  kept",
+	"check bar shown":        "reset kept  kept  kept  kept  kept  kept  kept",
+	"pause paused":           "reset reset reset kept  kept  reset kept  kept",
 	"pause since":            "reset reset reset kept  kept  reset kept  kept",
 	"pause cleared":          "reset reset reset kept  kept  reset kept  kept",
 	"recheck file":           "reset kept  kept  kept  kept  kept  kept  kept",
@@ -205,8 +203,8 @@ var resetTable = map[string]string{
 	"settings generation":    "kept  kept  kept  new   new   kept  kept  kept",
 	"resting":                "reset reset new   kept  kept  kept  kept  kept",
 	"now playing":            "reset reset reset kept  kept  reset kept  kept",
-	"why":                    "reset kept  kept  kept  kept  kept  kept  kept",
-	"match":                  "kept  kept  kept  kept  kept  kept  kept  kept",
+	"why":                    "reset reset reset kept  kept  reset kept  kept",
+	"match":                  "reset reset reset kept  kept  reset kept  kept",
 	"preview":                "reset reset reset kept  reset reset reset kept",
 	"last error":             "reset kept  kept  kept  kept  reset kept  reset",
 	"hidden":                 "reset reset reset kept  kept  reset kept  kept",

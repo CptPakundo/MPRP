@@ -44,11 +44,8 @@ type checkState struct {
 	recheck  recheckState
 }
 
-// newRun is the check's state for a new run (start). The pause flag (the stop before reset it) and the bar text (a
-// new run sends anyway: its prev is reset) are kept, as they always were.
-func (s *checkState) newRun() {
-	*s = checkState{pause: pauseState{paused: s.pause.paused}, barShown: s.barShown}
-}
+// newRun forgets all of the last run's checks (start): the first playback of the new run is a change, so it is sent.
+func (s *checkState) newRun() { *s = checkState{} }
 
 // dropPlayback forgets what the player reported and the pause clock: nothing is shown any more (stop, the clear when
 // nothing plays).

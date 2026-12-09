@@ -157,7 +157,7 @@ type shownStatus struct {
 	up         bool // a status may be up on Discord (also after a send whose answer did not come)
 	nowPlaying *string
 	why        []string   // how the title shown was read and found (Status.Why; only while nowPlaying is set)
-	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set; reset nowhere)
+	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set)
 	preview    *core.Preview
 	hidden     bool // the playing file is on the user's "don't show" list
 }
@@ -166,17 +166,9 @@ type shownStatus struct {
 // pause); the window goes on naming what plays.
 func (s *shownStatus) takenDown() { s.up, s.preview = false, nil }
 
-// forget drops what was shown (stop, rest); why and match stay, read only while nowPlaying is set.
-func (s *shownStatus) forget() {
-	s.takenDown()
-	s.nowPlaying, s.hidden = nil, false
-}
-
-// newRun is forget for a new run (start), which drops why too.
-func (s *shownStatus) newRun() {
-	s.forget()
-	s.why = nil
-}
+// forget drops all that was shown: the status and what the window says of it (start, stop, rest, the clear when
+// nothing plays).
+func (s *shownStatus) forget() { *s = shownStatus{} }
 
 // linkMode is what Discord refused for the file that plays (key): the next file is tried in full again (e.mu).
 type linkMode struct {
@@ -375,7 +367,7 @@ func (e *Engine) startLocked() (*run, core.Config) {
 	e.cur = r
 	e.mode, e.backoff, e.clears = linkMode{}, sendBackoff{}, clearState{}
 	e.chk.newRun()
-	e.shown.newRun()
+	e.shown.forget()
 	e.disc.newRun() // the connection: stop let it go
 	e.clearWebProblems()
 	e.lastError = nil
