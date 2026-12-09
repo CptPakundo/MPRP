@@ -3,6 +3,7 @@ package playersetup
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -164,10 +165,7 @@ func runningPlayers() []string { return runningExes(players) }
 
 // RunningNames lists the supported players that are running right now ("MPC-HC", "MPC-QT", ...), for diagnostics.
 func RunningNames() []string {
-	all := append(append(append([]player{}, players...), otherPlayers...), readOnlyPlayers...)
-	if !isWindows {
-		all = append(all, unixPlayers...)
-	}
+	all := lookedFor(runtime.GOOS)
 	exes := runningExes(all)
 	var out []string
 	for _, p := range all {
@@ -179,6 +177,15 @@ func RunningNames() []string {
 		}
 	}
 	return out
+}
+
+// lookedFor are the players diagnostics looks for on the system goos, in the order RunningNames names them.
+func lookedFor(goos string) []player {
+	all := append(append(append([]player{}, players...), otherPlayers...), readOnlyPlayers...)
+	if goos != "windows" {
+		all = append(all, unixPlayers...)
+	}
+	return all
 }
 
 // unixRunningExes lists the running programs of the given players, as ps names them (a full path on macOS, the
