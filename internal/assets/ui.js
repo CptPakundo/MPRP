@@ -804,38 +804,53 @@ const MPRP_LINES = (() => {
   }
 
   // A sign-in on the Players tab. The program keeps the sign-in: the page never sees a token or key. o.extra is an
-  // element shown above the buttons, o.onShow(state) and o.onBusy(on) let it follow the box.
+  // element (or a list of them) shown above the buttons; o.reopen adds "Open the sign-in page again"; o.buttons sit
+  // between the sign-in and sign-out buttons and, like them, are switched off while a call runs. o.draw(p, parts) fills
+  // the box from the program's answer (the default: the approve / signed in / intro texts); o.onShow(p) and
+  // o.onBusy(on) let the box's own parts follow. o.clearFirst clears the error line when a call starts, o.after()
+  // runs when it ends, o.signOutTitle(p) names the service in the sign-out question (default o.service).
   function signInBox(name, o) {
     const text = help(''), err = el('div', { className: 'help bad hidden' });
     const btn = el('button');
     const again = el('button', { textContent: 'Open the sign-in page again', className: 'hidden' });
     const out = el('button', { textContent: 'Sign out', className: 'hidden' });
-    const box = el('div', { className: 'field' }, text, err, ...(o.extra ? [o.extra] : []), el('div', { className: 'row actions' }, btn, again, out));
+    const buttons = o.buttons || [];
+    const box = el('div', { className: 'field' }, text, err, ...[].concat(o.extra || []),
+      el('div', { className: 'row actions' }, btn, ...(o.reopen ? [again] : []), ...buttons, out));
     let cur = null, timer = null;
     const fail = (m) => { err.textContent = m || ''; err.classList.toggle('hidden', !m); };
-    const show = (p) => {
-      cur = p;
-      clearTimeout(timer);
-      fail(p.problem);
+    const drawDefault = (p) => {
       again.classList.toggle('hidden', !p.waiting);
       out.classList.toggle('hidden', !p.signedIn || p.waiting);
       btn.className = p.signedIn && !p.waiting ? 'hidden' : ''; // signing in is optional: a plain button
       if (p.waiting) {
         text.textContent = 'Approve the sign-in on the page that opened in your browser.';
         btn.textContent = 'Cancel';
-        timer = setTimeout(refresh, SIGNIN_REFRESH_MS);
       } else if (p.signedIn) text.textContent = o.signedIn(p);
       else { text.textContent = o.intro; btn.textContent = 'Sign in to ' + o.service; }
+    };
+    const show = (p) => {
+      cur = p;
+      clearTimeout(timer);
+      fail(p.problem);
+      if (o.draw) o.draw(p, { text, btn, out }); else drawDefault(p);
+      if (p.waiting) timer = setTimeout(refresh, SIGNIN_REFRESH_MS);
       if (o.onShow) o.onShow(p);
     };
     const refresh = async () => { if (!box.isConnected) return; try { show(await api(name)); } catch (_) { timer = setTimeout(refresh, SIGNIN_RETRY_MS); } };
-    const busy = (on) => { btn.disabled = out.disabled = on; if (o.onBusy) o.onBusy(on); };
-    const act = (call, body) => later(async () => { busy(true); try { show(await api(call, body || {})); } catch (e) { fail(e.message); } busy(false); });
+    const busy = (on) => { [btn, out, ...buttons].forEach((b) => { b.disabled = on; }); if (o.onBusy) o.onBusy(on); };
+    const act = (call, body) => later(async () => {
+      busy(true);
+      if (o.clearFirst) fail('');
+      try { show(await api(call, body || {})); } catch (e) { fail(e.message); }
+      busy(false);
+      if (o.after) o.after();
+    });
     btn.onclick = () => act(name + (cur && cur.waiting ? '-cancel' : '-signin'));
     again.onclick = () => { if (cur && cur.url) window.open(cur.url, '_blank', 'noopener'); };
-    out.onclick = async () => { if (await ask('Sign out of ' + o.service + '?', o.signedOut + ' You can sign in again at any time.', 'Sign out')) act(name + '-signout'); };
+    out.onclick = async () => { if (await ask('Sign out of ' + (o.signOutTitle ? o.signOutTitle(cur) : o.service) + '?', o.signedOut + ' You can sign in again at any time.', 'Sign out')) act(name + '-signout'); };
     setTimeout(refresh); // once the box is on the page (a box from an earlier render stops asking)
-    return { box, act, fail };
+    return { box, btn, act, fail, show, current: () => cur };
   }
 
   // "Sign in to Plex", then the server to follow.
@@ -855,6 +870,7 @@ const MPRP_LINES = (() => {
     };
     const s = signInBox('plex', {
       service: 'Plex',
+      reopen: true,
       intro: 'Shows what you play on Plex on any device. Signing in opens plex.tv; this app never sees your password.',
       signedIn: (p) => 'Signed in as ' + (p.user || 'your Plex account') + '. Server:',
       signedOut: 'Discord stops showing what you play on Plex.',
@@ -874,6 +890,7 @@ const MPRP_LINES = (() => {
   function stremioBox() {
     return signInBox('stremio', {
       service: 'Stremio',
+      reopen: true,
       intro: 'Shows what you watch in Stremio on any device. Signing in opens stremio.com; this app never sees your password.',
       signedIn: () => 'Signed in. Pausing takes the status down; it comes back when you resume.',
       signedOut: 'Discord stops showing what you watch in Stremio.',
@@ -884,24 +901,16 @@ const MPRP_LINES = (() => {
   // name and password (Emby, or Quick Connect off). The password is passed on to the server once and never kept.
   function jellyfinBox() {
     const input = (type, placeholder) => { const i = el('input', { type, spellcheck: false, autocomplete: 'off', placeholder }); i.setAttribute('aria-label', placeholder); return i; };
-    const text = help(''), err = el('div', { className: 'help bad hidden' });
     const addr = input('text', 'http://192.168.1.20:8096');
     addr.setAttribute('aria-label', 'Server address');
     const user = input('text', 'User name'), pass = input('password', 'Password');
     const code = el('div', { className: 'jf-code hidden' });
-    const btn = el('button');
     const cancel = el('button', { textContent: 'Cancel', className: 'hidden' });
     const usePw = el('button', { textContent: 'Use a password instead', className: 'hidden' });
-    const out = el('button', { textContent: 'Sign out', className: 'hidden' });
     const addrRow = el('div', { className: 'ctl' }, addr);
     const pwRow = el('div', { className: 'ctl jf-pw hidden' }, user, pass);
-    const box = el('div', { className: 'field' }, text, err, addrRow, code, pwRow, el('div', { className: 'row actions' }, btn, usePw, cancel, out));
-    let cur = null, timer = null, pwMode = false;
-    const fail = (m) => { err.textContent = m || ''; err.classList.toggle('hidden', !m); };
-    const show = (p) => {
-      cur = p;
-      clearTimeout(timer);
-      fail(p.problem);
+    let pwMode = false;
+    const draw = (p, { text, btn, out }) => {
       const pw = !p.signedIn && !p.waiting && (p.password || pwMode);
       const name = (p.server ? '"' + p.server + '"' : 'your server') + (p.product ? ' (' + p.product + ')' : '');
       addrRow.classList.toggle('hidden', p.signedIn || p.waiting || pw);
@@ -914,7 +923,6 @@ const MPRP_LINES = (() => {
       if (p.waiting) {
         code.textContent = p.code;
         text.textContent = 'Enter this code in Jellyfin: your profile > Quick Connect.';
-        timer = setTimeout(refresh, SIGNIN_REFRESH_MS);
       } else if (p.signedIn) {
         text.textContent = 'Signed in as ' + (p.user || 'your user') + ' on ' + name + '.';
         pwMode = false;
@@ -928,25 +936,25 @@ const MPRP_LINES = (() => {
         if (p.address && !addr.value) addr.value = p.address.replace(/\/emby$/, '');
       }
     };
-    const refresh = async () => { if (!box.isConnected) return; try { show(await api('jellyfin')); } catch (_) { timer = setTimeout(refresh, SIGNIN_RETRY_MS); } };
-    const act = (name, body) => later(async () => {
-      [btn, out, cancel, usePw].forEach((b) => { b.disabled = true; });
-      fail('');
-      try { show(await api(name, body || {})); } catch (e) { fail(e.message); }
-      [btn, out, cancel, usePw].forEach((b) => { b.disabled = false; });
-      pass.value = '';
+    const s = signInBox('jellyfin', {
+      signedOut: 'Discord stops showing what you play there.',
+      signOutTitle: (p) => (p && p.product) || 'Jellyfin',
+      extra: [addrRow, code, pwRow],
+      buttons: [usePw, cancel],
+      clearFirst: true,
+      after: () => { pass.value = ''; },
+      draw,
     });
-    const address = () => (cur && cur.address && (cur.password || pwMode) ? cur.address : addr.value);
-    btn.onclick = () => {
-      if (!pwRow.classList.contains('hidden')) act('jellyfin-password', { address: address(), user: user.value, password: pass.value });
-      else act('jellyfin-signin', { address: addr.value });
+    const cur = s.current;
+    const address = () => (cur() && cur().address && (cur().password || pwMode) ? cur().address : addr.value);
+    s.btn.onclick = () => {
+      if (!pwRow.classList.contains('hidden')) s.act('jellyfin-password', { address: address(), user: user.value, password: pass.value });
+      else s.act('jellyfin-signin', { address: addr.value });
     };
-    [addr, user, pass].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') btn.click(); }));
-    cancel.onclick = () => { pwMode = false; act('jellyfin-cancel'); };
-    usePw.onclick = () => { const a = cur.address; act('jellyfin-cancel'); later(() => { pwMode = true; show(Object.assign({}, cur, { address: a, password: true })); }); };
-    out.onclick = async () => { if (await ask('Sign out of ' + ((cur && cur.product) || 'Jellyfin') + '?', 'Discord stops showing what you play there. You can sign in again at any time.', 'Sign out')) act('jellyfin-signout'); };
-    setTimeout(refresh); // once the box is on the page (a box from an earlier render stops asking)
-    return box;
+    [addr, user, pass].forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') s.btn.click(); }));
+    cancel.onclick = () => { pwMode = false; s.act('jellyfin-cancel'); };
+    usePw.onclick = () => { const a = cur().address; s.act('jellyfin-cancel'); later(() => { pwMode = true; s.show(Object.assign({}, cur(), { address: a, password: true })); }); };
+    return s.box;
   }
 
   let tab = 'general';
