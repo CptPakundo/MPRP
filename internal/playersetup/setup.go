@@ -170,6 +170,9 @@ func openPlayersMessage(mpcOpen, vlcOpen bool) string {
 	if vlcOpen {
 		open = append(open, "VLC")
 	}
+	if len(open) > 1 {
+		return strings.Join(open, " and ") + " are open and have to be closed for a moment (they will reopen)."
+	}
 	return strings.Join(open, " and ") + " is open and has to be closed for a moment (it will reopen)."
 }
 

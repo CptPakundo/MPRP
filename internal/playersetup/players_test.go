@@ -130,7 +130,7 @@ func TestOpenPlayersMessage(t *testing.T) {
 	}{
 		{true, false, "MPC-HC or MPC-BE is open and has to be closed for a moment (it will reopen)."},
 		{false, true, "VLC is open and has to be closed for a moment (it will reopen)."},
-		{true, true, "MPC-HC or MPC-BE and VLC is open and has to be closed for a moment (it will reopen)."},
+		{true, true, "MPC-HC or MPC-BE and VLC are open and have to be closed for a moment (they will reopen)."},
 	} {
 		if got := openPlayersMessage(c.mpc, c.vlc); got != c.want {
 			t.Errorf("openPlayersMessage(%v, %v) = %q, want %q", c.mpc, c.vlc, got, c.want)

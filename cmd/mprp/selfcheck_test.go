@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/CptPakundo/MPRP/internal/assets"
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/store"
@@ -139,6 +140,14 @@ func TestPlayerLines(t *testing.T) {
 	}
 	if noPlayerHint("darwin") == noPlayerHint("linux") || noPlayerHint("linux") == noPlayerHint("windows") {
 		t.Error("the hint should name the players of each system")
+	}
+	// The window names the same players as Run a check does, on every system.
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		hint := noPlayerHint(goos)
+		names := strings.TrimSuffix(strings.TrimPrefix(hint, "No player answers. Open "), " and play something. If it still does not answer, press Set up the player connection (Players tab).")
+		if !strings.Contains(assets.JS, "'"+names+"'") {
+			t.Errorf("%s: the window's script does not name the players %q", goos, names)
+		}
 	}
 }
 
