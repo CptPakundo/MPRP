@@ -1,24 +1,59 @@
 package artwork
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
+// fakeCatalog is an in-memory catalog: every request is counted when it arrives, then answered with body after
+// delay (or when release is closed, if delay is nil), or fails with the request's own error when its context ends
+// first. The tests below run in a testing/synctest bubble with it: the 50 ms request timeout, the retry pause and the
+// catalog's delay are then exact on the bubble's fake clock. Against a real httptest server on the real clock, a stall
+// of the test process (a loaded machine) let the 50 ms timeout end before the server had seen the request, and the
+// count of requests the test checks came out one short.
+type fakeCatalog struct {
+	hits    atomic.Int32
+	delay   time.Duration
+	release chan struct{}
+	status  int
+	body    string
+}
+
+func (f *fakeCatalog) RoundTrip(r *http.Request) (*http.Response, error) {
+	f.hits.Add(1)
+	var wait <-chan time.Time
+	if f.release == nil {
+		wait = time.After(f.delay)
+	}
+	select {
+	case <-wait:
+	case <-f.release:
+	case <-r.Context().Done():
+		return nil, r.Context().Err()
+	}
+	status := f.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	return &http.Response{StatusCode: status, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(f.body)), Request: r}, nil
+}
+
+const fakeCatalogURL = "http://catalog.test"
+
 // A catalog that answers only after the request's timeout (TVmaze's search of a new query): with LateMs the caller
 // gets a pending error at once, the request goes on, its answer is cached and onLate fires; the breaker never trips.
-func TestLateAnswerIsCached(t *testing.T) {
-	var hits atomic.Int32
+func TestLateAnswerIsCached(t *testing.T) { synctest.Test(t, lateAnswerIsCached) }
+
+func lateAnswerIsCached(t *testing.T) {
 	release := make(chan struct{})
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		<-release
-		w.Write([]byte(`[{"show":{"name":"Sample Show"}}]`))
-	}))
-	defer srv.Close()
+	cat := &fakeCatalog{release: release, body: `[{"show":{"name":"Sample Show"}}]`}
+	hits := &cat.hits
 	defer func() {
 		select {
 		case <-release:
@@ -27,10 +62,10 @@ func TestLateAnswerIsCached(t *testing.T) {
 		}
 	}()
 
-	n := newNet(nil, nil)
+	n := newNet(&http.Client{Transport: cat}, nil)
 	late := make(chan struct{}, 1)
 	n.onLate = func() { late <- struct{}{} }
-	u := srv.URL + "/search/shows?q=sample"
+	u := fakeCatalogURL + "/search/shows?q=sample"
 	in := reqInit{TimeoutMs: 50, LateMs: 5000}
 
 	start := time.Now()
@@ -67,25 +102,22 @@ func TestLateAnswerIsCached(t *testing.T) {
 }
 
 // A request without LateMs keeps the old behaviour: timeout, one retry, counted by the breaker.
-func TestTimeoutWithoutLateMsIsRetried(t *testing.T) {
-	var hits atomic.Int32
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
-		time.Sleep(300 * time.Millisecond)
-		w.Write([]byte(`[]`))
-	}))
-	defer srv.Close()
-	n := newNet(nil, nil)
+func TestTimeoutWithoutLateMsIsRetried(t *testing.T) { synctest.Test(t, timeoutWithoutLateMsIsRetried) }
+
+func timeoutWithoutLateMsIsRetried(t *testing.T) {
+	cat := &fakeCatalog{delay: 300 * time.Millisecond, body: `[]`}
+	hits := &cat.hits
+	n := newNet(&http.Client{Transport: cat}, nil)
 	n.onLate = func() { t.Error("onLate called for a request without LateMs") }
-	_, err := n.getJSON(srv.URL+"/x", reqInit{TimeoutMs: 50})
+	_, err := n.getJSON(fakeCatalogURL+"/x", reqInit{TimeoutMs: 50})
 	if err == nil || pending(err) || !transient(err) {
 		t.Fatalf("want a plain timeout, got %v", err)
 	}
 	if got := hits.Load(); got != 2 {
 		t.Fatalf("server asked %d times; want 2 (one retry)", got)
 	}
-	if n.fails[hostOf(srv.URL)].n != 1 {
-		t.Fatalf("breaker count = %d; want 1", n.fails[hostOf(srv.URL)].n)
+	if n.fails[hostOf(fakeCatalogURL)].n != 1 {
+		t.Fatalf("breaker count = %d; want 1", n.fails[hostOf(fakeCatalogURL)].n)
 	}
 }
 
