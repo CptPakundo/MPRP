@@ -549,6 +549,9 @@ run a copy or a real player without touching an installed setup: [Running the pr
   machine. A test with subtests has the bubble inside each subtest (`t.Run` cannot be called in one). The tests that
   need the real wire or the real clock (real pipes and sockets, resting, a late answer over a pipe's buffer) are named
   in `bubble_test.go`. A fake must not block on a `sync.Mutex` a test holds: a bubble cannot move its clock past it.
+- In `cmd/mprp` the window (X order, minimise to the tray) and the automatic-install tests run in a bubble the same way
+  (`inBubble`, `cmd/mprp/bubble_test.go`); the sign-in tests (fake servers on real sockets) and the hand-over tests
+  (a real second process) keep the real clock.
 - `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is
   only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so test sockets go in a short
   folder under /tmp there (`sockDir`).
