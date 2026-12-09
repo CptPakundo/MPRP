@@ -145,3 +145,35 @@ func TestMusicMedia(t *testing.T) {
 		t.Errorf("Listening changed a Playing activity: %d", p.Type)
 	}
 }
+
+// TestHiddenActivityIsTheSameForEveryTitle: with every option that adds a name, text, link or cover switched on, the
+// hidden status of two different files is the same, and has no button, link or cover but the app's own image.
+func TestHiddenActivityIsTheSameForEveryTitle(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.ShowArtwork, cfg.RichInfo, cfg.LinkButton, cfg.TitleAsName = true, true, true, true
+	cfg.EpisodeInDetails, cfg.CatalogTitle, cfg.ShowRemainingTime = true, true, true
+	cfg.StreamTitle, cfg.TextLines = "always", "custom"
+	const now = 1_700_000_000_000
+	for _, state := range []int{StatePlaying, StatePaused} {
+		mk := func(file string, dir []string) *Info {
+			return &Info{File: file, Dir: dir, FullDir: `D:\Sample`, State: state, Position: 600_000, Duration: 2_700_000, Rate: 1}
+		}
+		a := HiddenActivity(mk("Sample Show S01E02.mkv", []string{"Sample Folder"}), &cfg, now)
+		b := HiddenActivity(mk("Sample Movie (2020).mp4", nil), &cfg, now)
+		if a == nil || b == nil {
+			t.Fatalf("state %d: no activity", state)
+		}
+		if mustJSON(a) != mustJSON(b) {
+			t.Errorf("state %d: the hidden status depends on the file:\n%s\n%s", state, mustJSON(a), mustJSON(b))
+		}
+		if a.Buttons != nil {
+			t.Errorf("state %d: buttons %v", state, a.Buttons)
+		}
+		if a.Assets == nil || *a.Assets != (Assets{LargeImage: cfg.LargeImageKey, LargeText: clipText(cfg.AppName)}) {
+			t.Errorf("state %d: only the app's own image may show: %+v", state, a.Assets)
+		}
+		if a.DetailsURL != "" || a.StateURL != "" || a.Name != cfg.AppName && a.Name != "" {
+			t.Errorf("state %d: name or links: %+v", state, a)
+		}
+	}
+}

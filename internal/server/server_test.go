@@ -264,3 +264,43 @@ func TestPageIconAddresses(t *testing.T) {
 		t.Errorf("icon.ico: %d %q", code, body)
 	}
 }
+
+// TestHostCheck: only the server's own address and port are served; a page on another site that reaches the port
+// through its own name (DNS rebinding) is refused whatever the name looks like.
+func TestHostCheck(t *testing.T) {
+	s, base := start(t)
+	port := itoa(s.Port())
+	other := itoa(s.Port() + 1)
+	for _, host := range []string{"127.0.0.1:" + port, "localhost:" + port, "LOCALHOST:" + port} {
+		if c, _, _ := do(t, "GET", base+"/api/ping", "", nil, host); c != 200 {
+			t.Errorf("Host %q: %d, want 200", host, c)
+		}
+	}
+	for _, host := range []string{
+		"127.0.0.1:" + other,               // the wrong port
+		"localhost:" + other,               // localhost on the wrong port
+		"127.0.0.1",                        // no port
+		"localhost",                        // no port
+		"127.0.0.1:",                       // an empty port
+		":" + port,                         // no host
+		port,                               // only the port
+		"127.0.0.1.evil.example:" + port,   // the address as a prefix of another name
+		"evil.example.127.0.0.1:" + port,   // as a suffix
+		"evil127.0.0.1:" + port,            // glued to a name
+		"localhost.evil.example:" + port,   // localhost as a prefix
+		"notlocalhost:" + port,             // localhost as a suffix
+		"127.0.0.1:" + port + ".evil.test", // a port followed by more
+		"127.0.0.1:" + port + "0",          // a longer port
+		"[::1]:" + port,                    // the other loopback name is not offered
+		"evil.example",                     // another site
+		"127.0.0.1:" + port + ",evil.test", // a list
+		" 127.0.0.1:" + port,               // spaces
+	} {
+		if c, _, _ := do(t, "GET", base+"/api/ping", "", nil, host); c != 403 {
+			t.Errorf("Host %q: %d, want 403", host, c)
+		}
+	}
+	if s.hostOK(&http.Request{}) {
+		t.Error("an empty Host is refused")
+	}
+}
