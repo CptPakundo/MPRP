@@ -1,6 +1,8 @@
 package core
 
 import (
+	"encoding/json"
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -183,4 +185,57 @@ loop:
 		return 0
 	}
 	return f
+}
+
+// Small helpers the lookup packages share (JavaScript string semantics).
+
+func U16Len(s string) int                { return u16len(s) }
+func U16Slice(s string, a, b int) string { return u16slice(s, a, b) }
+func Trim(s string) string               { return trim(s) }
+
+// ParseIntPrefix is parseInt(s, 10): ok=false for NaN.
+func ParseIntPrefix(s string) (int, bool) { return parseIntJS(s) }
+
+// ParseFloatPrefix is parseFloat(s) with NaN as 0.
+func ParseFloatPrefix(s string) float64 { return parseFloat(s) }
+func NewMedia() *Media                  { return newMedia() }
+
+// ConfigAsMap returns every setting keyed by its config.json name (as JSON values).
+func ConfigAsMap(c *Config) map[string]any {
+	b, _ := json.Marshal(c)
+	var m map[string]any
+	_ = json.Unmarshal(b, &m)
+	return m
+}
+
+func CleanTitle(s string) string {
+	s = strings.NewReplacer("/", "-", `\`, "-", "\r", " ", "\n", " ").Replace(s)
+	return strings.TrimSpace(s)
+}
+
+// EpisodeName writes an episode the way a well-named file would be called ("Sample Show - S01E02 - Title"). The show
+// and the episode title are already cleaned; the title may be empty, and so may either number.
+func EpisodeName(show, title string, season, episode *int) string {
+	code := ""
+	if season != nil && episode != nil {
+		code = fmt.Sprintf("S%02dE%02d", *season, *episode)
+	} else if episode != nil {
+		code = fmt.Sprintf("E%02d", *episode)
+	}
+	parts := []string{show}
+	for _, p := range []string{code, title} {
+		if p != "" {
+			parts = append(parts, p)
+		}
+	}
+	return strings.Join(parts, " - ")
+}
+
+// MovieName writes a movie the way a well-named file would be called ("Sample Movie (2020)"): the year is added
+// unless the title has it or it is unknown.
+func MovieName(title string, year int) string {
+	if year > 0 && title != "" && !strings.Contains(title, fmt.Sprintf("(%d)", year)) {
+		return fmt.Sprintf("%s (%d)", title, year)
+	}
+	return title
 }

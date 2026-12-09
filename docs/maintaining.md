@@ -174,9 +174,9 @@ A Go security fix means bumping the patch version in `go.mod` alone: every `setu
 - `dev-download.sh`: every development download of a release file, recorded in the ledger.
 - `canary-report.sh`: the canary's issue. `go-current.sh`: the canary's check for a newer Go release.
   `package-macos.sh`: the .app.
-- `apt-install.sh` and `retry.sh`: the installs a job makes before it tests anything, with retries (see
+- `retry.sh` and `apt_install` (in `lib.sh`): the installs a job makes before it tests anything, with retries (see
   [Rules for CI files](#rules-for-ci-files)). `auto-retry.sh`: which failed runs `retry.yml` runs again.
-- `test-noskip.sh` (the list of tests allowed to skip, and `--only NAME` for the live tests), `run-annotated.sh`, `lib.sh`: see
+- `test-noskip.sh` (the list of tests allowed to skip, and `--only NAME` for the live tests), `lib.sh` (with `run_annotated`): see
   [Writing tests](development.md#writing-tests) and [Rules for CI files](#rules-for-ci-files).
 - `windows.swift`: lists the windows on screen on macOS (counts the settings window's windows, finds the menu bar
   icon). `fake-discord.ps1`, `fake-http.ps1`: fakes for Discord and HTTP.
@@ -186,14 +186,14 @@ A Go security fix means bumping the patch version in `go.mod` alone: every `setu
   gets the same form, and a job gets only the `permissions` it needs (workflows are read-only by default). The lint
   tools are pinned in `tools/lint/go.mod`, which Dependabot updates too (one grouped pull request).
 - **Whatever a job downloads before it tests goes in a step of its own named `Install ...`,** with retries and a time
-  limit on each try: Ubuntu packages through `apt-install.sh` (three tries, no man-page index, an interrupted install
+  limit on each try: Ubuntu packages through `apt_install` in `lib.sh` (three tries, no man-page index, an interrupted install
   repaired), anything else through `retry.sh TRIES PAUSE timeout SECONDS command` (macOS has no `timeout`; Homebrew
   goes without it), server images pulled ahead (`ci_image` in `lib.sh` names them). Then a download that fails for
   longer than its tries is an install failure, which `retry.yml` runs once more, and not a test failure, which it
   leaves alone. Where each try has a time limit, the step's `timeout-minutes` covers all of them (Homebrew's and
   Chocolatey's tries have none: the step's limit stops them).
-- The CI scripts share `tools/ci/lib.sh` (the test video, `wait_socket`, `wait_bus`, `done_file`): a shared script
-  must source it. `run-annotated.sh` fails a step whose script did not reach `done_file` when `PASSED_FILE` is set: CI
+- The CI scripts share `tools/ci/lib.sh` (the test video, `wait_socket`, `wait_bus`, `done_file`, `run_annotated`, `apt_install`): a shared script
+  must source it. `run_annotated` fails a step whose script did not reach `done_file` when `PASSED_FILE` is set: CI
   scripts write `$PASSED_FILE` at their end and steps check it.
 - The concurrency group must include the event action.
 
