@@ -2,7 +2,7 @@
 // the program, which uses only Go's standard library. Install them as CI does:   cd tools/lint && go install tool
 module github.com/CptPakundo/MPRP/tools/lint
 
-go 1.27.4
+go 1.27.5
 
 tool (
 	golang.org/x/tools/cmd/deadcode
