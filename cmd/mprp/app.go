@@ -46,18 +46,12 @@ type app struct {
 	token          string // the window's key to the local API (new each launch)
 	srv            *server.Server
 
-	plex      *plexAccount
-	stremio   *stremioAccount
-	jellyfin  *jellyfinAccount
-	upd       updates
-	windows   atomic.Int32   // settings windows open now: presence never rests while one is
-	appWindow atomic.Bool    // the last window opened is the program's own app window, not a tab of the user's browser
-	inTray    atomic.Bool    // the program closed its window itself (minimised to the tray): its going is not the X
-	watching  atomic.Bool    // watchMinimise runs
-	opened    atomic.Int64   // windows asked for so far: one asked for after a window went means it was not the X
-	winHandle atomic.Uintptr // the settings window as watchMinimise last found it (Windows; 0: not known)
-	winSys    *windowSys     // nil: the system's window functions (tests stand in for a window)
-	busyUntil atomic.Int64   // until then (Unix nanoseconds) no update installs itself: see settle
+	plex     *plexAccount
+	stremio  *stremioAccount
+	jellyfin *jellyfinAccount
+	upd      updates
+	windowTracker
+	busyUntil atomic.Int64 // until then (Unix nanoseconds) no update installs itself: see settle
 
 	mu       sync.Mutex // guards tray, notifier and exe
 	tray     *winsys.Tray
@@ -348,24 +342,6 @@ func removeIPC(path string) error {
 			return err
 		}
 		time.Sleep(ipcRemoveRetry)
-	}
-}
-
-func (a *app) openWindow() {
-	a.busy()
-	// a window that is open already comes to the front: two windows would each keep their own copy of the values
-	if a.windows.Load() > 0 && winsys.FocusWindow(a.browserProfile) {
-		return
-	}
-	a.opened.Add(1)
-	a.winHandle.Store(0)
-	a.inTray.Store(false)
-	mode := winsys.OpenWindow(windowURL(a.srv.Port(), a.srv.NewCode()), a.browserProfile)
-	a.appWindow.Store(mode == "app")
-	if mode == "app" {
-		// the window is a browser's: its taskbar button gets the program's name, icon and command (Windows), whenever
-		// it appears and for as long as the program runs
-		engine.Go(a.log, "Naming the window", func() { winsys.NameWindow(a.browserProfile, a.log) })
 	}
 }
 

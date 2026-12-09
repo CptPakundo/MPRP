@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
+	"image/png"
 	"runtime"
 
 	"github.com/CptPakundo/MPRP/internal/assets"
+	"github.com/CptPakundo/MPRP/internal/capture"
 	"github.com/CptPakundo/MPRP/internal/engine"
+	"github.com/CptPakundo/MPRP/internal/logo"
 	"github.com/CptPakundo/MPRP/internal/notify"
+	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
@@ -79,4 +84,61 @@ func (a *app) getNotifier() *notify.Notifier {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.notifier
+}
+
+// streamTitleOn says whether the setting does anything on this system: "auto" only where the program can tell when
+// Discord shares the screen.
+func streamTitleOn(mode string) bool {
+	return mode == "always" || (mode == "auto" && capture.Supported())
+}
+
+// setStreamTitle switches "Show the title on my streams" from the menu, between the two values this system's window
+// offers: by itself while Discord shares the screen and never, where that can be told; all the time and never (which
+// "auto" is there) elsewhere.
+func setStreamTitle(st *store.Store, eng *engine.Engine, log func(level, msg string), on bool) {
+	supported := capture.Supported()
+	mode := "auto" // by itself where the program can tell; never where it cannot
+	switch {
+	case on && !supported:
+		mode = "always"
+	case !on && supported:
+		mode = "off"
+	}
+	if err := st.SetSettings(map[string]any{"streamTitle": mode}); err != nil {
+		log("ERROR", "Could not save Show the title on my streams: "+err.Error())
+		return
+	}
+	applySettings(st, eng)
+	if on {
+		log("INFO", "Show the title on my streams turned on from the menu.")
+	} else {
+		log("INFO", "Show the title on my streams turned off from the menu.")
+	}
+}
+
+// setHideTitle switches "Hide what I'm watching" from the tray or the menu bar, saved like a switch in the window.
+func setHideTitle(st *store.Store, eng *engine.Engine, log func(level, msg string), on bool) {
+	if err := st.SetSettings(map[string]any{"hideTitle": on}); err != nil {
+		log("ERROR", "Could not save Hide what I'm watching: "+err.Error())
+		return
+	}
+	applySettings(st, eng)
+	if on {
+		log("INFO", "Hide what I'm watching turned on from the menu.")
+	} else {
+		log("INFO", "Hide what I'm watching turned off from the menu.")
+	}
+}
+
+// settingsIconSize is the settings page icon's size in pixels.
+const settingsIconSize = 256
+
+// logoPNG is the logo as a 256 px PNG for the settings page's icon (/icon.png). The browser shows the page's icon on
+// the window's taskbar button, and the .ico it would otherwise take holds only small sizes, which look blurry there.
+func logoPNG() []byte {
+	var b bytes.Buffer
+	if png.Encode(&b, logo.Image(settingsIconSize, false)) != nil {
+		return nil
+	}
+	return b.Bytes()
 }

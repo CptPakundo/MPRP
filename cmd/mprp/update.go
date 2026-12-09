@@ -169,7 +169,7 @@ func takeAutoMarker(dir string) string {
 	return strings.TrimSpace(string(b))
 }
 
-var (
+const (
 	// checkEvery is how often the program looks for a newer version while it runs. One small request: GitHub answers
 	// "unchanged" to all but the first after a release.
 	checkEvery = 6 * time.Hour
@@ -179,10 +179,11 @@ var (
 	// six hours itself: a timer does not count the same on every system while the computer sleeps, and a laptop that
 	// sleeps most of the day would otherwise go days without a check.
 	checkLook = 10 * time.Minute
-	// firstRetries are the waits before the check at the start is tried again: a copy started at login may have no
-	// network yet.
-	firstRetries = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 )
+
+// firstRetries are the waits before the check at the start is tried again: a copy started at login may have no
+// network yet. A variable only because Go has no constant slices; nothing assigns it.
+var firstRetries = []time.Duration{10 * time.Second, time.Minute, 5 * time.Minute}
 
 // checked books a check that went out at now: the next one by itself is due checkEvery later, or checkRetry later
 // when it failed.

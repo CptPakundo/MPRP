@@ -2,14 +2,30 @@ package main
 
 import (
 	"runtime"
+	"sync/atomic"
 	"time"
 
+	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/winsys"
 )
 
 // The settings window's X quits the program, and minimising it sends it to the tray (minimizeToTray, Windows).
 // Both apply only to the program's own app window (not to a tab of the user's browser) and not on macOS, where the
 // window closes to the menu bar as Mac apps do.
+
+// windowTracker is what the program knows about its settings window (window.go): how many of its pages are
+// connected, whether the last one asked for is the program's own app window, whether the program closed it itself
+// (to the tray), and its handle. Each is written by a different goroutine (the server's callback, the minimise
+// watcher, openWindow), so each is an atomic of its own.
+type windowTracker struct {
+	windows   atomic.Int32   // settings windows open now: presence never rests while one is
+	appWindow atomic.Bool    // the last window opened is the program's own app window, not a tab of the user's browser
+	inTray    atomic.Bool    // the program closed its window itself (minimised to the tray): its going is not the X
+	watching  atomic.Bool    // watchMinimise runs
+	opened    atomic.Int64   // windows asked for so far: one asked for after a window went means it was not the X
+	winHandle atomic.Uintptr // the settings window as watchMinimise last found it (Windows; 0: not known)
+	winSys    *windowSys     // nil: the system's window functions (tests stand in for a window)
+}
 
 // windowSys is what the window code asks of the system, and its waits. Tests give an app one of their own (app.winSys).
 type windowSys struct {
@@ -143,5 +159,23 @@ func (a *app) watchMinimise() {
 			a.log("INFO", "The settings window did not close to the tray; its X quits again.")
 		}
 		wasMin = min
+	}
+}
+
+func (a *app) openWindow() {
+	a.busy()
+	// a window that is open already comes to the front: two windows would each keep their own copy of the values
+	if a.windows.Load() > 0 && winsys.FocusWindow(a.browserProfile) {
+		return
+	}
+	a.opened.Add(1)
+	a.winHandle.Store(0)
+	a.inTray.Store(false)
+	mode := winsys.OpenWindow(windowURL(a.srv.Port(), a.srv.NewCode()), a.browserProfile)
+	a.appWindow.Store(mode == "app")
+	if mode == "app" {
+		// the window is a browser's: its taskbar button gets the program's name, icon and command (Windows), whenever
+		// it appears and for as long as the program runs
+		engine.Go(a.log, "Naming the window", func() { winsys.NameWindow(a.browserProfile, a.log) })
 	}
 }
