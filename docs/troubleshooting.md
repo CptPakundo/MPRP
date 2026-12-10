@@ -96,8 +96,8 @@ name there, not its folder.
 
 - The window says when Kodi refuses the password.
 - Kodi and VLC both use port 8080. If both run, change one.
-- A pause shows at once when Kodi's *Allow remote control from applications on this system* is on (*on other systems* for
-  a Kodi on another device). Otherwise it shows at the next check.
+- A pause shows at once with Kodi's *Allow remote control from applications on this system*, which is on by default (*on
+  other systems* for a Kodi on another device). Otherwise it shows at the next check.
 
 ## Plex
 
@@ -117,7 +117,7 @@ name there, not its folder.
 
 ## Jellyfin and Emby
 
-- Type the address the way you open the server in a browser.
+- Type the address the way you open the server in a browser; a path (reverse proxy) is fine.
 - The window says when the server can't be reached or refused the sign-in.
 - Jellyfin: enter the 6-digit code in a Jellyfin app (profile > Quick Connect). If Quick Connect is off, or for Emby,
   use **Use a password instead**.
@@ -146,7 +146,8 @@ To uninstall:
   brings the question back.
 - **Window closed:** a notification says when an update is available, installed, or failed and the old version is back.
 - **Install automatically** (Windows and Linux, on by default): the update installs itself once nothing is playing and no
-  settings window is open. Until then the tray icon shows a red dot. **Update now** in the window does it at once.
+  settings window is open. Until then the Windows tray icon shows a red dot. **Install** (General > Updates) does it
+  at once.
 - **macOS:** the window links to the download.
 - If the new version does not start within half a minute, the old one is put back and a notice says so.
 - Windows 11: Smart App Control ([below](#is-the-download-safe)) can stop a new version from starting.
@@ -164,7 +165,8 @@ Check the file before you allow it. [SECURITY.md](../SECURITY.md#checking-a-down
 
 **Smart App Control** (Windows 11, under Windows Security > App & browser control) blocks programs that are not
 code-signed until Microsoft knows them, with no *Run anyway* choice, and each new version starts unknown. Where it is on,
-the program may not start, and an update may fail and put the old version back.
+the program may not start, and an update may fail and put the old version back. The only way around it is to turn Smart App
+Control off, which lowers the protection for every program: think twice before you do that for MPRP.
 Microsoft describes it in [SmartScreen reputation](https://learn.microsoft.com/windows/apps/package-and-deploy/smartscreen-reputation).
 
 ## Reporting a problem

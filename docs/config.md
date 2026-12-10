@@ -142,7 +142,7 @@ If a title still has no cover, the log says what each source returned.
 | Setting | Default | What it does |
 |---|---|---|
 | `hideTitle` | `false` | **Hide what I'm watching.** |
-| `hideFiles` | `[]` | **Never show these files.** It matches a file's path and name, not a song's tags ([how](#hidefiles)). |
+| `hideFiles` | `[]` | **Never show these files.** It matches a file's path and name, and a song's title, artist and album ([how](#hidefiles)). |
 | `pauseClearMinutes` | `30` | **Clear my status when paused for (minutes).** 0 = never. |
 | `showArtwork` | `true` | **Look up cover art and titles online.** The update check has its own switch. |
 | `disabledSources` | `[]` | **Services that may see your titles:** ids to never contact. Ids: `tmdb`, `imdb`, `cinemeta`, `tvmaze`, `anilist`, `kitsu`, `jikan`, `wikipedia`, `bulbapedia`. |
@@ -151,6 +151,8 @@ If a title still has no cover, the log says what each source returned.
 - Entries ignore case, and `/` and `\` are alike.
 - A plain entry hides a file whose whole path contains it: `Private`, `D:\Videos\Private`.
 - An entry with `*` (any characters) or `?` (one character) must match the whole file name or the whole path: `*.xyz`.
+- Dots and underscores count as spaces: `Secret Show` also hides `Secret.Show.S01E02.mkv`.
+- A song is also matched against its title, artist and album.
 - For Plex, Stremio, Jellyfin and Emby it is also matched against the title ("Show - S01E02 - Episode").
 - For Plex, Jellyfin and Emby it is also matched against the file's path on the server and the Plex library's name:
   `Kids` hides a whole library called Kids.
@@ -190,8 +192,8 @@ switches below.
 |---|---|---|
 | `smartFormat` | `true` | Smart mode on or off. |
 | `ignoreBrackets` | `true` | Hide `[Group]` style tags. |
-| `replaceUnderscore` | `true` | Basic mode only. |
-| `replaceDots` | `true` | Basic mode only. |
+| `replaceUnderscore` | `true` | Basic mode, or when smart mode finds no title. |
+| `replaceDots` | `true` | Basic mode, or when smart mode finds no title. |
 
 ## Written by the program
 
@@ -207,7 +209,7 @@ You don't type these. The sign-ins on the **Players** tab and the window write t
 | `welcomeSeen` | `false` | Under `"app"`: whether the welcome card was closed. **Restore defaults** shows it again. |
 
 **Sign out** and **Restore defaults** end the sign-in on the service's side and remove these values, except
-`plexClient` and `jellyfinDevice`.
+`plexClient` and `jellyfinDevice` (and `seenVersion`, which Restore defaults keeps).
 
 On Windows the tokens and keys are kept encrypted for your user account. Only the same user on the same computer can read
 them, and a value that can't be decrypted counts as signed out. macOS and Linux keep them as plain text. The window and

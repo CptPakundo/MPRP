@@ -65,6 +65,9 @@ Once signed in, it also talks to your own Plex server, and to the Jellyfin or Em
 **Plex.** Your sign-in goes only to plex.tv and to a server that has first shown, without it, that it is the server you
 chose. A server shared with you gets the key plex.tv made for it, never your account's.
 
+**Songs.** The program opens the song files you play on this computer to read their title, artist and album. These go into your
+status on Discord and nowhere else.
+
 **Cover cache.** `artwork-cache.json` holds the answers for titles played in the last 90 days, at most 2000.
 **Privacy > Clear cover cache** empties it.
 

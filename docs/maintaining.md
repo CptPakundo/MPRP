@@ -58,7 +58,8 @@ version and the maintainer's go-ahead.
       ([why](decisions.md#releases)).
 4. **Read the `verify` job's log** (`gh run view --log`) and report. Nothing needs re-running locally.
    - **A bad release that is already public:** its tag and files are fixed, but its notes and flags can be edited and it can
-     be deleted (its tag name is never free again). Both steps are outward-facing: only with the maintainer's word.
+     be deleted (its tag name is never free again). Editing the notes of an older release while the setting is on locks it
+     for good. Both steps are outward-facing: only with the maintainer's word.
      - `gh release edit vPREVIOUS --latest` keeps the bad one from new checks. A copy that already found it can still
        install it for up to six hours.
      - Deleting it takes the download away too. The fix ships as the next version.

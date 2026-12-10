@@ -111,6 +111,8 @@ const footer = `
   in System Settings > Privacy & Security.
 - **Linux:** download **` + "`MPRP-linux-amd64`" + `** (or ` + "`-arm64`" + `), ` + "`chmod +x`" + ` it and run it.
 
+Updating keeps your settings and sign-ins.
+
 Every system needs the Discord desktop app with "Share my activity" turned on (User Settings > Activity Privacy).
 More in the [README](https://github.com/CptPakundo/MPRP#-getting-started); to check a download, see
 [SECURITY.md](https://github.com/CptPakundo/MPRP/blob/master/SECURITY.md).
