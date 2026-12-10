@@ -195,6 +195,8 @@ func TestParseEditionsAndAdvertising(t *testing.T) {
 		"Sample.Show.REMASTERED.S01E02.mkv":                "Sample Show - S01E02",
 		"Sample Show Dubbed - 05 [1080p].mkv":              "Sample Show - E05",
 		"Sample.Show.UNCUT.2020.S01E02.1080p.mkv":          "Sample Show (2020) - S01E02",
+		"Sample.Show.2010.Uncut.S01E02.720p.mkv":           "Sample Show (2010) - S01E02",
+		"Sample.Show.2010.Extended.Cut.Uncut.S01E02.mkv":   "Sample Show (2010) - S01E02",
 		"Sample.Movie.2020.IMAX.1080p.BluRay.mkv":          "Sample Movie (2020)",
 		"(Example.net) Sample Movie 2020 1080p.mkv":        "Sample Movie (2020)",
 		"Example.com - Sample Movie 2020 1080p.mkv":        "Sample Movie (2020)",

@@ -218,7 +218,7 @@ var (
 	pmLead3     = re(`^\s*(0\d{1,2})[._](?=\p{L})`, "u")
 	pmTwoLetter = re(`\p{L}{2}`, "u")
 	pmGroup     = re(`^\s*\[([^\]]+)\]`, "")
-	pmMovieGrp  = re(`\.`+bracketEnding+`\s*$|^\s*www\.|^(?:yts|yify|rarbg|etrg|ettv|eztv|fgt|publichd|tgx|1337x|ion10|galaxyrg|psa|nitro|rartv)\b`, "i")
+	pmMovieGrp  = re(`\.(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)\s*$|^\s*www\.|^(?:yts|yify|rarbg|etrg|ettv|eztv|fgt|publichd|tgx|1337x|ion10|galaxyrg|psa|nitro|rartv)\b`, "i")
 	pmHexTag    = re(`\[[0-9A-Fa-f]{8}\]`, "")
 	pmJunkA     = re(`^(?:img|vid|dsc|dscn|pxl|mvi|mov|vts|video|untitled|sample|new video|clip|screen ?(?:recording|shot)|wa\d|signal|capture)\b[\s_-]*[\d\s_-]*(?:at\b.*)?$`, "i")
 	pmJunkB     = re(`^\d{4}[-_.]\d{2}[-_.]\d{2}\b`, "")
