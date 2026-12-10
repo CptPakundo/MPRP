@@ -49,8 +49,8 @@ opens [Fix this match](#fixing-a-match).
 ### Music
 A song played in a video player shows as "Listening to", with its title, artist and album from the file's tags (MP3, FLAC,
 Ogg Vorbis, Opus and M4A). Without useful tags, or in another format, it shows the file name; on a slow drive it may do so
-for a moment first. If you have entries under **Never show these files**, nothing shows until the tags are read. Kodi's songs
-and radio show what Kodi says is playing.
+for a moment first. If you have entries under **Never show these files**, nothing shows until the tags are read, and a drive
+that does not answer also holds back the songs after it. Kodi's songs and radio show what Kodi says is playing.
 
 Nothing is looked up online, so a song has no cover. With the title hidden it reads "Listening to music". A video playing
 in another player comes first. To keep songs off Discord, switch off **Show songs** (Privacy tab).

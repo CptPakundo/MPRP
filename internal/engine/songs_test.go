@@ -87,7 +87,7 @@ func TestASongWaitsForItsTagsWhenAListIsToBeChecked(t *testing.T) {
 	}
 }
 
-// A song that plays again after something else is read again: its tags may have been corrected meanwhile.
+// A song that plays again after a film or a stop is read again: its tags may have been corrected meanwhile.
 func TestTagsAreReadAgainWhenTheSongPlaysAgain(t *testing.T) {
 	t.Parallel()
 	var title atomic.Value
@@ -99,6 +99,11 @@ func TestTagsAreReadAgainWhenTheSongPlaysAgain(t *testing.T) {
 	title.Store("New Title")
 	m.set("path", path)
 	eventually(t, "the new tags", shownAs(d, "New Title"))
+	m.set("idle-active", true)
+	eventually(t, "nothing", func() bool { return isClear(d) })
+	title.Store("Newest Title")
+	m.set("idle-active", false)
+	eventually(t, "the newest tags", shownAs(d, "Newest Title"))
 }
 
 // Pause, resume and seek send new statuses but read the file once.

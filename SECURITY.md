@@ -65,7 +65,10 @@ Once signed in, it also talks to your own Plex server, and to the Jellyfin or Em
 chose. A server shared with you gets the key plex.tv made for it, never your account's.
 
 **Songs.** The program opens the song files you play on this computer to read their title, artist and album. These go into your
-status on Discord and nowhere else. With **Privacy > Show songs** off, no song is opened or shown.
+status on Discord and into the log on this computer. With **Privacy > Show songs** off, no song is opened or shown.
+
+**Log.** `mprp.log` and `mprp.log.old` name what was shown on Discord and when, up to about 2 MB. They stay on this computer;
+delete them in the settings folder if you don't want that list. What you hide (the Never show list, a hidden title) is not named in it.
 
 **Cover cache.** `artwork-cache.json` holds the answers for titles played in the last 90 days, at most 2000.
 **Privacy > Clear cover cache** empties it.
