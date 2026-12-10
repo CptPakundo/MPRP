@@ -278,8 +278,9 @@ func smartTokens(base string, cfg *Config) []string {
 }
 
 // editionBeforeMarker is how many tokens from i on are an edition note ("EXTENDED", "IMAX REMASTERED", "Extended Cut":
-// edition words, "cut" and the like only after one) that a year or an episode marker follows directly, and so is no
-// end of the name; 0 when tokens[i] is not such a note.
+// edition words, "cut" and the like only after one, and a dash after it) that a year or an episode marker follows, and
+// so is no end of the name; 0 when it is not such a note. A year or an episode marker before the note has already ended
+// the name ("Title 1979 Remastered 2003"), and the note then ends it too.
 func editionBeforeMarker(tokens []string, i int) int {
 	n := 0
 	for i+n < len(tokens) && editionRe.Test(bare(tokens[i+n])) {
@@ -288,14 +289,33 @@ func editionBeforeMarker(tokens []string, i int) int {
 			n++
 		}
 	}
-	if n == 0 || i+n >= len(tokens) {
+	if n == 0 || i+n >= len(tokens) || nameEnded(tokens, i) {
 		return 0
 	}
-	// findEpisode starts at the second token it is given, so the note's last word goes first.
-	if ep := findEpisode(tokens[i+n-1:], len(tokens)-(i+n-1)); isYear(tokens[i+n]) || (ep != nil && ep.idx == 1) {
+	if markerAt(tokens, i+n) {
 		return n
 	}
+	if bare(tokens[i+n]) == "-" && i+n+1 < len(tokens) && markerAt(tokens, i+n+1) {
+		return n + 1 // "Show Uncut - S01E02": the dash goes too
+	}
 	return 0
+}
+
+// markerAt tells whether tokens[j] (j >= 1) is a year or begins an episode marker.
+func markerAt(tokens []string, j int) bool {
+	// findEpisode starts at the second token it is given.
+	ep := findEpisode(tokens[j-1:], len(tokens)-(j-1))
+	return isYear(tokens[j]) || (ep != nil && ep.idx == 1)
+}
+
+// nameEnded tells whether a year (from the second token on) or an episode marker sits before tokens[i].
+func nameEnded(tokens []string, i int) bool {
+	for k := 1; k < i; k++ {
+		if isYear(tokens[k]) {
+			return true
+		}
+	}
+	return findEpisode(tokens, i) != nil
 }
 
 // technicalCut returns the tokens without scene tags and the index where the technical tags ("1080p", "x264", ...)
@@ -337,10 +357,11 @@ func technicalCut(tokens []string) ([]string, int) {
 const (
 	// siteBody is a web address without its ending ("www.sample.", "sample.site."); the endings follow.
 	siteBody = `(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.`
-	// Inside brackets or after "www." any short ending shows it is a site; without them only endings that are not words
-	// ("to", "me", "top", "site", "tv" and "in" could end a real name).
+	// Inside brackets any short ending shows it is a site (pmMovieGrp uses the same list).
 	bracketEnding = `(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)`
-	plainEnding   = `(?:com|net|org|info|biz|cc|mx|cz|ru|xyz)`
+	// Without brackets and "www." a site is one word and com, net or org: a language tag ("CZ-GRP", "RU") or a group
+	// is no site, and "to", "me", "tv" or "in" could end a real name.
+	plainSite = `[\w-]+\.(?:com|net|org)`
 )
 
 var (
@@ -349,12 +370,13 @@ var (
 	adBracketed = re(`^\s*[\[(]\s*`+siteBody+bracketEnding+`\s*[\])]\s*[-–—:]*\s*(?=\S)`, "i")
 	// "www.site.com - Title" yes, "www.site.com Title" no.
 	adWww = re(`^\s*(?:https?:\/\/)?www\.[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\s*[-–—:]+\s*(?=\S)`, "i")
-	// "site.com - Title" yes, "site.com Title" no.
-	adPlainSite = re(`^\s*`+siteBody+plainEnding+`\s*[-–—]+\s*(?=\S)`, "i")
-	// "@channel Title" and "@channel - Title" yes, "@channel-Title" no.
-	adChannel = re(`^\s*@[\w-]+(?:\s+[-–—:]+)?\s+(?=\S)`, "")
+	// "site.com - Title" yes, "site.com Title" and "site.com-Title" no.
+	adPlainSite = re(`^\s*`+plainSite+`\s+[-–—]+\s+(?=\S)`, "i")
+	// "@channel - Title", "@channel | Title" and "@channel: Title" yes, "@channel Title" (the channel may be the show's
+	// own name) and "@channel-Title" no.
+	adChannel = re(`^\s*@[\w-]+(?:\s+[-–—|]+|:)\s+(?=\S)`, "")
 	// "Title - site.com" at the end.
-	adSiteAfterDash = re(`\s+[-–—]+\s*`+siteBody+plainEnding+`\s*$`, "i")
+	adSiteAfterDash = re(`\s+[-–—]+\s+`+plainSite+`\s*$`, "i")
 	// "Title Full Movie Download", "Title full movie online free", "Title Full Movie HD" at the end; "Title Full Movie"
 	// alone could be a title.
 	adFullMovie = re(`[\s._]+full[\s._]+movie(?:[\s._]+(?:download|online|free|hd))+\s*$`, "i")
@@ -376,11 +398,21 @@ func stripAds(base string) string {
 	return adFullMovie.ReplaceStr(adSiteAfterDash.ReplaceStr(base, ""), "")
 }
 
-// titleFollows tells whether rest starts with a title and not with only an episode marker, a year or a technical tag.
+// adPartOnly is a part number alone ("Part 1"), which is no title.
+var adPartOnly = re(`^(?:part|pt)\.?\s*\d{1,2}$`, "i")
+
+// titleFollows tells whether rest starts with a title and not with only an episode marker (findEpisode reads it, as
+// after a title and a dash, and "Special 03", "OVA 2" or "Part 1" alone), a year or a technical tag.
 func titleFollows(rest string) bool {
 	rest = reDotUnder.ReplaceStr(rest, " ")
 	words := fields(rest)
-	return len(words) > 0 && !namelessRe.Test(rest) && !isYear(words[0]) && !isStrong(words[0])
+	if len(words) == 0 || isYear(words[0]) || isStrong(words[0]) || nsWords.Test(rest) || adPartOnly.Test(rest) {
+		return false
+	}
+	// A dummy title and dash in front: findEpisode then finds a marker at the start of rest at index 1 ("- 05",
+	// "- AB001") or 2 ("S01E02", "2024-05-01", "S02 - 05").
+	ep := findEpisode(append([]string{"", "-"}, words...), len(words)+2)
+	return ep == nil || ep.idx > 2
 }
 
 var (
