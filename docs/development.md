@@ -1,112 +1,92 @@
 # Development
 
-How MPRP is built, tested and kept working. For using it, see the [README](../README.md); for the rules that
-apply to every change, [CONTRIBUTING.md](../CONTRIBUTING.md) (and [AGENTS.md](../AGENTS.md) for AI tools); for
-releasing and screenshots, [maintaining.md](maintaining.md).
+How MPRP is built, tested and kept working.
+
+- Rules for every change: [CONTRIBUTING.md](../CONTRIBUTING.md). AI tools: [AGENTS.md](../AGENTS.md).
+- Releasing, CI and screenshots: [maintaining.md](maintaining.md).
+- Using the program: the [README](../README.md).
 
 ## Glossary
-Terms these docs use:
 
 | Term | Meaning |
 |---|---|
-| check, tick | One round of the engine's loop: ask the players, then update Discord if something changed (every `pollInterval`, 5 s by default). |
+| check, tick | One round of the engine's loop: ask the players, then update Discord if something changed. Every `pollInterval`, 5 s by default. |
 | nudge | A player event (pause, seek, new file) that brings the next check forward. |
-| standby | "Discord on standby": showing is on, but nothing plays yet, so Discord has not been contacted. |
-| resting | Discord is closed and no settings window is open: a check only looks whether Discord has started. |
-| golden data | Recorded reference outputs in `internal/*/testdata/*.gz` that the parsers and lookups are checked against. Frozen: never regenerate it. |
-| throwaway copy | A copy of the program run with a data folder of its own (`MPRP_HOME`), so it cannot touch an installed copy. See [Running the program safely](#running-the-program-safely). |
-| smoke test | CI starts the real built program on its own system and checks it from outside (`tools/ci/smoke.ps1`, `smoke-unix.sh`). |
-| live jobs | The jobs of `weekly.yml` that install real players and media servers on a throwaway runner and run the engine against them. |
+| standby | Showing is on, but nothing plays yet, so Discord has not been contacted. |
+| resting | Discord and the window are closed: a check only looks whether Discord has started. |
+| golden data | Recorded reference outputs in `internal/*/testdata/*.gz`. Frozen: never regenerate them. |
+| throwaway copy | The program run with a data folder of its own (`MPRP_HOME`), so it cannot touch an installed copy. |
+| smoke test | CI starts the built program on its own system and checks it from outside. |
+| live jobs | The jobs of `weekly.yml` that run the engine against real players and servers. |
 
 ## Building and running
-The program is written in Go and uses only the standard library: one file of about 10 MB (about 17 MB of memory while
-running, about 3 MB while resting), no runtime, nothing to install. Building needs [Go](https://go.dev/dl/) at the
-version in `go.mod` (the `go` line) and no internet beyond that.
+MPRP is Go, standard library only. Build with the Go version in `go.mod`.
 
-Windows (the resource step adds the icon and version details; it is optional):
+Windows. The first step adds the icon and version details and is optional:
 
     go run ./tools/mkrsrc -version X.Y.Z -out cmd/mprp/rsrc_windows_amd64.syso
     go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -s -w -X main.version=X.Y.Z" -o MPRP.exe ./cmd/mprp
 
-`-H=windowsgui` makes it a windowed program, so no console flashes up. You can build it from any OS
-(`GOOS=windows`).
+Any system can build this with `GOOS=windows`.
 
 Linux:
 
     CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=X.Y.Z" -o MPRP-linux-amd64 ./cmd/mprp
 
-macOS: the app is built on a Mac **with cgo** by `tools/ci/package-macos.sh VERSION OUTDIR` (`CGO_ENABLED=1`; both
-processor types in one program, the app icon, an ad-hoc signature, a zip). The menu bar icon and the settings window
-(WebKit) are in `internal/winsys/macapp_darwin.go`, which is only built with cgo. A build without cgo still runs, but
-shows the settings in the browser and has no menu bar icon.
+macOS is built on a Mac with cgo by `tools/ci/package-macos.sh VERSION OUTDIR`.
 
-Flags of the program:
+- The menu bar icon and the settings window (WebKit) are in `internal/winsys/macapp_darwin.go`, built only with cgo.
+- Without cgo the program still runs, but the settings open in the browser and there is no menu bar icon.
+
+Flags:
 
 | Flag | What it does |
 |---|---|
 | `--background` | Start in the tray. |
 | `--home <folder>` | A data folder of its own, like `MPRP_HOME`. |
 | `--after-update` | Set on the copy an update started. |
-| `--update-failed` | Set on the old copy that an update put back (see [Updates](#updates)). |
+| `--update-failed` | Set on the old copy that an update put back. |
 | `--version` | Print the version and exit. |
-| `--serve` | macOS: the copy that keeps running after the app is opened (`launch_darwin.go`). |
+| `--serve` | macOS: the copy that keeps running after the app is opened. |
 
 ## Running the program safely
-Never touch a real setup while testing ([the rule](../CONTRIBUTING.md#ground-rules)). Use throwaway copies and the
-fakes below.
+Never touch a real setup while testing ([the rule](../CONTRIBUTING.md#ground-rules)). Use throwaway copies and fakes.
 
-- **A throwaway copy.** `MPRP_HOME=<scratch folder>` (or `--home <folder>`) gives a copy its own data folder **and
-  its own autostart value name**, so it never touches an installed copy. A config such as
-  `{"app":{"openWindow":false,"startPresence":false,"checkUpdates":false,"welcomeSeen":true}}` keeps it quiet.
-- **Keep `checkUpdates` off in test copies.** With it on, a copy without a window installs what its update server
-  offers ten seconds after its start and shows a real operating-system notification. To try the update dialog, start
-  with it off, open the page, then switch it on there (that checks at once), or trigger a check through
-  `api/update-check`.
-- **The page.** The API port and token are in `<MPRP_HOME>/ipc.json`; the page is
-  `http://127.0.0.1:<port>/?t=<token>`. (The program itself opens its window with a one-time code, `?c=`, so the token
-  is not on the browser's command line; the page keeps the token in `sessionStorage` and takes it out of its address.)
-  To test window states without Discord, override `window.fetch` for `/api/status` (or `/api/plex*`,
-  `/api/stremio*`) in the page.
-- **Showing on Discord.** `api/start` with nothing playing is safe: Discord is only contacted once something plays
-  (standby). To keep a real player from being picked up, point `port` at an unused port and leave `mpvPipe` and
-  `vlcPassword` empty.
-- **Resting.** A throwaway copy rests whenever Discord is closed and its window is closed (no player is asked then).
-  To test players with Discord closed, keep the window open.
-- **Update checks.** `MPRP_UPDATE_API=http://127.0.0.1:<port>` with `tools/ci/fake-http.ps1` (on CI). On a Windows
-  PC its HttpListener may be refused without admin rights; a small Go server in a scratch folder can serve the same
-  three answers.
-- **Other variables.** `MPRP_BROWSER=none` opens no window (tests, CI); any other value names the browser to show
-  the window in (one that understands `--app`). `MPRP_FOREGROUND=1` keeps a macOS copy from handing over to a
-  detached one. Each `MPRP_*` variable that is not set takes the value of its former name (`MPCRPC_*`, listed in
-  `core.FormerEnv`): a copy of the former version starts the copy it updated itself to with its own environment.
-- **Portable players.** Use portable builds in a scratch folder and verify their published checksums: MPC-QT
-  (`portable.txt`), MPC-BE (an ini next to the exe), mpv (`portable_config\`), VLC (a `portable\` folder next to
-  `vlc.exe`; start it with `--no-qt-privacy-ask`, or a first-run dialog keeps it from closing normally). Check
-  `%APPDATA%`, `%LOCALAPPDATA%` and `HKCU\Software` afterwards. Make test videos with mpv's encoder from `lavfi` test
-  sources, with generic names.
-- **Accounts.** Never sign in to a real account ([the rule](../CONTRIBUTING.md#ground-rules)). Every reader has fakes:
-  Plex in `internal/plex`, `cmd/mprp/plex_test.go` and `internal/engine/plex_test.go`; Stremio in
-  `internal/stremio`, `cmd/mprp/stremio_test.go` and `internal/engine/rest_test.go`; Jellyfin / Emby in
-  `internal/jellyfin`, `cmd/mprp/jellyfin_test.go` and `internal/engine/jellyfin_test.go`. A small fake server on
-  127.0.0.1 can drive the window's sign-in in a throwaway copy (keep showing on Discord off).
-- **Leave nothing running.** Quit test copies, stop only processes you started, delete scratch tests before a full
-  test run, and check the real data folders afterwards.
+- **A throwaway copy.** `MPRP_HOME=<scratch folder>` (or `--home`) gives a copy its own data folder and its own autostart
+  name.
+- **A quiet config** for it: `{"app":{"openWindow":false,"startPresence":false,"checkUpdates":false,"welcomeSeen":true}}`.
+- **Keep `checkUpdates` off.** With it on, a copy without a window installs what its update server offers after ten
+  seconds. To try the update dialog, switch it on in the open page: that checks at once.
+- **The page** is `http://127.0.0.1:<port>/?t=<token>`. Port and token are in `<MPRP_HOME>/ipc.json`.
+- **Showing on Discord.** `api/start` with nothing playing is safe, because Discord is contacted only once something
+  plays. To keep a real player from being picked up, point `port` at an unused port and leave `mpvPipe` and `vlcPassword`
+  empty.
+- **Resting.** A copy rests while Discord and its window are closed. Keep the window open to test players without Discord.
+- **Update checks.** Set `MPRP_UPDATE_API=http://127.0.0.1:<port>` and serve three answers, with `tools/ci/fake-http.ps1`
+  or a small Go server.
+- **Other variables.** `MPRP_BROWSER=none` opens no window. `MPRP_FOREGROUND=1` keeps a macOS copy from handing over to a
+  detached one.
+- **Portable players.** Use portable builds in a scratch folder and check their published checksums.
+  - MPC-QT: `portable.txt`. MPC-BE: an ini next to the exe. mpv: `portable_config\`.
+  - VLC: a `portable\` folder next to `vlc.exe`, started with `--no-qt-privacy-ask`.
+  - Make test videos with mpv's encoder from `lavfi` sources, with generic names.
+  - Afterwards check `%APPDATA%`, `%LOCALAPPDATA%` and `HKCU\Software`.
+- **Accounts.** Never sign in to a real one. Every reader has fakes (`internal/plex`, `internal/stremio`,
+  `internal/jellyfin` and the tests in `cmd/mprp` and `internal/engine`). A small fake server on 127.0.0.1 can drive the
+  window's sign-in.
+- **Leave nothing running.** Quit test copies, stop only processes you started, delete scratch tests before a full run.
 
 ### Opt-in live tests
-These skip unless their variable is set. `weekly.yml` sets them for its throwaway players and servers; PotPlayer and Kodi are
-only tried by hand.
+These skip unless their variable is set. `weekly.yml` sets them. PotPlayer and Kodi are tried by hand only.
 
-| Test | Variables | What it does |
-|---|---|---|
-| `TestLivePlayer` (`internal/engine`) | `MPRP_LIVE_PLAYER` (the name shown: mpv, IINA, VLC, Celluloid, Plex, ...), `MPRP_LIVE_TITLE` | Runs the engine against a real player, with the test's own fake Discord. |
-| | `MPRP_LIVE_PORT`, `MPRP_LIVE_MPV_PIPE`, `MPRP_LIVE_IINA_PIPE` | The MPC port and the mpv / IINA pipe to ask. |
-| | `MPRP_LIVE_VLC_PASSWORD`, `MPRP_LIVE_VLC_PORT` | VLC's web interface. |
-| | `MPRP_LIVE_KODI_PASSWORD`, `MPRP_LIVE_KODI_ADDRESS` | Kodi's web server (the address is optional). |
-| | `MPRP_LIVE_PLEX_ADDRESS`, `MPRP_LIVE_PLEX_TOKEN` | A Plex server. |
-| | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD` | Signs in to a Jellyfin or Emby server with the password. |
-| | `MPRP_LIVE_EVENTS` (`pipe`, `kodi` or `mpris`) | **Changes the player's state:** pauses the real player and wants the pause shown at once from the player's own event, then resumes it. |
-| `TestLiveJellyfin` (`internal/jellyfin`) | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD`, `_PRODUCT` (`Jellyfin` or `Emby`), `MPRP_LIVE_TITLE` | Signs in to a real server (a wrong password first, then the password, and Quick Connect on Jellyfin), follows what the user plays, signs out. |
-| `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` | One long-known title per keyless catalog, through the program's own search and episode code (`weekly.yml` runs it; the real titles are kept in that file). |
+| Test | Variables |
+|---|---|
+| `TestLivePlayer` (`internal/engine`) | `MPRP_LIVE_PLAYER` (mpv, IINA, VLC, Celluloid, Plex, ...) and `MPRP_LIVE_TITLE`, plus the player's own, written in full: `MPRP_LIVE_PORT`, `MPRP_LIVE_MPV_PIPE`, `MPRP_LIVE_IINA_PIPE`, `MPRP_LIVE_VLC_PORT`, `MPRP_LIVE_VLC_PASSWORD`, `MPRP_LIVE_KODI_ADDRESS`, `MPRP_LIVE_KODI_PASSWORD`, `MPRP_LIVE_PLEX_ADDRESS`, `MPRP_LIVE_PLEX_TOKEN`, `MPRP_LIVE_JELLYFIN_ADDRESS`, `MPRP_LIVE_JELLYFIN_USER`, `MPRP_LIVE_JELLYFIN_PASSWORD` |
+| `TestLiveJellyfin` (`internal/jellyfin`) | `MPRP_LIVE_JELLYFIN_ADDRESS`, `MPRP_LIVE_JELLYFIN_USER`, `MPRP_LIVE_JELLYFIN_PASSWORD`, `MPRP_LIVE_JELLYFIN_PRODUCT` (`Jellyfin` or `Emby`), `MPRP_LIVE_TITLE` |
+| `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` |
+
+`MPRP_LIVE_EVENTS` (`pipe`, `kodi` or `mpris`) **changes the player's state**: it pauses the real player, expects the pause
+at once, then resumes.
 
 Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -run TestLivePlayer -v ./internal/engine`
 
@@ -115,566 +95,350 @@ Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -
 ### The program: `cmd/mprp`
 | File | Job |
 |---|---|
-| `main.go` | the command line (`startMode`), a running copy found and asked for its window, `var version` |
-| `app.go` | the `app` type: the start plan (`startPlan`) and the start's steps, the quit |
-| `api.go` | the local API handlers (`state`, `status`, `save`, `reset`, `start`, `stop`, `player-setup`, `diagnostics`, `update-*`, `quit`, ...); a handler reads the body the page sends into a request type (`decodeBody`), except `save`, whose keys are the settings it changes, and Fix a match's `match-report`, which reads its nested `fix` |
-| `update.go` | update checks, install, automatic installs, the hand-over (`handOverTo`); the policy it follows (quiet moment, schedule, markers) is in `internal/updater` |
-| `selfcheck.go` | **Help > Run a check** (its lines never hold a title) |
-| `window.go` | the window's state (`windowTracker`), opening it, its X (quits) and minimizing to the tray (`minimizeToTray`) |
-| `tray.go` | the tray / menu bar icon, tooltip and menu, the menu's switches, and the page icon (the logo as PNG) |
-| `accounts.go` | the list of accounts with their common endpoints, and the shared sign-out (`signOutWith`; the sign-in waiting itself is `remote.Approval`) |
-| `plex.go`, `stremio.go`, `jellyfin.go` | the sign-ins |
-| `logger.go` | the log |
-| `launch_darwin.go` | macOS: started from the Finder, hands over to a detached `--serve` copy and leaves; gives a copy started at login a TMPDIR |
-| `launch_other.go` | the same hooks as no-ops on other systems |
+| `main.go` | the command line, `var version` |
+| `app.go` | the `app` type, the start plan, the quit |
+| `api.go` | the local API handlers; each reads the page's body into a request type (`decodeBody`) |
+| `update.go` | update checks, install and hand-over; the policy is in `internal/updater` |
+| `selfcheck.go` | Help > Run a check (its lines never hold a title) |
+| `window.go`, `tray.go` | the window's state, the tray and menu bar icon and menu |
+| `accounts.go`, `plex.go`, `stremio.go`, `jellyfin.go` | the sign-ins and the shared sign-out |
+| `launch_darwin.go`, `launch_other.go` | macOS: started from the Finder, it hands over to a detached `--serve` copy |
 
-**A crash** (a panic) ends only what it happened in, with an ERROR line naming it and the functions it happened in
-(names and lines, no file paths): what the program runs in the background goes through `engine.Go`, the tray's actions
-and a click on a notification through `engine.Safe`, and the check loop recovers a check. A crash while quitting is
-logged too, and the program still exits.
+A panic ends only what it happened in, with an ERROR line. Background work runs through `engine.Go` and tray actions through
+`engine.Safe`.
 
 ### Packages: `internal/`
-Imports run one way: `core` imports only `jsre`; the readers (`vlchttp`, `kodi`, `mpvipc`, `mpris`, `potplayer`, `plex`,
-`stremio`, `jellyfin`), `songtags`, `artwork`, `store` and `server` import `core`; `engine` imports the readers,
-`songtags`, `artwork` and `discord`; `diag` imports `engine` and `store`; `cmd/mprp` imports them all. Nothing imports
-`cmd/mprp`, and `core` imports no reader.
+Imports run one way. `core` imports only `jsre`. The readers, `songtags`, `artwork`, `store` and `server` import `core`.
+`engine` imports the readers, `songtags`, `artwork` and `discord`. `diag` imports `engine` and `store`. `cmd/mprp` imports all, and
+nothing imports it. Each package's comment says more.
 
 | Package | Job |
 |---|---|
-| `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
-| | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked, with VLC's and Kodi's queries · `web.go` what the web players' rows share (their asker and their problem) · `players.go` `fetchPlayer`, its `picker` and the other players' queries · `probe.go` Run a check · `tick.go` the check and loop · `decide.go` what a check does, as a pure function (`decide`) · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
-| `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state, images and links; `activity_text.go` for its text parts), preview, privacy rules, songs (`song.go`), catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
-| `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`); `pipe/pipetest` is the fake Discord end (a named pipe or a Unix socket) that the `discord` and `engine` tests use |
-| `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once) |
-| `notify` | Linux: the update notices through the desktop's notification service (`org.freedesktop.Notifications` on the session bus), with the logo as pixels (the `image-data` hint); a click calls back to open the window |
-| `vlchttp` | VLC's web interface, read-only |
-| `potplayer` | PotPlayer (Windows): window messages from its control header `InternalSimpleCmd.h`, read-only |
-| `kodi` | Kodi's JSON-RPC and its notifications on TCP 9090 (`watch.go`), read-only |
-| `songtags` | a song file's own title, artist and album (`Read`): ID3v2 in `id3.go`, Vorbis comments of FLAC, Ogg Vorbis and Opus in `vorbis.go`, MP4 atoms in `mp4.go`; read-only, every size checked, pictures stepped over |
-| `plex` | PIN sign-in and servers (`account.go`), the 7-day key sign-in (`jwt.go`, off by default), play notifications (`watcher.go`; the server and an address that answers in `server.go`, the event stream in `events.go`), metadata to a file-like name (`meta.go`) |
-| `stremio` | link-code sign-in and sign-out (`account.go`), the library as Stremio's player updates it (`watcher.go`) |
-| `jellyfin` | Jellyfin and Emby: server lookup, Quick Connect and password sign-in, sign-out (`account.go`), sessions (`watcher.go`), item to a file-like name (`meta.go`) |
-| `remote` | what the three account readers share: problem texts, nil-safe log and clock, OS name, network-error wording, the same-origin redirect check, the retry waits (`Backoff`: doubled after each failure while below `RetryMax`, so 160 s at most; each watcher calls it in its own order), JSON requests (`NewJSONRequest`, the 2xx test `OK`; each service keeps its own headers and status rules), the playback position between reports (`Position`, Plex and Jellyfin) and the sign-in waiting the Plex, Stremio and Jellyfin sign-ins share (`Approval`: a sign-in that waits for the user's approval, checked in the background; a newer sign-in or a sign-out cancels it, and a finished one is saved under its lock); `remote/remotetest` is a fake server on one made-up host name that answers http and https and can redirect from one to the other (the Jellyfin tests) |
-| `capture` | whether Discord shares the screen (Windows, read-only; see [The stream title](#the-stream-title)) |
-| `conns` | Recent connections (Privacy tab): wraps `http.DefaultTransport` and counts requests by host, in memory. A new HTTP client must keep using the default transport. |
-| `proc` | starting a helper process hidden (Windows) or detached (`Detach`, `DetachVisible`: the window's browser, the macOS `--serve` copy); `Run` runs a helper command hidden, with a time limit, and gives back whether it ended without an error, its output and, when it did not, the cause (`Result.Err`) |
-| `discord` | Discord's local IPC protocol |
-| `artwork`, `jsre` | catalog lookups and episode titles (`catalog` the table of catalogs and what each can do; `cache`, `fanout`, `search`, `variants`, `enrich`, `lookup`; `episodes`, `epick`; `match`, `text`; one file per catalog with its searches, season and episode lists, requests and candidates: `cat_tmdb`, `cat_imdb`, `cat_cinemeta`, `cat_tvmaze`, `cat_anilist`, `cat_kitsu`, `cat_jikan`, `cat_wiki`, `cat_bulbapedia`); `jsre` runs patterns written the JavaScript way on Go's `regexp` (its package comment says what that means) and normalises Unicode (`norm.go`) |
-| `store`, `jsonx` | `config.json`, the fields of the window's settings tabs and the field kinds (`schema.go`; the General and Help tabs are written in `ui.html`), validation by kind (`clean.go`); carrying an install's data folder over from the program's former name (`move.go`); a JSON reader/writer (on the standard library's `encoding/json/jsontext`) that keeps key order and unknown keys and prints numbers like JavaScript |
-| `server`, `assets` | the local API on 127.0.0.1 (per-launch token, host check, CSP); the page (`ui.html`, `ui.css`, `ui.js`, embedded; its look: [design/settings-window.md](design/settings-window.md)) and `changelog.json` |
-| `winsys` | the operating system; see the next table |
-| `playersetup` | **Set up the player connection** (`SetUp`: `setup.go` on Windows, `unix.go` on macOS and Linux; the files it edits in `mpvconf.go`, `vlcconf.go`, `ini.go` and `plist.go`) and the running players for diagnostics (`players.go`, `RunningNames`; the process names come from the player table): the only code that closes other programs and writes their settings |
-| `autostart` | **Start with Windows** (macOS and Linux: at login): `Get`, `Set` and `Refresh` in `autostart.go`, the registry's Run value and Windows' own switch for it read in `registry_windows.go` (written with `reg.exe`), a LaunchAgent (macOS) or XDG autostart entry (Linux) in `loginitem.go`; carrying an entry of the former name over (`Migrate`) and following the program file's rename (`FollowRename`). A copy with its own data folder gets an entry of its own (`core.CopyName`, also the single-instance lock's and the window's taskbar name): the only code that writes the Run key and the login items |
-| `diag` | **Copy diagnostics**: keeps titles and file names, leaves out folder paths, URL paths and queries, server names, sign-ins, keys and the Never show list |
-| `updater` | GitHub release check, download, checksum, swap and restore of the program file (when an undo also fails, the error carries both causes) and the pure update policy: `AutoEnabled`, `QuietMoment`, the check schedule (`Schedule`, `TryCheck`) and the `auto-updated` and `update-failed` markers in the data folder |
-| `logo` | the program's icon (a play triangle over a progress bar), drawn in whole numbers so every system makes the same pixels: `tools/mkico` and the macOS menu bar (`Template`) use it |
+| `engine` | the check loop: asks the players, builds and sends the status, clears, settings changes without a restart |
+| `core` | settings, file-name parsing, the status itself, privacy rules, the player table (`icons.go`), catalog sources, every outside address (`hosts.go`) |
+| `artwork`, `jsre` | cover and episode-title lookups, one `cat_<name>.go` per catalog; `jsre` runs JavaScript-style patterns on Go's `regexp` |
+| `store`, `jsonx` | `config.json`, the window's settings fields (`schema.go`), validation; a JSON writer that keeps key order and unknown keys |
+| `server`, `assets` | the local API on 127.0.0.1; the embedded page (`ui.html`, `ui.css`, `ui.js`) and `changelog.json` |
+| `winsys` | the operating system: tray, window, browser, single instance (see below) |
+| `discord`, `pipe` | Discord's local IPC; named pipes on Windows and sockets elsewhere. `pipe/pipetest` is the fake Discord end |
+| `mpvipc`, `vlchttp`, `kodi`, `potplayer`, `mpris`, `dbus` | the player readers, all read-only. `mpris` reads only an allowlist of video players |
+| `plex`, `stremio`, `jellyfin`, `remote` | the account readers; `remote` is what they share (back-off, sign-in waiting); `remote/remotetest` is a fake server |
+| `songtags` | a song file's title, artist and album (ID3v2, Vorbis, MP4); every size checked |
+| `capture` | whether Discord shares the screen (Windows, read-only) |
+| `conns` | counts requests by host for the Privacy tab. A new HTTP client must keep the default transport |
+| `proc`, `notify` | starting helper processes hidden or detached; Linux update notices over D-Bus |
+| `playersetup` | Set up the player connection: the only code that closes other programs and writes their settings |
+| `autostart` | Start with Windows, and at login on macOS and Linux: the only code that writes the Run key and login items |
+| `diag` | Copy diagnostics: keeps titles and file names, leaves out paths, server names, sign-ins, keys and the Never show list |
+| `updater` | release check, download, checksum, swap and restore; the update policy and its markers |
+| `logo` | the program's icon, drawn in whole numbers so every system makes the same pixels |
 
-`internal/winsys`, by topic ([System-specific code](#system-specific-code) says which files are tagged and why).
+`internal/engine` files, where the name does not say it: `readers.go` is the table of players in the order they are asked,
+`decide.go` is the check's pure decision, `send.go` the send and its booking, `remote.go` the account watchers.
 
-| File | Job |
-|---|---|
-| `tray.go` (`TrayOptions`, the menu bar icon's drawing), `tray_windows.go`, `tray_other.go` | the tray (Windows), the menu bar icon (macOS) and the stand-in for the other systems |
-| `win32_windows.go` | every Win32 function the package calls (the DLLs and their procs) and the numbers and structures more than one Windows file uses; a number only one feature uses stays in that feature's file |
-| `system.go` | system details for diagnostics |
-| `macapp_darwin.go` | macOS (cgo only): the menu bar icon, the settings window (WebKit) and the notifications (`UNUserNotificationCenter`, only as an app bundle) |
-| `window.go`, `browser.go`, `browser_windows.go` | the window's browser, opening a URL or folder |
-| `window_other.go` | the settings window's Windows features as no-ops on the other systems (`FocusWindow`, `NameWindow` and the like), and the `ps`-based close of the window's browser |
-| `taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go` | the browser window's taskbar button gets the program's name, icon and start command (set from outside: from the first window on, a hook thread gives every taskbar window of a browser process that uses the window profile the identity and the built-in icon whenever it appears, and keeps the icon on it, through the shell hook and WinEvents, which it listens to only while a settings window is there or coming; it logs when the window first has the icon and what failed). `taskbar_windows.go` is the hook thread and its message loop, `iconkeeper_windows.go` what the keeping does with each event (every Windows call given to it, so tests use fakes), `windowicons_windows.go` the identity and the icons it sets |
-| `process_windows.go`, `process_other.go` | single instance (mutex, file lock) and handing memory back (`TrimMemory`) |
+`internal/winsys`: `win32_windows.go` holds every Win32 call and the numbers more than one file uses. The taskbar files
+(`taskbar_windows.go`, `iconkeeper_windows.go`, `windowicons_windows.go`) give the browser window its name and icon from
+outside. The `_other` files are stand-ins.
 
-**One check, start to finish.** `engine.loop` (`tick.go`) calls `tick` every `pollInterval`. `tick` first lets the engine
-rest (`rest`), then `observe`s: `fetchPlayer` (`players.go`) asks the rows of `readers.go` in order, and the first
-player that plays wins, as a `core.Info` (file, state, position). `decide` turns that and the connection into a step,
-and `act` carries it out. For a send, `sendUpdate` (`send.go`) calls `buildActivity` (`build.go`): `core.ParseMedia`
-reads the file name into a `core.Media`, `artwork.Lookup` finds the cover and the episode title, and
-`core.BuildActivity` (`activity.go`) writes the status. `sendActivity` (`discord.go`) then hands it to
-`discord.Client.SetActivity`, which writes it to Discord's local pipe; `recordShown` books what is up.
+**One check, start to finish.**
+1. `engine.loop` (`tick.go`) calls `tick` every `pollInterval`. `tick` lets the engine rest, then `observe`s.
+2. `fetchPlayer` asks the rows of `readers.go` in order. The first player that plays wins, as a `core.Info`.
+3. `decide` turns that and the connection into a step, and `act` carries it out.
+4. A send goes `sendUpdate`, `buildActivity`, where `core.ParseMedia` reads the file name, `artwork.Lookup` finds the cover
+   and `core.BuildActivity` writes the status. `discord.Client.SetActivity` writes it to Discord's pipe.
 
 ### System-specific code
-1. **Choose by feature.** Something every system does has one untagged entry point that picks the system once, at its
-   top (`if !isWindows`, `runtime.GOOS == "darwin"`); the logic below takes `goos` as a parameter where a test needs
-   another system's branch. It stays untagged so that every CI system builds, vets, lints and tests it.
-2. **Build constraints only** for code that cannot compile elsewhere (Win32 through `syscall`, `Flock`, `Kill`, cgo) and
-   for a feature one system alone has (the tray, the taskbar icon and window focus on Windows; the Cocoa app). The other
-   systems get stand-ins for the exported entry points only.
-3. **Stand-ins:** one file per constraint and topic, named `*_other.go` for `!windows`. No `_unix` names (not a
-   constraint: such a file builds on Windows) and no name ending in `_<GOOS>` or `_<GOARCH>` that is not meant as one.
-4. **Every constrained file carries its `//go:build` line**, also when the name says the system, so
-   `grep -rn '^//go:build'` lists them all.
-5. **A package's Win32 procs live in one place** (winsys: `win32_windows.go`).
+1. **Choose by feature.** Code every system runs has one untagged entry point that picks the system once, at its top.
+   It stays untagged so that every CI system builds and tests it.
+2. **Build constraints** only for code that cannot compile elsewhere (Win32, `Flock`, cgo) or a feature one system has
+   (the tray, the Cocoa app). Other systems get stand-ins for the exported entry points.
+3. **Stand-ins** are one file per constraint and topic, named `*_other.go`. No `_unix` names: that file builds on Windows.
+4. **Every constrained file carries its `//go:build` line**, so `grep -rn '^//go:build'` lists them all.
+5. **A package's Win32 procs live in one place** (`win32_windows.go`).
 
 ### Tools and docs
 | Path | Job |
 |---|---|
-| `tools/mkrsrc` | exe resources (version info, icon, DPI manifest) |
-| `tools/mkico` | writes the icons from `internal/logo`: `internal/assets/icon.ico`, `icon-update.ico` (`-dot`), `docs/images/icon.png` (`-png`) and the macOS app icon (`-icns`); a test fails when a committed one is out of date |
+| `tools/mkrsrc` | exe resources |
+| `tools/mkico` | writes the icons from `internal/logo`; a test fails when a committed one is out of date |
 | `tools/relnotes` | the release text, rendered from the changelog |
 | `tools/doclinks` | only tests: every relative link and anchor in the Markdown files resolves |
-| `tools/screenshots` | `take.js` takes the README pictures, with `demo.js`'s made-up playback ([Screenshots](maintaining.md#screenshots)) |
-| `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
-| `tools/ci` | the scripts of the [CI workflows](maintaining.md#ci-workflows); each says at its top what it does |
-| `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the settings window's look), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine. The shipped settings window also links fixed addresses on `master`: `docs/README.md`, `docs/ai.md`, `SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`; keep those paths and that anchor |
+| `tools/screenshots` | the README pictures |
+| `tools/lint` | a `go.mod` that pins the lint tools CI runs |
+| `tools/ci` | the scripts of the [CI workflows](maintaining.md#ci-workflows) |
+| `docs/` | user docs, `design/`, `research/`, and `players/`, the player logos |
+
+**Never move, rename or delete a file in `docs/players/`, or rename `master`.** Every install fetches the logos from
+`docs/players/<name>.png` on `master` (`PlayerIconBase`). Adding one is fine.
+
+The settings window also links these fixed addresses on `master`: `docs/README.md`, `docs/ai.md`,
+`SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`. Keep those paths and that anchor.
 
 ## How players are read
-Every player is one row of the **player table** (`core.Players`, `core/icons.go`), keyed by a `core.PlayerID`: its
-name (what `Info.Player`, the window and the log say), logo, site and Discord application name, the systems it is read
-on, its process names and the systems where diagnostics looks for them, its MPRIS bus-name parts, and whether it is
-read only through MPRIS. `playersetup` takes the process names from it, `tools/mkrsrc` builds the exe description
-from it, and the MPRIS allowlist in `internal/mpris` is tied to it both ways by `TestAllowlistIsTheTable`.
+Every player is one row of the **player table** (`core.Players`, `core/icons.go`): name, logo, site, Discord name, systems,
+process names and MPRIS parts. `playersetup`, `tools/mkrsrc` and the MPRIS allowlist take their data from it.
 
-`engine.fetchPlayer` asks the players in the order of the table `readers` (`engine/readers.go`), one row per kind of
-player, each naming the players it can answer as (`TestEveryPlayerHasAReader`: every player has a row of its own,
-except those read only through MPRIS). Run a check (`Probe`) and the log line "Looking for a player on ..." follow it
-too:
-1. the MPC web interface (`/variables.html` on `port`; `core.PlayerOf` names MPC-HC, MPC-BE or MPC-QT)
-2. MPC-QT's always-on pipe `cmdrkotori.mpc-qt.mpv`
+`engine.fetchPlayer` asks the rows of `engine/readers.go` in this order. Run a check follows it too.
+1. the MPC web interface (`port`; `core.PlayerOf` says MPC-HC, MPC-BE or MPC-QT)
+2. MPC-QT's pipe
 3. mpv's pipe (`mpvPipe`)
-4. macOS: IINA's socket (`iinaPipe`, an mpv option in IINA's settings)
-5. VLC's web interface (`vlcPort`, only when `vlcPassword` is set)
-6. Linux: MPRIS players on the session bus (`mpris`; `engine.HasMPRIS`)
-7. Windows: PotPlayer's windows (its documented WM_USER messages; the path comes back as WM_COPYDATA)
-8. Kodi's JSON-RPC web server (`kodiAddress`, only when `kodiPassword` is set)
-9. Plex, Stremio and last Jellyfin / Emby, each only while signed in (`plexToken`, `stremioKey`, `jellyfinToken`)
+4. macOS: IINA's socket (`iinaPipe`)
+5. VLC's web interface (`vlcPort`, only with `vlcPassword`)
+6. Linux: MPRIS players on the session bus
+7. Windows: PotPlayer's windows
+8. Kodi's JSON-RPC (`kodiAddress`, only with `kodiPassword`)
+9. Plex, Stremio, then Jellyfin / Emby, each only while signed in
 
-The first player that plays a video wins, then the first that plays music, then the first that is paused, then the
-first that answers ([users' view](how-it-works.md#players-in-detail)). A new player is asked after the existing ones,
-and MPC-HC behaves as before ([decision](decisions.md#behaviour)). A song (`core.IsAudioFile`: `.mp3`, `.flac`, ...) is
-shown as "Listening to" (`core.SongActivity`) with the title, artist and album from its tags (`songtags.Read` on the
-file; Kodi's own, `core.Info.Song`), else its file name (`core.MusicMedia`), never looked up and not counted in
-the stats. MPRIS only reads players on the allowlist in `internal/mpris`: music players and browsers offer MPRIS too and
-must never show as "Watching". MPC-QT's pipe is only asked, never watched.
+The first player that plays a video wins, then music, then paused, then the first that answers
+([users' view](how-it-works.md#players-in-detail)). A new player is asked after the existing ones, so MPC-HC behaves as
+before ([decision](decisions.md#behaviour)).
 
-On macOS and Linux a bare pipe name is a socket in `os.TempDir()` (`pipe.Path`; `~/` is expanded). A copy started at
-login on macOS gets TMPDIR from `getconf DARWIN_USER_TEMP_DIR`, because launchd sets none and that folder is where
-Discord, IINA and MPC-QT put their sockets.
+- **Songs** (`core.Info.IsSong`: Kodi says so, or the file ends like music) show as "Listening to" with their own tags
+  (`songtags.Read`, or Kodi's words), else the file name. They are never looked up or counted.
+- **MPRIS** reads only the allowlist in `internal/mpris`. Music players and browsers offer MPRIS too and must never show
+  as "Watching".
+- **MPC-QT's pipe** is only asked, never watched.
+- **Pipes on macOS and Linux** are sockets in `os.TempDir()`. A copy started at login on macOS takes TMPDIR from
+  `getconf DARWIN_USER_TEMP_DIR`, because launchd sets none.
 
-**Player events** (`engine/events.go`) wake the loop early (a nudge: 250 ms later, at most every 4 s); the check still
-reads what plays.
-- The pipes with `Events` set in `engine.PlayerPipes` (mpv and IINA): `mpvipc.Watch`, a second IPC connection that
-  observes `pause` and listens for seek and file events. On
-  Windows `pipe.Dial` waits up to a second for a pipe whose instances are all taken (the check and the watch can
-  connect at the same moment).
-- MPRIS players: `mpris.Watch`, D-Bus `PropertiesChanged` and `Seeked` signals.
-- Kodi: `kodi.Watch`, its JSON-RPC over TCP on port 9090 (on by default in Kodi).
-- Tests set `Options.KodiEvents` and `Options.MPRIS`, so no real Kodi or bus is reached.
+**Player events** (`engine/events.go`) wake the loop early, but the check still reads what plays. They come from `mpvipc.Watch`
+(mpv and IINA), `mpris.Watch` and `kodi.Watch`. Tests set `Options.KodiEvents` and `Options.MPRIS`, so no real Kodi or bus
+is reached.
 
-### Plex
-- **Sign-in** (`cmd/mprp/plex.go`): a token through a plex.tv PIN the user approves in their browser; the
-  window never receives the token.
-- **Server:** the watcher looks the chosen server up on plex.tv (`clients.plex.tv/api/v2/resources`, or uses
-  `plexAddress`) and checks `/identity` without the token. The token goes only to the server that answered with the
-  chosen id; a shared server gets its own `accessToken`, never the account's.
-- **Playback:** Server-Sent Events from `/:/eventsource/notifications?filters=playing` (a
-  `PlaySessionStateNotification` per player report, every few seconds). Titles come from `/library/metadata/<ratingKey>`
-  and are written like a file name ("Sample Show - S01E02 - Title", "Sample Movie (2020)") so the usual parsing and
-  lookups apply. On a server the user owns, only their own sessions count (`/status/sessions`: user 1 or the account
-  id); music and photos are skipped.
-- **`plexJwt`** (off by default, `config.json` only): Plex's newer 7-day tokens (`jwt.go`, as developer.plex.tv's
-  "Authenticating with Plex" describes). An Ed25519 key per install (`plexKey`, a secret); its JWK is sent with the PIN
-  to `clients.plex.tv/api/v2/pins`; the token is collected with a signed device JWT and renewed (`/api/v2/auth/nonce`,
-  then `/api/v2/auth/token`) two days before it runs out (`plexAccount.keepFresh`, hourly). Only tested against a
-  fake plex.tv; turn it on by default only after a real sign-in has been tried with the maintainer's OK.
-
-### Stremio
-- **Sign-in:** the account's key through a link code (`link.stremio.com/api/v2/create` and `read`, the TV apps'
-  sign-in; only an https stremio.com page is ever opened). Sign-out and Restore defaults call
-  `api.strem.io/api/logout`.
-- **Playback:** Stremio has no "now playing" API. The watcher polls `datastoreMeta` (every library entry's mtime) every
-  20 s and fetches changed entries with `datastoreGet`.
-- Stremio's player (stremio-core) pushes the entry on load, pause, resume and stop, and while it plays once
-  `PUSH_TO_LIBRARY_EVERY` has passed since the last regular push (90 s up to core 0.65.0, 180 s from 0.65.1; the extra
-  pushes do not move that timer).
-- A push with the time moved on before the next regular one is due is a pause or stop (status taken down); one with the
-  time unchanged is a start or resume. The watcher learns each player's interval from its pushes (`judge`); no push for
-  the interval plus about 55 s (180 s unless 90 s was learned) means it stopped.
-- The API was learned from stremio-core's source and unit tests; there is no live test.
-
-### Jellyfin and Emby
-- **Server:** the user types its address on the Players tab; `/System/Info/Public` says which it is (Emby may answer
-  only under `/emby`, which is then kept in `jellyfinAddress`). When an `http://` address answers over https (a
-  redirect on the same host), `Find` makes the base https; `Client.Upgraded` does the same check, without a token, before
-  the watcher's first request and a sign-out, and without an answer the token is not sent (the watcher retries as after any
-  failure). The watcher checks again after a failure, and when the server begins to redirect while it runs (the request
-  that meets the redirect has gone over http).
-- **Sign-in:** Jellyfin uses Quick Connect (`/QuickConnect/Initiate`, `Connect`, `/Users/AuthenticateWithQuickConnect`;
-  the user enters the code in a Jellyfin app). Emby, or Quick Connect off: `/Users/AuthenticateByName` (the password is
-  passed on once, never kept). Sign-out and Restore defaults call `/Sessions/Logout`.
-- **Headers:** every request carries `Authorization: MediaBrowser ...` (Jellyfin 12 ignores the legacy
-  headers unless `EnableLegacyAuthorization` is on) and `X-Emby-Authorization` / `X-Emby-Token` (Emby).
-- **Playback:** `GET /Sessions` every 5 s; only the signed-in user's sessions count (`UserId`). The position is moved on
-  by the server's `Date` minus `LastPlaybackCheckIn` (Emby sends no check-in time: an unchanged report keeps its first
-  time base).
-- Error messages never carry the server's address (`jellyfin.Reason`).
+### Plex, Stremio, Jellyfin and Emby
+These readers only read. Their package comments say how they sign in and watch. What is easy to get wrong:
+- **Plex:** the token goes only to the server that answered `/identity` with the chosen id. A shared server gets its own
+  `accessToken`, never the account's.
+- **`plexJwt`** (off by default) was only tried against a fake plex.tv. Turn it on by default only after a real sign-in,
+  with the maintainer's OK.
+- **Stremio** has no "now playing" API. The watcher infers pause and stop from the timing of library updates (`judge`). It
+  was built from stremio-core's source and has no live test.
+- **Jellyfin / Emby:** the password is passed on once and never kept. Error messages never carry the server's address
+  (`jellyfin.Reason`).
 
 ### Known quirks
-- MPC-QT's web page reports a meaningless `playbackRate` (its pipe is preferred) and reports seeking as state 3
-  (treated as playing).
-- VLC 3 rounds `time` to whole seconds (position x length is used); VLC 4 uses a flat playlist.
-- With the default app name, the tooltip names mpv and VLC as themselves, and the default corner icon (MPC's logo) is
-  left out for players outside the MPC family.
-- The default Discord application (`clientId`, `core.DefaultClientID`) is the project's own, registered by the
-  maintainer and named MPRP: every install depends on it. Installs from before saved the former default, the upstream
-  project's application (`core.FormerClientID`); `store.settingsObj` reads it as the current one. The former
-  application held only a few images (`default`, `pause_small`, `play_small`, `stop_small` and `mpcbe_logo`, checked
-  2026-11-21) and the new one none; the player logos, the MPC family's too, are fetched from `docs/players` (below).
+- MPC-QT's web page reports a meaningless `playbackRate`, and reports seeking as state 3, which counts as playing.
+- VLC 3 rounds `time` to whole seconds, so position times length is used.
+- The default corner icon (MPC's logo) is left out for players outside the MPC family.
+- `core.FormerClientID` is the upstream Discord application. Installs that saved it read as `core.DefaultClientID`.
 
 ### Set up the player connection
-`playersetup.SetUp`:
-- **MPC-HC, MPC-BE:** web interface on (registry and ini; they are closed and reopened after the user confirms), and
-  this-PC-only when the button switches it on.
-- **mpv:** `input-ipc-server` in the `mpv.conf` it reads (a name the user set is kept and adopted).
-- **VLC:** `extraintf=http`, a password and `http-host=127.0.0.1` in the `vlcrc` it reads (an existing password and
-  port are kept and adopted). VLC is closed and reopened only if something must change, because it rewrites `vlcrc` on
-  exit.
-- **MPC-QT** needs nothing.
-
-On macOS and Linux (`playersetup.setUpUnix`):
-- **mpv:** the full socket path in `~/.config/mpv/mpv.conf`.
-- **IINA:** `enableAdvancedSettings` and an `input-ipc-server` row in `userOptions` through
-  `defaults write com.colliderli.iina` (an existing row is kept and adopted; IINA is not closed, the user reopens it).
-- **VLC on macOS:** as on Windows, in `~/Library/Preferences/org.videolan.vlc/vlcrc` (closed with AppleScript, reopened
-  with `open -b`).
-- **Linux:** VLC and the other MPRIS players need nothing.
+`playersetup.SetUp` switches on what each player needs.
+- **MPC-HC, MPC-BE:** the web interface. They are closed and reopened after the user confirms.
+- **mpv:** `input-ipc-server` in `mpv.conf`. A name the user set is kept.
+- **VLC:** `extraintf=http`, a password and `http-host=127.0.0.1` in `vlcrc`. VLC is closed and reopened only if something
+  must change, because it rewrites `vlcrc` on exit.
+- **IINA (macOS):** an `input-ipc-server` row through `defaults write`. IINA is not closed.
+- **MPC-QT** and the Linux MPRIS players need nothing.
 
 ## The engine
-**Resting** (`engine.rest`): while Discord's IPC endpoint is absent (`pipe.Exists`: a directory query on Windows, a
-stat elsewhere; never a connection) and no settings window holds `/api/alive` (`server.Options.OnWindow` ->
-`engine.Options.MayRest`), a check asks no player, the Plex, Stremio and Jellyfin watchers are stopped, and `OnRest`
-(`winsys.TrimMemory`) hands memory back. A window opening calls `engine.Wake`. Tests get no resting unless they set
-`MayRest`.
+**Resting** (`engine.rest`). While Discord's pipe is absent and no settings window is open, a check asks no player and the
+account watchers stop. A window opening calls `engine.Wake`. Tests get no resting unless they set `MayRest`.
 
-**Settings changes** (`apply.go`, `ApplySettings`): the run goes on, and only what the changed settings reach is
-redone, so the status does not blink, the pause clock stays, and Discord's connection stays open. Each field of
-`core.Config` says its reach in a `reach` tag:
+**Settings changes** (`apply.go`). The run goes on and only what a changed setting reaches is redone, so the status does
+not blink and Discord stays connected. Each field of `core.Config` has a `reach` tag:
 
 | Reach | Redone | Settings |
 |---|---|---|
-| `check` | nothing: the next check reads it, and the status is sent again | the look (`activityType`, `titleAsName`, `streamTitle`, the progress bar, `pauseClearMinutes`, the file-name cleanup, `episodeInDetails`, `folderEpisodeNumbers`, `useFolderName`, the Discord art names), `pollInterval` |
-| `lookups` | the cover and title finder is made again (lookups under way end quietly) | every setting `internal/artwork` reads (the catalogs, sources, aliases, overrides, `tmdbApiKey`, `richInfo`, the links, episode titles), the catalog addresses, `hideTitle`, `hideFiles` |
-| `players` | the player watch and the Plex, Stremio, Jellyfin and Emby watchers start again | the players' ports, pipes and passwords, `mpris`, `plexAddress`, the sign-ins (`plexToken`, `stremioKey`, `jellyfinToken`) and the accounts they follow |
-| `discord` | the connection is let go (its status cleared); the next check connects again | `clientId` |
-| `none` | nothing | names for the window (`plexUser`, `plexServerName`, `jellyfinUserName`, `jellyfinServerName`), `plexJwt`, `plexKey` |
+| `check` | nothing: the next check reads it | the look, `pollInterval` |
+| `lookups` | the cover and title finder is made again | what `internal/artwork` reads, `hideTitle`, `hideFiles` |
+| `players` | the player and account watchers start again | ports, pipes, passwords, `mpris`, sign-ins |
+| `discord` | the connection is let go and made again | `clientId` |
+| `none` | nothing | names for the window, `plexJwt`, `plexKey` |
 
-The screen-share watch starts or stops when `streamTitle` turns to or from "auto". No setting restarts the run. Tests:
-`internal/engine/apply_test.go` (`TestSettingsChangeKeepsTheDiscordConnection` and
-`TestSettingsReachWhatReadsThem`, which fails when `internal/artwork`, the watchers or the Discord login read a
-setting whose reach does not make them again).
+`TestSettingsReachWhatReadsThem` fails when something reads a setting whose reach does not make it again.
 
-**Clearing** (`clear.go`):
-- A status counts as shown from the moment it is sent, also when Discord's answer does not come (it may have been
-  applied).
+**Clearing** (`clear.go`).
+- A status counts as shown from the moment it is sent, also when Discord's answer does not come.
 - A clear Discord does not take keeps it "shown", so the next check clears again.
-- While nothing plays and Discord is connected, it is cleared again every `reclearEvery` (a minute, quietly).
+- While nothing plays, a connected Discord is cleared again every `reclearEvery` (a minute, quietly).
 - A file paused within `endSlack` (3 s) of its end has ended.
 
-**The engine's state** is under `e.mu`, changed by the check, the connect goroutine, the connection watch, the cover
-finder and the API. Besides the settings (`cfg`), the run (`cur`), the cover finder (`art`) and the last error, it is
-in groups, each reset whole or by a named method of its own:
-- `mode` (`linkMode`), `backoff` (`sendBackoff`) and `clears` (`clearState`: when the status was last cleared and
-  whether that failed) are reset whole.
-- `disc` (`discordConn`, the connection and its attempt; zero is "not connected") is reset whole by a change of the
-  Discord settings; start forgets its failure notes (`newRun`), stop lets the connection go (`stopped`), a lost
-  connection books `lost`.
-- `chk` (`checkState`) is what the check decides on: the player that answered, `prev`, `resend`, the pause clock
-  (`pause`) and the title recheck (`recheck`). Start resets it whole (`newRun`), stop and the idle clear drop
-  the playback (`dropPlayback`), rest the player (`dropPlayer`).
-- `shown` (`shownStatus`) is the status as it was put up: whether one may be up, what plays, why and the match, the
-  preview, whether the file is hidden. A status taken down (a lost or new connection, the clear after a long pause)
-  books `takenDown`; start, stop, rest and the idle clear `forget` it whole (the idle clear then books whether the file
-  is hidden, and a clear Discord did not take).
-- `work` (`runWork`) is what the run has running besides the check: the watches, the remotes (`dropRemotes`) and
-  whether it rests. Stop resets it whole.
-- `cfgGen` and `discGen` count and are never reset; nothing resets the video the stats counted last (`statKey`: a
-  video counts once).
+### The engine's state
+It is under `e.mu`, in groups (`chk`, `shown`, `disc`, `work` and others). Each group's type comment in `engine.go` says who
+resets it. The rules that keep them in step:
 
-The timing (`pace`) is fixed in `New` and read without the lock; so is the list
-of web players (`webs`, `web.go`: VLC and Kodi), of which only each one's problem is under it. The rules that keep
-them in step:
-1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
-   late cover, a send Discord did not take).
+1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set.
 2. Only a change by the player restarts the pause limit or brings back a status cleared after a long pause.
-3. Every place that takes `e.mu` again after asking Discord checks that its run is still the current one
-   (`e.cur == r`) before it books anything; a Discord answer also checks that its connection was not let go for new
-   settings meanwhile (`discGen`: outside `disc` and never reset, so an older attempt never matches). A check that
-   read settings older than the current ones sends nothing (`cfgGen`): a title hidden a moment ago must not go out.
+3. Every place that takes `e.mu` after asking Discord checks that its run is still current (`e.cur == r`) and that the
+   connection was not let go meanwhile (`discGen`). A check that read older settings sends nothing (`cfgGen`).
 4. The clear after a long pause is booked when Discord took it, not before.
-5. A send Discord did not take waits `retryAfter` (5 s, doubling to a minute) before the next try (`backoff`).
-6. The link mode (`mode`: `basic` and `noLinks`) holds for the file it was found out for (`mode.key`).
-7. A check in which no player answers while a status is up changes nothing once, and asks again after `missWait` (a
-   second).
-8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen and builds the stream form
-   ("always") or the usual one ("off"); a change of that sends the same file again.
-9. `e.mu` is taken only in a `locked` block (it lets go by `defer`, also after a panic) or with `defer`. Inside a
-   block: field work, pure functions, ending or starting the engine's own goroutines (the watches, the remotes,
-   `art.Close`) and taking the stats for the file (`statSnapshot`). Nothing there takes `e.mu` again (it is
-   not reentrant: that hangs), logs, calls `OnRest`, or waits for Discord or a player. Log lines are queued
-   (`pendingLog`) and written in order as soon as the lock is released. One read under the lock remains: the cover
-   finder reads its cache file when it is made (start, and a settings change that reaches the lookups).
-10. The check (`tick`) is observe -> decide -> act. `observe` asks the players and works out what their answer means
-    (playing, hidden, ended, the screen share), with `e.mu` released. `decideLocked` takes `e.mu` once: it lets an
-    answer go whose run ended or whose settings changed meanwhile, calls `decide`, books its answer, and reads what
-    `act` needs (the connection, the cover finder, `discGen`). `decide` is a pure function: the check's state
-    (`chk`), what it reads from the rest of the engine (`world`) and the observation go in; the step, the next state
-    and the lines to log come out. `act` does the step with `e.mu` released (ask again, clear, connect or send) and
-    books Discord's answer in short locked sections, under rule 3.
+5. A send Discord did not take waits `retryAfter` (5 s, doubling to a minute).
+6. The link mode (`mode`) holds for the file it was found out for.
+7. A check in which no player answers while a status is up changes nothing once and asks again after `missWait` (1 s).
+8. With `streamTitle` "auto", the check asks `capture` whether Discord shares the screen. A change sends the same file again.
+9. `e.mu` is taken only in a `locked` block, or with `defer`. Inside it: field work and pure functions. Never inside it:
+   taking `e.mu` again (it is not reentrant and hangs), logging, `OnRest`, or waiting for Discord or a player. Log lines are
+   queued and written once the lock is released.
+10. A check is observe, decide, act. `observe` asks the players with `e.mu` released. `decideLocked` takes `e.mu` once and
+    calls `decide`, a pure function. `act` does the step with `e.mu` released and books Discord's answer in short locked
+    sections, under rule 3.
 
-Test: `TestStatusConverges` (`internal/engine/state_test.go`) runs random orders of player,
-Discord and settings events against the fakes and checks that Discord ends up showing exactly what the player's last
-state calls for. After a change to the check loop, run it with more orders:
+`TestStatusConverges` (`internal/engine/state_test.go`) runs random orders of player, Discord and settings events against the
+fakes. After a change to the check loop, run it with more orders:
 
     MPRP_CONVERGE_SEEDS=500 go test -count=1 -run TestStatusConverges ./internal/engine
 
 ## The stream title
-`streamTitle` ("auto", "always", "off"): Discord names a stream after a Playing activity only, so the engine builds the
-Playing form while Discord shares the screen ([users' view](how-it-works.md#on-your-streams),
+`streamTitle` ("auto", "always", "off"). Discord names a stream after a Playing activity only, so while Discord shares the
+screen the engine builds the Playing form ([users' view](how-it-works.md#on-your-streams),
 [decision](decisions.md#behaviour)).
-- `internal/capture` tells a share from the thread Discord's app runs only then (`shareThreads`: `RsVideoSource`; the
-  names and start times of Discord's threads, walked with `NtGetNextThread` and `GetThreadDescription`, about 15 ms a
-  look). Seen with Discord 1.0.9267 for a screen share and a window share, not for the share picker or a camera.
-- A second sign is Windows' record of screen captures per program
-  (`HKCU\...\ConsentStore\graphicsCaptureProgrammatic\NonPackaged`; a stop time of zero means a capture runs). Windows
-  11 25H2 and later no longer write it there.
-- A watch reports changes of both. Nothing on other systems.
-- If Discord renames the thread, "auto" sees nothing: the fix is the name in `shareThreads`, found by listing Discord's
-  thread names while a share starts and stops.
-- Engine tests never look at this computer (`Options.Sharing`; the engine tests' `init` replaces the default), nor
-  do the capture package's own. It cannot be tried against a real Discord in
-  tests: it is checked on a real stream.
+- `internal/capture` spots a share from a thread Discord's app runs only then (`shareThreads`). Seen with Discord 1.0.9267
+  for a screen and a window share. Nothing on other systems.
+- A second sign is Windows' record of screen captures, which Windows 11 25H2 and later no longer write.
+- If Discord renames the thread, "auto" sees nothing. List Discord's thread names while a share starts and stops to find it.
+- Tests never look at this computer (`Options.Sharing`). It can only be checked on a real stream.
 
 ## Updates
-[Users' view](troubleshooting.md#updates).
-- **When:** as the program starts, then every six hours by the wall clock (`scheduleUpdateChecks`).
-- **Window open:** a found version is offered at once by a dialog (`askUpdate` in `ui.js`: Update now or Not now, once
-  per version; the notice at the top brings it back).
-- **Automatic install** (`autoUpdate`, on by default; Windows and Linux; when it applies: `updater.AutoEnabled`): at a quiet
-  moment (`updater.QuietMoment`: nothing shown on Discord, no settings window; never in the first ten seconds after the start
-  or after a window was asked for, `settle`). The new copy starts in the tray (`auto-updated` marker in the data
-  folder) and says so once.
-- **Waits and system calls:** the waits (`settle`, `proofWait`, ...) and the starting and ending of a copy are
-  `updateSys` (`cmd/mprp/update.go`; tests give their own).
-- **Hand-over** (`handOverTo` in `cmd/mprp/update.go`): the old copy frees the window, tray, port and
-  single-instance lock and waits for the new copy's `ipc.json`. If it does not come, it puts the old program file back,
-  writes `update-failed` (the version, which is not installed by itself again) and starts itself again with
-  `--update-failed`. On the new copy's side, config.json is held (`Store.HoldWrites`) until its `ipc.json` is written:
-  the old version, if put back, must be able to read the file. The window that goes in a hand-over is not its X
-  (`handedOver`). A quit waits for a running swap and lets no other begin (`swapping`): one that comes before the
-  hand-over keeps the old version.
-- **The program file's former name** (`selfrename.go`): an install from before the rename keeps its file name across
-  in-app updates (`MPCvibedRPC.exe`, `MPCvibedRPC-linux-amd64`, ...). `followName` gives such a file (exact name; any
-  case on Windows) the current release name, at a normal start, or after an update once the hand-over is over
-  (`afterHandOver`, with the clean-up of the update's leftovers, `proofWait` + 30 s after the start: the old copy can
-  put its own file back until then); never with `--update-failed`, never while an update installs. A different file of
-  the new name in the folder leaves both; the same bytes move the former one aside (`<former>.old`, deleted at the next
-  start). Then the program's path (`a.exe`, `winsys.SetProgramFile` for the window's relaunch command, since Windows'
-  `os.Executable` keeps the old path) and the run-at-login entry that named the old file (`autostart.FollowRename`)
-  follow.
-- **Red dot:** while an update waits, the tray and menu bar icon show a dot (`assets.IconUpdate`, made by
-  `tools/mkico -dot`; macOS: `winsys.menuBarIcon`).
+[Users' view](troubleshooting.md#updates). The code is in `cmd/mprp/update.go`; `internal/updater` holds the policy.
+- **When:** at start, then every six hours. A found version is offered once per version in the open window.
+- **Automatic install** (`autoUpdate`, on by default; Windows and Linux): at a quiet moment (`updater.QuietMoment`), never in
+  the first ten seconds. The new copy starts in the tray and says so once.
+- **Hand-over** (`handOverTo`). The old copy frees the window, tray, port and lock, and waits for the new copy's `ipc.json`.
+  If it does not come, the old copy puts its file back, writes `update-failed` and restarts with `--update-failed`.
+  The new copy holds `config.json` until its `ipc.json` is written, so a put-back version can still read it.
+- **The former program file name** (`selfrename.go`): an install from before the rename keeps its old file name across updates.
+  `followName` gives it the current name at a normal start or after a hand-over, and the program's path and run-at-login
+  entry follow.
+- `updateSys` holds the waits and the starting and ending of a copy, so tests give their own.
 
 ## Adding things
 
 ### A new player
-Model a player with a local status page on VLC or Kodi (a port and a password); every step names its files, and the
-tests named catch a missed step.
-1. **Its reader:** a package `internal/<name>` that asks the player and returns a `core.Info`, with unit tests on
-   recorded-style answers and typed errors for what the user must fix (a refused password, another program on the
-   port), as `internal/vlchttp` does. A stream's name goes through `core.StreamTitle` (or `core.StreamTail`): its
-   address may hold a key or a password.
-2. **Its settings** ([A new setting](#a-new-setting)): the fields in `core.Config` > `Settings` with `reach:"players"`
-   and their defaults in `DefaultConfig()` (`config.go`); their `Field`s in `store/schema.go` under Players > On this
-   computer (an empty password means "don't look for it"); their rows in `docs/config.md`
-   (`TestEverySettingIsDocumented`); a password or address in `diag.privateKeys` (`internal/diag/diag.go`,
-   `TestPrivateKeysCoverEverySignIn`).
-3. **Its row in the engine** (`engine/readers.go`), *after* the existing players (MPC-HC behaves as before): a
-   password-protected network player is `webPlayer{name, on, place, newQuery}.row()`, with its block next to VLC's and
-   Kodi's: when it is asked, its part of "Looking for a player on ...", and `query<Name>`, which turns its errors into a
-   short text for Run a check and a long one for the log and the window. The engine keeps its asker and its problem
-   (`engine/web.go`), clears the problem and shows it as the window's hint by itself. Any other kind of player is a
-   `reader` row with its own `ask`, `probe` and `place`; one that tells of changes itself also gets an event source
-   (`engine/events.go`; a pipe player with events is a `PlayerPipe` with `Events` set). The row names the players it
-   answers as (`answers`; a web player's row does by itself). Engine tests on a fake in `engine/<name>_test.go`:
-   playback, the player order, the problem hint (as `vlc_test.go`).
-4. **Its row in the player table** (`core/icons.go`): a new `core.PlayerID` and its row (name, logo file, site,
-   Discord application name, systems, process names and where they are looked for), the logo in
-   `docs/players/<name>.png` (a square PNG, `TestPlayerIconsExist`), credited in `THIRD-PARTY-NOTICES.md`. The exe
-   description and the processes diagnostics looks for follow from the row. Its site's host: name it in `SECURITY.md`
-   > Where it connects ([A new outside address](#a-new-outside-address), `TestSecurityListsEveryHost`).
-5. **Setup and live runs:** setup support in `playersetup` if the player needs switching on (a setup row with its
-   `PlayerID`: registry keys, settings files, folders); a live run in `tools/ci/live-players.sh` if it exists on Linux or
-   macOS. A Linux player read only through MPRIS needs a table row (`MPRISOnly`, its bus-name parts in `MPRIS`, its
-   process name, no logo needed), the same parts in `mpris.videoPlayers` (`TestAllowlistIsTheTable`), and the texts
-   below.
-6. **The texts that name the players:** the page (`ui.html` "No player is answering"; `ui.js` `players()` and the
-   macOS and Linux `OS_TEXT`), `noPlayerHint` in `cmd/mprp/selfcheck.go` (`TestPlayerLines` checks that it and the page
-   name every player of the system, from the table's `Systems`), the README's Players table (the other README places
-   link there), `docs/how-it-works.md` (Players in detail), this page (the list in How players are read, Packages), the
-   Privacy list "What else leaves this PC" in `ui.js` when it can reach another device, the help texts of
-   `port`, `mpris` and `iinaPipe` in `store/schema.go` when it shares them. A page with something specific to say
-   about the player (setup steps, a setting, a fix) gets its own lines. `TestPlayersAreNamedEverywhere`
-   (`internal/core`) checks every name in the player table against the README's Players table, Players in detail and
-   the page script.
+Model it on VLC or Kodi (a port and a password). The tests named catch a missed step.
+1. **Its reader:** a package `internal/<name>` that asks the player and returns a `core.Info`, with unit tests and typed
+   errors for what the user must fix, as `internal/vlchttp` does. A stream's name goes through `core.StreamTitle` (or
+   `StreamTail`), because its address may hold a key.
+2. **Its settings** ([A new setting](#a-new-setting)):
+   - fields in `core.Config` with `reach:"players"` and defaults in `DefaultConfig()`
+   - their `Field`s in `store/schema.go` under Players > On this computer; an empty password means "don't look for it"
+   - rows in `docs/config.md` (`TestEverySettingIsDocumented`)
+   - a password or address in `diag.privateKeys` (`TestPrivateKeysCoverEverySignIn`)
+3. **Its row in the engine** (`engine/readers.go`), after the existing players.
+   - A password-protected network player is `webPlayer{name, on, place, newQuery}.row()`, with its block next to VLC's and
+     Kodi's: when it is asked, its part of "Looking for a player on ...", and `query<Name>`, which turns errors into a short
+     text for Run a check and a long one for the log.
+   - Any other kind is a `reader` row with its own `ask`, `probe` and `place`. A player that tells of changes also gets an
+     event source in `engine/events.go`.
+   - Add engine tests on a fake in `engine/<name>_test.go`, as `vlc_test.go` does.
+4. **Its row in the player table** (`core/icons.go`): a new `core.PlayerID` with name, logo, site, Discord name, systems and
+   process names. Add the logo as a square PNG in `docs/players/<name>.png` (`TestPlayerIconsExist`) and credit it in
+   `THIRD-PARTY-NOTICES.md`. Name its site's host in `SECURITY.md` ([A new outside address](#a-new-outside-address)).
+5. **Setup and live runs:** a setup row in `playersetup` if the player needs switching on, and a live run in
+   `tools/ci/live-players.sh` if it exists on Linux or macOS. A Linux player read only through MPRIS needs a table row
+   (`MPRISOnly`, its bus-name parts), the same parts in `mpris.videoPlayers` (`TestAllowlistIsTheTable`) and the texts in
+   step 6, but no logo.
+6. **The texts that name players:**
+   - `ui.html` ("No player is answering") and `ui.js` (`players()`, `OS_TEXT`)
+   - `noPlayerHint` in `cmd/mprp/selfcheck.go` (`TestPlayerLines`)
+   - the README's Players table, `docs/how-it-works.md` (Players in detail) and the list in this page
+   - the Privacy list "What else leaves this PC" in `ui.js`, if it can reach another device
+   - the help texts of `port`, `mpris` and `iinaPipe` in `store/schema.go`, if it shares them
+
+   `TestPlayersAreNamedEverywhere` checks the table against the README, Players in detail and the page script.
 7. **At release:** its line in `internal/assets/changelog.json`, and the repository description and topics.
 
 ### A new setting
-A field with a `json` tag and a `reach` tag ([settings changes](#the-engine)) in the right group of `core.Config`
-(`Settings`, `Accounts` for what a sign-in writes, `Secrets` for its tokens and keys, `Hooks` for catalog addresses)
-and its default in `DefaultConfig()` (`TestEverySettingHasAReach`); a `Field` in `store/schema.go` if it belongs in the
-window, of one of the kinds `store.Kind` lists (`KindInt` needs Min/Max; `KindSecret` for passwords and keys); a row
-in `docs/config.md` with the default in JSON form (`TestEverySettingIsDocumented`); `diag.summarise` if the value is
-private (shown as "(set)"). A setting that hides something from the status must hide it in the log and in Copy
-diagnostics too: "Why this title" (`readAs` in `engine/why.go`) and the lookup's explanation (`explainDetails` in
-`artwork/why.go`). The episode title, for example, is chosen in `episodeParts` (`core/activity_text.go`), which the built-in
-and the custom text lines (`core/lines.go`) both read.
-A setting that turns something off also stops the work that only serves it: with episode titles off, the episode
-lookup is skipped (`Resolver.Find` in `artwork/episodes.go`, `wantEp` in `artwork/lookup.go`, `noEpTitle` in
-`engine/build.go`). A setting that adds something to the status is also turned off in `HiddenActivity`
-(`core/privacy.go`), which shows only that something is being watched while the title is hidden. Its field in the
-window goes in the group it belongs to; `ui.js` shows and hides the Text lines group's fields together
-(`textLinesFollow`).
-A setting of the program itself (the `"app"` block) is a bool or string field of `store.App`, with its default in
-`defaultApp` and its row in `docs/config.md`; the field order is the order config.json writes them in. The program
-changes one itself through `Store.ChangeApp`, which writes only the fields it changes, as the window's save does.
-Defaults that change behaviour for existing users need the maintainer's decision and a line in the release notes.
+1. A field with `json` and `reach` tags in the right group of `core.Config` (`Settings`; `Accounts` for what a sign-in writes;
+   `Secrets` for tokens and keys; `Hooks` for catalog addresses), and its default in `DefaultConfig()`
+   (`TestEverySettingHasAReach`).
+2. A `Field` in `store/schema.go` if it belongs in the window. Pick a `store.Kind`: `KindInt` needs Min and Max, `KindSecret`
+   is for passwords and keys.
+3. A row in `docs/config.md` with the default in JSON form (`TestEverySettingIsDocumented`).
+4. `diag.summarise` if the value is private, shown as "(set)".
+5. A setting that hides something from the status must hide it from the log and Copy diagnostics too: `readAs` in
+   `engine/why.go` and `explainDetails` in `artwork/why.go`.
+6. A setting that turns something off also stops the work that only serves it. With episode titles off, the lookup is
+   skipped (`Resolver.Find`, `wantEp`, `noEpTitle`).
+7. A setting that adds something to the status is also turned off in `HiddenActivity` (`core/privacy.go`).
+8. A setting of the program itself (the `"app"` block) is a field of `store.App`, with a default in `defaultApp` and a row in
+   `docs/config.md`. The field order is the order `config.json` writes. The program changes one through `Store.ChangeApp`.
+9. A default that changes behaviour for existing users needs the maintainer's decision and a line in the release notes.
 
 ### A new catalog service
-An entry in `core.Sources` with its id and match name constants (id, label, use, host: it gets its switch on the
-Privacy tab; `Base`, the address the host filter blocks when it is off and Run a check asks; `Usable` if it needs a
-key); a `<Name>Base` field with its default in `core.Config` (tests point it at a fake); its id in the default
-`artworkSources` and/or `episodeSources` (a default change needs the maintainer); its code (search, season, pinned
-page, episode list, requests, candidates) in its own `artwork/cat_<name>.go`, with its `Catalog` there, listed in the
-`catalogs` table (`artwork/catalog.go`, in the order of `core.Sources`: `TestCatalogsMatchSources`): the functions
-for what it can do (`Search`, `Season`, `Episodes`; a nil one is a capability it lacks, which every list of catalogs
-skips) and the fields that say how its data reads (the comments on the type list them: the ids it gives, anime only,
-and so on); if a fix can pin its pages, its address in `core.EntryPage` and its readers in
-`pageReaders`; a subtest in `internal/artwork/live_test.go` (`weekly.yml` runs it); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
-`docs/config.md`.
+1. An entry in `core.Sources` with id and match-name constants. It gets its switch on the Privacy tab. `Base` is the address
+   the host filter blocks when it is off and Run a check asks. `Usable` is for services that need a key.
+2. A `<Name>Base` field with its default in `core.Config`. Tests point it at a fake.
+3. Its id in the default `artworkSources` and/or `episodeSources`. A default change needs the maintainer.
+4. Its code in `artwork/cat_<name>.go`, with its `Catalog` listed in the `catalogs` table (`artwork/catalog.go`), in the order
+   of `core.Sources` (`TestCatalogsMatchSources`). A nil function is a capability it lacks.
+5. If a fix can pin its pages: its address in `core.EntryPage` and its readers in `pageReaders`.
+6. A subtest in `internal/artwork/live_test.go`, its row in `SECURITY.md`, the credit its terms ask for (Help tab,
+   `THIRD-PARTY-NOTICES.md`), and `docs/config.md`.
 
 ### A new outside address
-Any host the code names (a service, a link, an image) goes in `core.Hosts` (or `core.Sources`) and in `SECURITY.md` >
-Where it connects; `TestEveryHostIsListed` scans the code and the page and fails otherwise.
+Any host the code names (a service, a link, an image) goes in `core.Hosts` or `core.Sources` and in `SECURITY.md` > Where it
+connects. `TestEveryHostIsListed` scans the code and the page and fails otherwise.
 
 ## Testing
-`go test -count=1 ./...` runs nearly everything:
-- the parsers, artwork matching and activity builder against the golden data (tens of thousands of cases);
-- the engine against fakes: MPC-HC, mpv, VLC, Plex, Stremio, Jellyfin / Emby and Discord;
-- the whole program, built and driven end to end (not on Windows: `TestEndToEnd` and `TestEndToEndUpdateRollback`
-  skip there, and the Windows smoke test in CI covers them; they run on Linux and macOS, the rollback test on Linux only).
+`go test -count=1 ./...` runs nearly everything: the parsers and status builder against the golden data, the engine against
+fakes, and the whole program built and driven end to end (`TestEndToEnd` and `TestEndToEndUpdateRollback` skip on Windows,
+where the CI smoke test covers them). What CI adds is under [CI](#ci).
 
-What CI adds (the race detector, the lint checks, the smoke tests and the live jobs) is in [CI](#ci). How to
-run a copy or a real player without touching an installed setup: [Running the program safely](#running-the-program-safely).
-
-**Tests that tie texts to the code** (keep them passing; they fail when a doc falls behind):
-- `TestEverySettingIsDocumented` (`internal/store`): every setting has its row and default in [config.md](config.md).
-- `TestEverySettingHasAReach` and `TestSettingsReachWhatReadsThem` (`internal/engine`): every setting has a `reach`, and
-  the settings the cover finder, the watchers and the Discord login read make them again when they change.
-- `TestPlayersAreNamedEverywhere` (`internal/core`): the README's Players table, `how-it-works.md` and the page script
-  name every player in the player table (`icons.go`), except those read only through MPRIS (the exe description is
-  built from the table).
-- `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
-  page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
-- `TestPageScriptParses` (`internal/assets`): `node --check` on the script (`assets.JS`; skips without Node.js).
-- `TestPageBehaviour` (`internal/assets`): runs the script in a small fake DOM with a stubbed `fetch`
-  (`testdata/page_test.js`): the saver, the status sync, Text lines and Fix a match; it also runs the shared text-lines
-  table (`internal/core/testdata/lines.json`, which `TestExpandFollowsTheSharedTable` runs through the program's own
-  code), so the page's sample and the card fill a line alike. Skips without Node.js.
-- `TestPageBodiesDecode` (`cmd/mprp`): the json tags of each request type are the keys the page script sends to its
-  endpoint.
+**Tests that tie texts to the code** fail when a doc falls behind. Keep them passing.
+- `TestEverySettingIsDocumented` (`internal/store`): every setting has its row in [config.md](config.md).
+- `TestEverySettingHasAReach` and `TestSettingsReachWhatReadsThem` (`internal/engine`): see Settings changes.
+- `TestPlayersAreNamedEverywhere` (`internal/core`): the README's table, `how-it-works.md` and the page script name every player.
+- `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): `SECURITY.md` names every outside address.
+- `TestPageScriptParses` and `TestPageBehaviour` (`internal/assets`): run the page script with Node.js, and skip without it.
+- `TestPageBodiesDecode` (`cmd/mprp`): the request types' json tags are the keys the page sends.
 - `TestChangelog` (`cmd/mprp`): the newest changelog entry is the version in `main.go`.
-- `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in every Markdown file resolves (GitHub's
-  anchor rules; links to other websites are not followed).
+- `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in the Markdown files resolves.
 
 ### Structuring code
-Keep together what changes together. Split a file only when it holds two things a reader looks for by name, never to
-meet a size. Pass one struct instead of many positional values (`lineCtx` in `internal/core` carries what the status's
-lines and images share). No test or CI step counts lines.
+Keep together what changes together. Split a file only when it holds two things a reader looks for by name. Pass one struct
+instead of many positional values.
 
 ### Writing tests
-- A test that skips counts as passed, in CI too. Only the live tests must really run there: they go through `live_test`
-  (`tools/ci/lib.sh`), which fails when the test skips.
-- Engine and `discord` tests use a fake Discord (`pipe/pipetest`: a Unix socket on Linux and macOS, a named pipe on Windows) and the engine tests fake players (`players_test.go`,
-  `vlc_test.go`). Wait for state with the `eventually()` helper rather than reading it once.
-- The fake web servers (players, Plex, Stremio, Jellyfin, Kodi, catalogs) run on an in-memory network
-  (`memnet_test.go`; a test in a bubble has one of its own): start one with `newMemServer(t, h)`, not
-  `httptest.NewServer`, and the engine reaches it through the `Options.HTTPClient` that `newTestEngine` sets. Over
-  loopback TCP every closed connection holds a port for about two minutes, and a long run (`MPRP_CONVERGE_SEEDS=500`)
-  would use up Windows' ports. An address no fake listens on is refused, never dialled for real. Only `TestLivePlayer` uses loopback TCP; the program itself
-  runs with `Options.HTTPClient` unset, which these tests do not cover.
-- Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
-  through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
-  that file, never a test's checks. Unit tests of single functions (`fixes`, `picker`, `safego`) stay in package `engine`.
-- Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`
-  and `RetryAfter` shorten the other waits). So a test must never change a package variable.
-- An engine test whose fakes all live on the in-memory network runs on
-  `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
-  `discord.Client.Dial`), so its waits take no time and "nothing was sent for N" covers the same checks on every
-  machine. A test with subtests has the bubble inside each subtest (`t.Run` cannot be called in one). The tests that
-  need the real wire or the real clock (real pipes and sockets, resting) are named
-  in `bubble_test.go`. A fake must not block on a `sync.Mutex` a test holds: a bubble cannot move its clock past it.
-- In `cmd/mprp` the install tests run in a bubble the same way
-  (`inBubble`, `cmd/mprp/bubble_test.go`); the sign-in tests (fake servers on real sockets) and the hand-over tests
-  (a real second process) keep the real clock.
-- `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is
-  only asked when a test sets a password. On macOS a socket path may only be 104 bytes, so tests that listen on a socket make
-  a short folder under /tmp (`os.MkdirTemp("/tmp", ...)`) instead of `t.TempDir()`.
-- Run `go test -race` somewhere that supports it (Linux CI) after concurrency changes.
-- **Window script changes need the real page opened** ([how](#running-the-program-safely)): unit tests cover the
-  server side, `TestPageScriptParses` only catches a script that does not parse, and `TestPageBehaviour` checks a
-  few behaviours in a fake DOM, not the look.
+- A test that skips counts as passed. Live tests go through `live_test` (`tools/ci/lib.sh`), which fails when the test skips.
+- Engine and `discord` tests use a fake Discord (`pipe/pipetest`) and fake players. Wait with `eventually()`, never read
+  state once.
+- Fake web servers run on an in-memory network: use `newMemServer(t, h)`, not `httptest.NewServer`. Loopback TCP holds a
+  port for two minutes per closed connection, which exhausts Windows' ports in a long run.
+- Engine scenario tests are in package `engine_test` and reach inside only through `export_test.go`.
+- Engine tests run in parallel, so a test must never change a package variable.
+- A test whose fakes are all in memory runs on `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`), so waits take no
+  time. A fake must not block on a `sync.Mutex` a test holds.
+- `Options.Pipes` and `Options.MPRIS` keep real local players and the session bus out of tests.
+- A macOS socket path may be 104 bytes: tests that listen on one use a short folder (`os.MkdirTemp("/tmp", ...)`).
+- A change to the page script needs the real page opened ([how](#running-the-program-safely)). The tests catch a script that
+  does not parse and a few behaviours, not the look.
 
 ## CI
-A pull request runs `ci.yml`: the tests and the real program on Linux and Windows, and the lint checks. `weekly.yml` adds
-macOS, real players and real servers, on Mondays and by hand. **A change that touches macOS code or how a player is
-read** is not proven by the pull request's run: start `weekly.yml` on the branch (Actions > weekly > Run workflow) and
-read its logs. More, and what to do when a run fails: [maintaining.md > CI workflows](maintaining.md#ci-workflows).
+A pull request runs `ci.yml`: tests and the real program on Linux and Windows, and the lint checks. `weekly.yml` adds macOS,
+real players and real servers, on Mondays and by hand.
+
+**A change that touches macOS code or how a player is read** is not proven by the pull request's run. Start `weekly.yml` on
+the branch (Actions > weekly > Run workflow) and read its logs. More: [maintaining.md > CI workflows](maintaining.md#ci-workflows).
 
 ## Lessons
-Short rules learned on this project.
+Learned on this project.
 
 Testing:
-- **Fakes only answer what you thought of.** For a parse or lookup change, compare old and new on the real catalogs
-  before release: a `git clone --branch vX` copy of the last release, the same scratch test in both, a diff of the
-  outputs. Real titles stay in the scratch file; delete it after (and before any full test run).
-- **A hung test run:** if a test panics while it holds a fake's lock, the fake's deferred cleanup waits for that same
-  lock and never finishes, so the helper `eventually()` (which polls until a condition holds) waits forever. Kill the
-  run and run the new tests one at a time with `-timeout 40s -v` to find the one that panics.
-- A property test (one that checks a rule over many generated inputs) often fails first because the rule is stated
-  wrongly, not because the code is wrong: check the rule first.
-- Check the state a timing stands for, not the timing: wait with `eventually()` until the condition holds, instead of
-  reading the fake Discord and the engine one after the other (they are updated at slightly different moments, so the
-  second read can be stale).
-- One run's memory reading misleads (the garbage collector runs when it likes): compare several runs side by side.
-- `filepath.Base` does not split Windows paths (with backslashes) on Linux, so code that reads a player's file path
-  must not rely on it when the path came from a Windows player.
-- An apostrophe inside a single-quoted JavaScript string in the page script (`ui*.js`) ends the string early and breaks the whole
-  settings page (`TestPageScriptParses` catches it).
+- **Fakes only answer what you thought of.** For a parse or lookup change, compare old and new on the real catalogs: clone
+  the last release, run the same scratch test in both, diff the outputs. Delete the scratch file before a full test run.
+- **A hung test run:** a test that panics holding a fake's lock makes `eventually()` wait forever. Kill the run and run the
+  new tests one at a time with `-timeout 40s -v`.
+- A failing property test is often a wrongly stated rule, not wrong code.
+- `filepath.Base` does not split Windows paths on Linux.
+- An apostrophe inside a single-quoted string in `ui*.js` breaks the whole page (`TestPageScriptParses` catches it).
 
 Code:
-- When a delay or grace period is removed (for example the wait before the first update check), grep for what other
-  code relied on it: the first poll of the players, a page that is still loading, tests that expect "no update yet".
-- A feature that reads an operating-system record (for example the Windows record of which program captures the
-  screen) must first check that the record is still written today: look at the newest entry's date.
-- Before deciding something cannot be done, look one layer down: Discord does not say which window is being shared,
-  but the operating system knew. Ask what the system records about it.
-- An asset key the Discord application does not hold is dropped silently. The application's assets are public at
-  `https://discord.com/api/v10/oauth2/applications/<id>/assets`: check there before relying on a key.
-
-Catalogs and episodes:
-- Check an episode-title bug against a source that gives explicit episode numbers (Wikipedia's episode lists). When
-  counting entries in a recorded response, parse the JSON lines; counting them with `grep` miscounts.
-- The golden season data (the recorded season lists of the catalogs) pins two rules: the earliest entry wins, and a
-  "Part" counts as its number. It also pins that a file name with `[ii part]` (the roman numeral "ii" and "part", as
-  anime releases write a season) gets no season mark. New season rules must be narrow additions in `pickSeasonEntry`
-  (the function that picks a catalog's season entry), checked against that data.
+- When you remove a delay, grep for what relied on it: the first poll, a page still loading, tests that expect "no update yet".
+- Before building on an operating-system record, check that it is still written: look at the newest entry's date.
+- Before deciding something cannot be done, look one layer down. Discord does not say which window is shared, but the
+  operating system knew.
+- An asset key the Discord application does not hold is dropped silently. The assets are public at
+  `https://discord.com/api/v10/oauth2/applications/<id>/assets`.
+- Check an episode-title bug against a source with explicit episode numbers (Wikipedia's lists). The golden season data pins
+  that the earliest entry wins and that a "Part" counts as its number. New season rules are narrow additions in
+  `pickSeasonEntry`, checked against it.
 
 Working practice:
-- **Before building a sketched feature, check that it can do something for the user, and say its limits first.** For
-  example, Discord's status only goes through the local Discord app, so a "keep following Plex while Discord is
-  closed" switch would change nothing on any profile.
-- **A narrow test someone sanctioned** ("read-only, no setting changes") stays inside it, and its unavoidable side
-  effects (recent-files lists, titles visible to friends on Discord) are named before it starts.
-- **Commit after every coherent step.** A power loss once zero-filled the one file that had uncommitted edits; git's
-  objects were fine. `git fsck --full` plus a scan for zero-filled text files is the damage check.
-- **In a verify-then-commit command chain, never put `;` before the commit**: a failing check must stop it.
-- **`git config` run inside a `git worktree` writes the shared `.git/config`** (it once switched the main checkout off
-  `autocrlf`). Use `git -c key=value` per command, or a separate clone.
-- **Two people or agents on one checkout commit only their own paths** (`git commit -- <path>`), never `git add -A`.
+- **Before building a sketched feature, check that it can do something for the user.** A "keep following Plex while Discord
+  is closed" switch would change nothing, because the status only goes through the Discord app.
+- A narrow test someone sanctioned stays inside it, and its side effects are named before it starts.
+- **Commit after every coherent step.** A power loss once zero-filled the one file with uncommitted edits.
+- In a verify-then-commit chain, never put `;` before the commit.
+- `git config` inside a worktree writes the shared `.git/config`. Use `git -c key=value`.
+- Two agents on one checkout commit only their own paths (`git commit -- <path>`), never `git add -A`.

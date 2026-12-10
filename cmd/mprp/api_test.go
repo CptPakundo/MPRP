@@ -40,8 +40,14 @@ func TestEveryWindowCallHasAHandler(t *testing.T) {
 	}
 }
 
-// The changelog's newest entry is this version (a release cannot ship without one), the entries run newest first,
-// and every line is short.
+const (
+	changelogMaxLines = 6
+	changelogMaxChars = 80
+	changelogMinChars = 10
+)
+
+// The changelog's newest entry is this version (a release cannot ship without one) and the entries run newest first.
+// The limits keep it short for a user who reads it once after an update: six lines a version, 80 characters a line.
 func TestChangelog(t *testing.T) {
 	var log []struct {
 		Version string   `json:"version"`
@@ -56,14 +62,14 @@ func TestChangelog(t *testing.T) {
 	}
 	date := regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 	for i, v := range log {
-		if !date.MatchString(v.Date) || len(v.Items) == 0 {
+		if !date.MatchString(v.Date) || len(v.Items) == 0 || len(v.Items) > changelogMaxLines {
 			t.Errorf("%s: date %q, %d items", v.Version, v.Date, len(v.Items))
 		}
 		if i > 0 && (updater.Compare(v.Version, log[i-1].Version) >= 0 || v.Date > log[i-1].Date) {
 			t.Errorf("%s comes after %s: newest first", v.Version, log[i-1].Version)
 		}
 		for _, it := range v.Items {
-			if n := utf8.RuneCountInString(it); n < 10 || n > 130 {
+			if n := utf8.RuneCountInString(it); n < changelogMinChars || n > changelogMaxChars {
 				t.Errorf("%s: %d characters, keep it short: %q", v.Version, n, it)
 			}
 		}
