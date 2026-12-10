@@ -55,6 +55,8 @@ type session struct {
 	} `json:"PlayState"`
 }
 
+func (s *session) rank() int { return remote.Rank(s.PlayState.IsPaused, s.NowPlayingItem.Song() != nil) }
+
 func (w *Watcher) product() string {
 	if w.Product != "" {
 		return w.Product
@@ -63,7 +65,7 @@ func (w *Watcher) product() string {
 }
 
 // Now is what the user plays on the server: nil while the server does not answer, an Info with State -1 when nothing
-// of theirs plays, else the video.
+// of theirs plays, else the video or song.
 func (w *Watcher) Now() *core.Info {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -85,6 +87,7 @@ func (w *Watcher) Now() *core.Info {
 	if p.item.Path != "" {
 		in.Where = []string{p.item.Path}
 	}
+	in.Song = p.item.Song()
 	return in
 }
 
@@ -182,17 +185,14 @@ func (w *Watcher) poll(ctx context.Context) error {
 	bestAt := time.Time{}
 	for i := range list {
 		s := &list[i]
-		if s.NowPlayingItem == nil || !s.NowPlayingItem.IsVideo() || !sameID(s.UserID, w.UserID) {
+		if s.NowPlayingItem == nil || !s.NowPlayingItem.IsVideo() && s.NowPlayingItem.Song() == nil || !sameID(s.UserID, w.UserID) {
 			continue
 		}
 		at, _ := time.Parse(time.RFC3339Nano, s.LastPlaybackCheckIn)
 		if !s.PlayState.IsPaused && !at.IsZero() && !date.IsZero() && date.Sub(at) > staleAfter {
 			continue // a player that went away without saying so: playing players report every few seconds
 		}
-		switch {
-		case best == nil,
-			best.PlayState.IsPaused && !s.PlayState.IsPaused,                    // one playing beats one paused
-			best.PlayState.IsPaused == s.PlayState.IsPaused && at.After(bestAt): // then the most recent report
+		if best == nil || s.rank() > best.rank() || s.rank() == best.rank() && at.After(bestAt) {
 			best, bestAt = s, at
 		}
 	}

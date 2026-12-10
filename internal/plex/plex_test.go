@@ -11,6 +11,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 func ip(n int) *int { return &n }
@@ -35,6 +37,18 @@ func TestItemName(t *testing.T) {
 	for _, c := range cases {
 		if got := c.it.Name(); got != c.want {
 			t.Errorf("%+v: %q want %q", c.it, got, c.want)
+		}
+	}
+	for _, c := range []struct {
+		it   Item
+		want *core.Song
+	}{
+		{Item{Type: "track", Title: "Sample Song", GrandparentTitle: "Sample Band", ParentTitle: "Sample Album"}, &core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"}},
+		{Item{Type: "track", Title: "Sample Song", GrandparentTitle: "Various Artists", OriginalTitle: "Sample Band", ParentTitle: "Sample Album"}, &core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"}},
+		{Item{Type: "movie", Title: "Sample Movie", OriginalTitle: "Sample Film"}, nil},
+	} {
+		if got := c.it.Song(); (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
+			t.Errorf("%+v: %+v want %+v", c.it, got, c.want)
 		}
 	}
 	for typ, want := range map[string]bool{"movie": true, "episode": true, "clip": true, "track": false, "photo": false, "": false} {
@@ -149,7 +163,8 @@ func newFakePMS(t *testing.T, id, token string) *fakePMS {
 	meta := map[string]string{
 		"101": `{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"101","key":"/library/metadata/101","type":"episode","title":"The Pilot","grandparentTitle":"Sample Show","parentIndex":1,"index":2,"year":2019,"duration":1500000}]}}`,
 		"102": `{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"102","key":"/library/metadata/102","type":"movie","title":"Sample Movie","year":2020,"duration":6000000}]}}`,
-		"103": `{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"103","key":"/library/metadata/103","type":"track","title":"Sample Song","grandparentTitle":"Sample Band","duration":200000}]}}`,
+		"103": `{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"103","key":"/library/metadata/103","type":"track","title":"Sample Song","grandparentTitle":"Sample Band","parentTitle":"Sample Album","duration":200000}]}}`,
+		"104": `{"MediaContainer":{"size":1,"Metadata":[{"ratingKey":"104","key":"/library/metadata/104","type":"photo","title":"Sample Photo"}]}}`,
 	}
 	f.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if f.token != "" && r.Header.Get("X-Plex-Token") != f.token && r.URL.Path != "/identity" { // a real server answers /identity to anyone
@@ -262,10 +277,18 @@ func TestWatcherSharedServer(t *testing.T) {
 	// a second player starts something: the playing one wins over the paused one
 	pms.events <- playing("player-2", "102", 1000, "playing")
 	eventually(t, "movie", func() bool { return w.Now().File == "Sample Movie (2020)" })
-	// music is never "Watching"
+	// a song that plays wins over a paused video, not over one that plays, whoever reported last; a photo is not shown
 	pms.events <- playing("player-2", "103", 0, "playing")
-	eventually(t, "music skipped", func() bool { return w.Now().File == "Sample Show - S01E02 - The Pilot" })
-	pms.events <- playing("player-2", "103", 0, "stopped")
+	eventually(t, "the song", func() bool { s := w.Now().Song; return s != nil && *s == core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"} })
+	pms.events <- playing("player-1", "101", 70000, "playing")
+	advance(time.Second)
+	pms.events <- playing("player-2", "103", 5000, "playing")
+	eventually(t, "the video", func() bool { in := w.Now(); return in.Song == nil && in.File == "Sample Show - S01E02 - The Pilot" })
+	pms.events <- playing("player-1", "101", 70000, "paused")
+	eventually(t, "the song again", func() bool { return w.Now().Song != nil })
+	pms.events <- playing("player-2", "104", 0, "playing")
+	eventually(t, "the photo skipped", func() bool { return w.Now().File == "Sample Show - S01E02 - The Pilot" })
+	pms.events <- playing("player-2", "104", 0, "stopped")
 	pms.events <- playing("player-1", "101", 70000, "stopped")
 	eventually(t, "stopped", func() bool { in := w.Now(); return in != nil && in.State == -1 })
 	// metadata is asked once per title

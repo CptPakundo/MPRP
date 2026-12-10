@@ -12,6 +12,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 const me = "6c8f0a0b1c2d4e5f8a9b0c1d2e3f4a5b" // Jellyfin writes ids without dashes
@@ -223,6 +225,20 @@ func TestFileName(t *testing.T) {
 			t.Errorf("%+v: got %q want %q", c.it, got, c.want)
 		}
 	}
+	for _, c := range []struct {
+		it   Item
+		want *core.Song
+	}{
+		{Item{Type: "Audio", MediaType: "Audio", Name: "Sample Song", Artists: []string{"Artist One", "Artist Two"}, AlbumArtist: "Sample Band", Album: "Sample Album"}, &core.Song{Title: "Sample Song", Artist: "Artist One, Artist Two", Album: "Sample Album"}},
+		{Item{Type: "AudioBook", Name: "Sample Chapter", AlbumArtist: "Sample Author", Album: "Sample Book"}, &core.Song{Title: "Sample Chapter", Artist: "Sample Author", Album: "Sample Book"}},
+		{Item{Type: "TvChannel", MediaType: "Audio", Name: "Sample Radio"}, &core.Song{Title: "Sample Radio"}},
+		{Item{Type: "TvChannel", MediaType: "Video", Name: "Sample Channel"}, nil},
+		{Item{Type: "Movie", Name: "Sample Movie"}, nil},
+	} {
+		if got := c.it.Song(); (got == nil) != (c.want == nil) || got != nil && *got != *c.want {
+			t.Errorf("%+v: %+v want %+v", c.it, got, c.want)
+		}
+	}
 	if (&Item{Type: "Audio", MediaType: "Audio"}).IsVideo() || !(&Item{Type: "Episode"}).IsVideo() || !(&Item{Type: "Something", MediaType: "Video"}).IsVideo() {
 		t.Fatal("IsVideo")
 	}
@@ -236,7 +252,7 @@ func sessionsJSON(checkIn time.Time, paused bool) string {
  {"PlayState":{"PositionTicks":100000000,"IsPaused":false},"Id":"s1","UserId":"99990a0b1c2d4e5f8a9b0c1d2e3f4a5b","UserName":"other","Client":"Jellyfin Web","LastPlaybackCheckIn":"%[1]s",
   "NowPlayingItem":{"Name":"Other Movie","Id":"i1","Type":"Movie","MediaType":"Video","ProductionYear":2019,"RunTimeTicks":60000000000}},
  {"PlayState":{"PositionTicks":50000000,"IsPaused":false},"Id":"s2","UserId":"%[2]s","Client":"Jellyfin Web","LastPlaybackCheckIn":"%[1]s",
-  "NowPlayingItem":{"Name":"Sample Song","Id":"i2","Type":"Audio","MediaType":"Audio","RunTimeTicks":2000000000}},
+  "NowPlayingItem":{"Name":"Sample Song","Id":"i2","Type":"Audio","MediaType":"Audio","Artists":["Sample Artist"],"Album":"Sample Album","RunTimeTicks":2000000000}},
  {"PlayState":{"PositionTicks":200000000,"IsPaused":true},"Id":"s3","UserId":"%[2]s","Client":"Jellyfin Android TV","LastPlaybackCheckIn":"%[1]s",
   "NowPlayingItem":{"Name":"Sample Movie","Id":"i3","Type":"Movie","MediaType":"Video","ProductionYear":2020,"RunTimeTicks":72000000000}},
  {"PlayState":{"PositionTicks":6000000000,"IsPaused":%[3]t},"Id":"s4","UserId":"%[2]s","Client":"Jellyfin Web","LastPlaybackCheckIn":"%[1]s",
@@ -273,8 +289,20 @@ func TestWatcherFollowsTheUsersPlayback(t *testing.T) {
 		t.Fatalf("and on with the clock: %d", in.Position)
 	}
 
-	// paused: the paused movie and the paused episode; the most recent report wins, and the time stands still
+	// the episode paused: the user's song, which plays, wins over it and over the paused movie
 	f.set(func(f *fakeServer) { f.sessions = sessionsJSON(now.Add(time.Hour), true) })
+	if err := w.poll(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if in := w.Now(); in == nil || in.Song == nil || *in.Song != (core.Song{Title: "Sample Song", Artist: "Sample Artist", Album: "Sample Album"}) || in.State != 2 {
+		t.Fatalf("the song: %+v", in)
+	}
+
+	// a photo instead of the song is not shown. The paused movie and the paused episode are left: the most recent report
+	// wins, and the time stands still
+	f.set(func(f *fakeServer) {
+		f.sessions = strings.ReplaceAll(sessionsJSON(now.Add(time.Hour), true), `"Type":"Audio","MediaType":"Audio"`, `"Type":"Photo","MediaType":"Photo"`)
+	})
 	if err := w.poll(context.Background()); err != nil {
 		t.Fatal(err)
 	}

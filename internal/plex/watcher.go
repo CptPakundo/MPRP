@@ -45,7 +45,7 @@ const (
 const (
 	mineUnknown  = 0  // the session list does not have it yet
 	mineYes      = 1  // the user's own
-	mineNotYours = -1 // someone else's, or not a video
+	mineNotYours = -1 // someone else's, or neither a video nor a song
 )
 
 // Watcher follows one server's play notifications (Server-Sent Events from /:/eventsource/notifications) and knows
@@ -78,6 +78,8 @@ type playback struct {
 	item      *Item
 }
 
+func (p *playback) rank() int { return remote.Rank(p.state == "paused", p.item.Song() != nil) }
+
 type notification struct {
 	ClientIdentifier string `json:"clientIdentifier"`
 	SessionKey       string `json:"sessionKey"`
@@ -88,7 +90,7 @@ type notification struct {
 }
 
 // Now is what the user plays on the server: nil while the server is not followed, an Info with State -1 when nothing
-// of theirs is playing, else the video (one playing beats one paused; the most recent report wins).
+// of theirs is playing, else the video or song (remote.Rank; of two alike the most recent report wins).
 func (w *Watcher) Now() *core.Info {
 	w.mu.Lock()
 	defer w.mu.Unlock()
@@ -105,13 +107,7 @@ func (w *Watcher) Now() *core.Info {
 		if p.item == nil || p.mine == mineNotYours || (w.owned && p.mine == mineUnknown) {
 			continue
 		}
-		if best == nil {
-			best = p
-		} else if pp, bp := p.state != "paused", best.state != "paused"; pp != bp {
-			if pp {
-				best = p
-			}
-		} else if p.at.After(best.at) {
+		if best == nil || p.rank() > best.rank() || p.rank() == best.rank() && p.at.After(best.at) {
 			best = p
 		}
 	}
@@ -128,7 +124,7 @@ func (w *Watcher) Now() *core.Info {
 	}
 	dur := best.item.Duration
 	in := core.NewInfo(best.item.Name(), "", "", state, remote.Position(best.offset, elapsed, dur), dur, 1)
-	in.Where = best.item.Where()
+	in.Where, in.Song = best.item.Where(), best.item.Song()
 	return in
 }
 
@@ -221,8 +217,8 @@ func (w *Watcher) take(ctx context.Context, n notification) {
 	}
 	w.mu.Lock()
 	if q := w.players[id]; q == p {
-		if !item.IsVideo() {
-			p.mine = mineNotYours // music and photos are not "Watching"
+		if !item.IsVideo() && item.Song() == nil {
+			p.mine = mineNotYours // photos are not shown
 		} else if needOwner || p.mine == mineUnknown {
 			p.mine = mine
 		}

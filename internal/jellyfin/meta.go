@@ -19,6 +19,23 @@ type Item struct {
 	ProductionYear    int    `json:"ProductionYear"`
 	RunTimeTicks      int64  `json:"RunTimeTicks"` // 100 ns
 	Path              string `json:"Path"`         // the file on the server, when it says (for the Never show list only)
+	// of a song
+	Album       string   `json:"Album"`
+	Artists     []string `json:"Artists"`
+	AlbumArtist string   `json:"AlbumArtist"`
+}
+
+// Song is what a song, an audiobook or a radio channel says about itself, nil for anything else.
+func (it *Item) Song() *core.Song {
+	if it.MediaType != "Audio" && it.Type != "Audio" && it.Type != "AudioBook" {
+		return nil
+	}
+	artists := it.Artists
+	if len(artists) == 0 {
+		artists = []string{it.AlbumArtist}
+	}
+	song := core.NewSong(it.Name, artists, it.Album)
+	return &song
 }
 
 // IsVideo tells video apart from music, audiobooks and photos, which are never shown as "Watching".
