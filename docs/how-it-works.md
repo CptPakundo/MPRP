@@ -52,6 +52,8 @@ Ogg Vorbis, Opus and M4A). Without useful tags, or in another format, it shows t
 for a moment first. If you have entries under **Never show these files**, nothing shows until the tags are read, and a drive
 that does not answer also holds back the songs after it. Kodi's songs and radio show what Kodi says is playing.
 
+Songs from Plex, Jellyfin and Emby show what the server says, from any of your devices, so also music you play on your phone.
+
 Nothing is looked up online, so a song has no cover. With the title hidden it reads "Listening to music". A video playing
 in another player comes first. To keep songs off Discord, switch off **Show songs** (Privacy tab).
 
@@ -223,8 +225,8 @@ from applications on other systems".
 2. MPRP follows your server. To use another, choose it under the button. Set **Plex server address** only when this
    computer can't reach the server at the addresses plex.tv lists.
 
-It reads only titles, episode numbers and the position of what you play, on any of your devices. On your own server only
-your own playback shows. Music and photos never do.
+It reads only titles, episode numbers, a song's artist and album, and the position of what you play, on any of your devices.
+On your own server only your own playback shows. Photos never do.
 
 **Sign out** ends the sign-in at plex.tv. MPRP may stay listed on Plex's *Authorized Devices* page: delete its entry there.
 
@@ -242,7 +244,7 @@ within about that time, and a pause or stop takes the status down. **Sign out** 
 3. Emby, or Jellyfin with Quick Connect off: the window asks for your user name and password. The password goes to your own
    server once and is never stored.
 
-MPRP asks the server every 5 seconds. Only your own sessions count. Music, audiobooks and photos are skipped.
+MPRP asks the server every 5 seconds. Only your own sessions count, [songs](#music) and audiobooks too. Photos are skipped.
 **Sign out** ends the session on the server.
 
 ## Resting while Discord is closed

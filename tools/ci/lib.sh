@@ -11,6 +11,13 @@ ci_video() {
     -c:v libx264 -preset ultrafast -c:a aac -shortest "$1"
 }
 
+# ci_song PATH WORD: writes a generated song of five minutes at PATH (its folder is made), tagged "WORD Song" by "WORD
+# Artist" from "WORD Album".
+ci_song() {
+  mkdir -p "$(dirname "$1")"
+  ffmpeg -loglevel error -f lavfi -i "sine=duration=300" -metadata title="$2 Song" -metadata artist="$2 Artist" -metadata album="$2 Album" "$1"
+}
+
 # live_test NAME PACKAGE: runs one live test and fails unless it ran and passed. (A live test that is not set up skips,
 # and go test counts a skip as a pass.)
 live_test() {

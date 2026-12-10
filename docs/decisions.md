@@ -21,9 +21,9 @@ What the program leaves out is under [Not goals](roadmap.md#not-goals). Open que
   *Why:* the status only reaches your profile through the Discord app, so a switch would do nothing.
 - **The status clears after 30 minutes of pause** by default; adjustable, 0 is never.
   *Why:* a forgotten paused video should not show for hours, and a short break should not clear it.
-- **Music shows as "Listening to"** with title, artist and album from the file's own tags, else the file name. It is never
-  looked up or counted (2026-12-10).
-  *Why:* the catalogs are for films and shows, and the tags are already on this computer.
+- **Music shows as "Listening to"** with title, artist and album from the file's own tags or the server (Plex, Jellyfin,
+  Emby), else the file name. It is never looked up or counted (2026-12-10).
+  *Why:* the catalogs are for films and shows, and the tags are already there.
 - **Many catalogs, on purpose,** each with its own switch. A catalog is removed only when it stops answering for good.
   *Why:* no single catalog has every title, and a slow service must not leave a title without a cover.
   Jikan (MyAnimeList) is gone, because its public API closed on 2026-10-01.

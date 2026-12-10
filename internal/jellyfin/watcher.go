@@ -55,7 +55,9 @@ type session struct {
 	} `json:"PlayState"`
 }
 
-func (s *session) rank() int { return remote.Rank(s.PlayState.IsPaused, s.NowPlayingItem.Song() != nil) }
+func (s *session) rank() int {
+	return remote.Rank(s.PlayState.IsPaused, s.NowPlayingItem.Song() != nil)
+}
 
 func (w *Watcher) product() string {
 	if w.Product != "" {

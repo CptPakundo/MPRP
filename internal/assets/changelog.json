@@ -1,7 +1,7 @@
 [
   {"version": "0.9.70", "date": "2026-12-10", "items": [
     "🎬 Cleaner titles: ads go, and EXTENDED or UNCUT no longer hides the year.",
-    "🎵 Songs and audiobooks show title, artist and album. You can turn them off.",
+    "🎵 Songs show artist and album, in Plex, Jellyfin and Emby too. Can be off.",
     "🙈 Never show these files also checks song tags, and reads dots as spaces.",
     "🪟 The settings window is shorter and says when nothing is shown yet.",
     "🗑️ Jikan is gone, because its public service closed.",

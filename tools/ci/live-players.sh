@@ -47,7 +47,7 @@ stop_last
 
 # a song in mpv, shown by the tags in its file (both systems)
 song="$work/01 - Track.mp3"
-ffmpeg -loglevel error -f lavfi -i "sine=duration=60" -metadata title="Sample Song" -metadata artist="Sample Artist" "$song"
+ci_song "$song" Sample
 mpv --no-config --vo=null --ao=null --loop-file=inf --input-ipc-server="$tmp/mpvsocket" "$song" > /dev/null 2>&1 &
 pid=$!
 wait_socket "$tmp/mpvsocket"
