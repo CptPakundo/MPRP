@@ -41,7 +41,7 @@ progress bar that keeps up.
 - ✏️ **Text lines your way**, and links to the title's page.
 - 📡 **On your streams**: Discord says "Streaming Sample Show" while you share your screen on Windows.
 - 🎵 **Songs too**: "Listening to", with the artist and album.
-- 🔒 **Private by design**: hide titles or folders, or turn all lookups off.
+- 🔒 **Private by design**: hide titles, folders or songs, or turn all lookups off.
 - 🪶 **Small**: one file of about 10 MB, nothing to install, and it updates itself (macOS: a download link).
 
 ## 🚀 Getting started
