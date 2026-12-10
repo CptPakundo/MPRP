@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
@@ -140,20 +139,7 @@ func (c *Client) CheckKeyPin(ctx context.Context, p *Pin, k *DeviceKey) (string,
 	if err != nil {
 		return "", err
 	}
-	var r struct {
-		AuthToken *string `json:"authToken"`
-	}
-	status, err := c.send(ctx, "GET", fmt.Sprintf("%s/api/v2/pins/%d?deviceJWT=%s", c.resources(), p.ID, url.QueryEscape(jwt)), "", nil, &r)
-	if status == http.StatusNotFound {
-		return "", ErrPinExpired
-	}
-	if err != nil {
-		return "", err
-	}
-	if r.AuthToken == nil {
-		return "", nil
-	}
-	return *r.AuthToken, nil
+	return c.pinToken(ctx, fmt.Sprintf("%s/api/v2/pins/%d?deviceJWT=%s", c.resources(), p.ID, url.QueryEscape(jwt)))
 }
 
 // Refresh trades a signed nonce for a new token. It works before and after the old one ran out.

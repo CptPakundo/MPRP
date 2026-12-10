@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -55,7 +56,9 @@ func socketPaths(address string) []string {
 		}
 		for _, kv := range strings.Split(params, ",") {
 			k, v, _ := strings.Cut(kv, "=")
-			v = unescape(v)
+			if plain, err := url.PathUnescape(v); err == nil {
+				v = plain
+			}
 			switch k {
 			case "path":
 				out = append(out, v)
@@ -65,25 +68,6 @@ func socketPaths(address string) []string {
 		}
 	}
 	return out
-}
-
-// unescape decodes the %xx escapes of an address value.
-func unescape(s string) string {
-	if !strings.Contains(s, "%") {
-		return s
-	}
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		if s[i] == '%' && i+2 < len(s) {
-			if n, err := strconv.ParseUint(s[i+1:i+3], 16, 8); err == nil {
-				b.WriteByte(byte(n))
-				i += 2
-				continue
-			}
-		}
-		b.WriteByte(s[i])
-	}
-	return b.String()
 }
 
 // Conn is a connection to a bus. Calls are made one at a time, unless Receive reads the connection in the background.

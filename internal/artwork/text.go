@@ -78,7 +78,7 @@ func normTitle(s string) string {
 }
 
 // plain: Latin diacritics only (é -> e). Leaves Hebrew points and Japanese dakuten alone.
-func plain(s string) string { return jsre.NFC(jsre.StripAccents(s)) }
+func plain(s string) string { return jsre.Compose(jsre.StripAccents(s)) }
 
 func words(s string) []string {
 	var out []string

@@ -5,17 +5,19 @@ import (
 	"unicode"
 )
 
+func isASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 0x80 {
+			return false
+		}
+	}
+	return true
+}
+
 // NFD is s.normalize("NFD"): canonical decomposition (so "é" becomes "e" + U+0301). Combining marks are not
 // re-ordered, which only matters for strings stacking several marks of different classes.
 func NFD(s string) string {
-	ascii := true
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			ascii = false
-			break
-		}
-	}
-	if ascii {
+	if isASCII(s) {
 		return s
 	}
 	var b strings.Builder
@@ -56,14 +58,7 @@ func StripAccents(s string) string {
 // ToLower is String.prototype.toLowerCase: Go's simple mapping plus the two context rules that differ
 // (a final capital sigma becomes ς; İ becomes i + U+0307).
 func ToLower(s string) string {
-	ascii := true
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			ascii = false
-			break
-		}
-	}
-	if ascii {
+	if isASCII(s) {
 		return strings.ToLower(s)
 	}
 	rs := []rune(s)
@@ -85,22 +80,14 @@ func ToLower(s string) string {
 	return b.String()
 }
 
-// NFC is s.normalize("NFC") for the text this program handles: it decomposes, then recomposes each base letter with
-// the mark that directly follows it (marks stacked in unusual orders are not re-ordered first).
-func NFC(s string) string {
-	ascii := true
-	for i := 0; i < len(s); i++ {
-		if s[i] >= 0x80 {
-			ascii = false
-			break
-		}
-	}
-	if ascii {
+// Compose puts back together what StripAccents took apart besides accents: Korean syllables, Japanese letters with a
+// voicing mark and the like (s.normalize("NFC") for text without accents).
+func Compose(s string) string {
+	if isASCII(s) {
 		return s
 	}
-	in := []rune(NFD(s))
-	out := make([]rune, 0, len(in))
-	for _, r := range in {
+	var out []rune
+	for _, r := range s {
 		if n := len(out); n > 0 {
 			p := out[n-1]
 			if c, ok := nfcPairs[[2]rune{p, r}]; ok {

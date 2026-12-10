@@ -244,7 +244,7 @@ func (r *Regexp) behindOK(before string) bool {
 	return r.behind.MatchString(string(prev)) != r.notBe
 }
 
-// Index is where the match starts: a byte offset, for slicing the text.
+// Index is where the match starts: a byte offset, for slicing the text (valid UTF-8, as text from JSON is).
 func (m *Match) Index() int { return m.loc[0] }
 
 // Has reports whether group n took part in the match.
