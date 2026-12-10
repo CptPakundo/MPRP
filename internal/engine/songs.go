@@ -44,14 +44,14 @@ func (s *songReader) get(ctx context.Context, path string) *core.Song {
 		read = songtags.Read
 	}
 	go func() {
-		song := read(path)
+		defer close(done)
+		song := readSafely(read, path)
 		s.mu.Lock()
 		s.busy = false
 		if s.path == path {
 			s.song = &song
 		}
 		s.mu.Unlock()
-		close(done)
 	}()
 	s.mu.Unlock()
 	select {
@@ -67,6 +67,17 @@ func (s *songReader) get(ctx context.Context, path string) *core.Song {
 	return s.song
 }
 
+// readSafely reads the tags of one file. A file that makes the reader panic has no tags: off the check loop nothing else
+// catches a panic, and it would end the program.
+func readSafely(read func(string) core.Song, path string) (song core.Song) {
+	defer func() {
+		if recover() != nil {
+			song = core.Song{}
+		}
+	}()
+	return read(path)
+}
+
 // songPath is where the tags of the song that plays are, "" when this computer cannot know: the player's folder must
 // be known and the path whole.
 func songPath(info *core.Info) string {
@@ -77,10 +88,10 @@ func songPath(info *core.Info) string {
 	return path
 }
 
-// withSong gives info the words of its song file when the player gave none and the file is not on the Never show list
-// by its name (a listed file is never opened). The check goes on with info itself when the words are not ready.
-func (e *Engine) withSong(ctx context.Context, info *core.Info, entries []string) *core.Info {
-	if info.Song != nil || !info.IsSong() || listed(info, entries) {
+// withSong gives info the words of its song file when the player gave none. The check goes on with info itself when the
+// words are not ready.
+func (e *Engine) withSong(ctx context.Context, info *core.Info) *core.Info {
+	if info.Song != nil || !info.IsSong() {
 		return info
 	}
 	path := songPath(info)

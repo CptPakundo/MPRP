@@ -1,6 +1,7 @@
 package core
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -31,20 +32,23 @@ func NewSong(title string, artists []string, album string) Song {
 	return Song{Title: songText(title), Artist: songText(strings.Join(names, ", ")), Album: songText(album)}
 }
 
+// reAddrInText is a web address anywhere in a text ("Live (https://...)").
+var reAddrInText = regexp.MustCompile(`(?i)[a-z][a-z0-9+.-]*://\S+`)
+
 func songText(s string) string {
 	if !utf8.ValidString(s) {
 		return ""
 	}
-	words := strings.FieldsFunc(s, func(r rune) bool {
-		// direction marks and the byte order mark are no text: they only turn a title around or hide in it
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError || r == 0xFEFF || unicode.Is(unicode.Bidi_Control, r)
-	})
-	for i, w := range words {
-		if strings.Contains(w, "://") {
-			words[i] = StreamAddress(w) // no sign-in or key of an address goes out
+	s = strings.Map(func(r rune) rune {
+		if r == 0xFEFF || unicode.Is(unicode.Bidi_Control, r) {
+			return -1 // the byte order mark and direction marks are no text: they only turn a title around or hide in it
 		}
-	}
-	s = strings.Join(words, " ")
+		return r
+	}, s)
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError
+	}), " ")
+	s = reAddrInText.ReplaceAllStringFunc(s, StreamAddress) // no sign-in or key of an address goes out
 	if len(s) > maxSongText {
 		cut := maxSongText
 		for !utf8.RuneStart(s[cut]) {
