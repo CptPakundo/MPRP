@@ -8,14 +8,25 @@ import (
 
 // ---- release-name parsing ------------------------------------------------------------
 
+// editionWords name a version of a film or show, not how the file was made. They end the name like a technical tag,
+// unless a year or an episode follows them ("Title EXTENDED 2020 1080p", "Show UNCUT S01E02"): see technicalCut.
+const editionWords = `extended|unrated|uncut|uncensored|remastered|dubbed|subbed|vostfr|imax|criterion|theatrical`
+
 var strongRe = re(`^(?:`+strings.Join([]string{
 	`(?:360|480|576|720|1080|1440|2160|4320)[pi]`, `[248]k`, `uhd`, `\d{3,4}x\d{3,4}`,
 	`bluray|bdrip|brrip|bdremux|remux|web-dl|webdl|webrip|web-rip|hdtv|pdtv|dvdrip|dvdscr|dvd5|dvd9|dvdr|bdmv|hddvd|r5|hdrip|hdcam|hdts|telesync|camrip|vhsrip|tvrip|satrip|uhdrip|webhd`,
 	`x26[45]|h26[45]|hevc|avc|xvid|divx|av1|vp9|10bits?|8bits?|hi10p?|hi444p?`,
 	`aac\d?(?:\.\d)?|mp3|opus|ac3|eac3|e-ac-3|dts(?:-hd|-x|-es)?|truehd|flac|atmos|lpcm|ddp?\+?\d?(?:\.\d)?`,
 	`hdr(?:10(?:\+|plus)?)?|dovi|hlg|sdr`,
-	`stabili[sz]ed|upscaled|deinterlaced|uncensored|dcp|pcm(?:\d(?:\.\d)?)?|readnfo|repack|proper|extended|unrated|uncut|remastered|dubbed|subbed|multi|multisub|engsub|hardsub|softsub|dualaudio|imax|criterion|theatrical|rerip`,
+	`stabili[sz]ed|upscaled|deinterlaced|dcp|pcm(?:\d(?:\.\d)?)?|readnfo|repack|proper|multi|multisub|engsub|hardsub|softsub|dualaudio|rerip`,
+	editionWords,
 }, "|")+`)$`, "i")
+
+// editionRe is one edition word; editionSuffixRe the word that may follow it ("Extended Cut", "Remastered Edition").
+var (
+	editionRe       = re(`^(?:`+editionWords+`)$`, "i")
+	editionSuffixRe = re(`^(?:cut|edition|version)$`, "i")
+)
 
 // Ambiguous words are only junk when they sit right before a strong marker ("AMZN WEB-DL").
 var ambiguousRe = re(`^(?:web|dvd|bd|hd|dv|amzn|nf|dsnp|hulu|hmax|atvp|pcok|cr|[1-9]\.[01])$`, "i")
@@ -266,11 +277,41 @@ func smartTokens(base string, cfg *Config) []string {
 	return splitFilter(s, " ")
 }
 
+// editionBeforeMarker is how many tokens from i on are an edition note ("EXTENDED", "IMAX REMASTERED", "Extended Cut":
+// edition words, "cut" and the like only after one) that a year or an episode marker follows directly, and so is no
+// end of the name; 0 when tokens[i] is not such a note.
+func editionBeforeMarker(tokens []string, i int) int {
+	n := 0
+	for i+n < len(tokens) && editionRe.Test(bare(tokens[i+n])) {
+		n++
+		if i+n < len(tokens) && editionSuffixRe.Test(bare(tokens[i+n])) {
+			n++
+		}
+	}
+	if n == 0 || i+n >= len(tokens) {
+		return 0
+	}
+	// findEpisode starts at the second token it is given, so the note's last word goes first.
+	if ep := findEpisode(tokens[i+n-1:], len(tokens)-(i+n-1)); isYear(tokens[i+n]) || (ep != nil && ep.idx == 1) {
+		return n
+	}
+	return 0
+}
+
 // technicalCut returns the tokens without scene tags and the index where the technical tags ("1080p", "x264", ...)
 // begin; the title and episode information sit before it.
 func technicalCut(tokens []string) ([]string, int) {
 	cut := len(tokens)
 	for i := 1; i < len(tokens); i++ {
+		if n := editionBeforeMarker(tokens, i); n > 0 {
+			tokens = append(tokens[:i], tokens[i+n:]...)
+			if isYear(tokens[i]) {
+				tokens[i] = "(" + bare(tokens[i]) + ")" // "Title EXTENDED 2020": the release year, as if in brackets
+			}
+			cut = len(tokens)
+			i--
+			continue
+		}
 		if isStrong(tokens[i]) {
 			cut = i
 			break
@@ -289,6 +330,56 @@ func technicalCut(tokens []string) ([]string, int) {
 		}
 	}
 	return tokens, cut
+}
+
+// Advertising around a name: every rule is here, and stripAds applies them. A site is written with dots, so a name that
+// is only a web name ("Sample.com (2001)") must not be taken for one.
+const (
+	// siteBody is a web address without its ending ("www.sample.", "sample.site."); the endings follow.
+	siteBody = `(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.`
+	// Inside brackets or after "www." any short ending shows it is a site; without them only endings that are not words
+	// ("to", "me", "top", "site", "tv" and "in" could end a real name).
+	bracketEnding = `(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)`
+	plainEnding   = `(?:com|net|org|info|biz|cc|mx|cz|ru|xyz)`
+)
+
+var (
+	// A site in square or round brackets in front, then its dashes and white space, up to the first real character:
+	// "[site.com] - Title" and "(site.net) Title" yes (the title is not removed), "[Group] Title" no.
+	adBracketed = re(`^\s*[\[(]\s*`+siteBody+bracketEnding+`\s*[\])]\s*[-–—:]*\s*(?=\S)`, "i")
+	// "www.site.com - Title" yes, "www.site.com Title" no.
+	adWww = re(`^\s*(?:https?:\/\/)?www\.[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\s*[-–—:]+\s*(?=\S)`, "i")
+	// "site.com - Title" yes, "site.com Title" no.
+	adPlainSite = re(`^\s*`+siteBody+plainEnding+`\s*[-–—]+\s*(?=\S)`, "i")
+	// "@channel Title" and "@channel - Title" yes, "@channel-Title" no.
+	adChannel = re(`^\s*@[\w-]+(?:\s+[-–—:]+)?\s+(?=\S)`, "")
+	// "Title - site.com" at the end.
+	adSiteAfterDash = re(`\s+[-–—]+\s*`+siteBody+plainEnding+`\s*$`, "i")
+	// "Title Full Movie Download", "Title full movie online free", "Title Full Movie HD" at the end; "Title Full Movie"
+	// alone could be a title.
+	adFullMovie = re(`[\s._]+full[\s._]+movie(?:[\s._]+(?:download|online|free|hd))+\s*$`, "i")
+)
+
+// stripAds takes the advertising off a name: a site or a channel in front, a site or "Full Movie Download" and the like at the end.
+func stripAds(base string) string {
+	base = adWww.ReplaceStr(adBracketed.ReplaceStr(base, ""), "")
+	// Without brackets and "www." the front text is only an advert when a title follows it: "Sample.com - S01E02" is a
+	// show named Sample.com, "@sample S01E02" one named @sample.
+	for _, ad := range []*jsre.Regexp{adPlainSite, adChannel} {
+		if m := ad.Exec(base); m != nil {
+			if rest := u16slice(base, u16len(m.Str(0)), toEnd); titleFollows(rest) {
+				base = rest
+			}
+		}
+	}
+	return adFullMovie.ReplaceStr(adSiteAfterDash.ReplaceStr(base, ""), "")
+}
+
+// titleFollows tells whether rest starts with a title and not with only an episode marker, a year or a technical tag.
+func titleFollows(rest string) bool {
+	rest = reDotUnder.ReplaceStr(rest, " ")
+	words := fields(rest)
+	return len(words) > 0 && !namelessRe.Test(rest) && !isYear(words[0]) && !isStrong(words[0])
 }
 
 var (

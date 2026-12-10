@@ -80,8 +80,11 @@ tray.
 ### Clean titles
 Release junk (BluRay, 1080p, x265, HDR, DDP5.1, WEB-DL, release groups, ...) is stripped, and titles, years, seasons and
 episodes are recognised in file names such as `Show Name Ep03 (2010).mkv`, `Show.Name.S05E14.720p.HDTV.x264-GRP.mkv`
-or `[Group] Show Name - 05 [1080p].mkv` (also `Show Name [S01E02]`, `S2E5`, `E05-E06` and `Ep. 5`). A title the catalog
-spells differently (with punctuation a file name can't hold) is shown its way (**Titles & art > Use the catalog's
+or `[Group] Show Name - 05 [1080p].mkv` (also `Show Name [S01E02]`, `S2E5`, `E05-E06` and `Ep. 5`).
+Edition words (`EXTENDED`, `UNCUT`, `Dubbed`, ...) before a year or an episode are dropped, and advertising is cut
+off: a site or `@channel` in front, a site or "Full Movie Download" (or Online, Free, HD) at the end. A name that is
+only a web address or a channel (`Sample.com - S01E02`) stays. A title the catalog spells
+differently (with punctuation a file name can't hold) is shown its way (**Titles & art > Use the catalog's
 spelling of titles**).
 
 ### Where covers come from
