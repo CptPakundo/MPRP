@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/discord"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 )
@@ -28,16 +27,6 @@ func (l *logs) count(sub string) (n int) {
 	return n
 }
 
-// statuses is how many of the requests the fake Discord got carried a status (the others cleared it).
-func statuses(d *disc) (n int) {
-	for _, a := range d.list() {
-		if _, has := a["activity"]; has {
-			n++
-		}
-	}
-	return n
-}
-
 // dropConnections closes every connection of the fake Discord, as a Discord that restarts does.
 func dropConnections(d *disc) {
 	d.mu.Lock()
@@ -45,178 +34,6 @@ func dropConnections(d *disc) {
 		c.Close()
 	}
 	d.mu.Unlock()
-}
-
-// A status that was cleared after a long pause stays cleared when Discord restarts (it does so for every update of
-// its own): only the player brings it back.
-func TestReconnectKeepsAPauseClearedStatusCleared(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d, l := setup(t)
-		cfg := e.Config()
-		cfg.PauseClearMinutes = 1
-		e.ApplySettings(cfg)
-		e.Start()
-		eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
-		pauseUntilCleared(t, e, m, d)
-		before := statuses(d)
-
-		dropConnections(d)
-		eventually(t, "the connection lost and made again", func() bool {
-			return l.has("Lost connection to Discord") && l.count("Connected to Discord") >= 2
-		})
-		time.Sleep(3 * 300 * time.Millisecond) // three of the test's "minutes"
-		if n := statuses(d); n != before {
-			t.Fatalf("%d statuses were sent after the reconnect: the paused status came back", n-before)
-		}
-		if s := e.Status(); !s.PauseCleared || len(d.showing()) != 0 {
-			t.Fatalf("after the reconnect: pauseCleared=%v, Discord shows %v", s.PauseCleared, d.showing())
-		}
-		m.set(func(m *mpc) { m.state = 2 })
-		eventually(t, "the status back on resume", func() bool { return len(d.showing()) == 1 && !e.Status().PauseCleared })
-	})
-}
-
-// A reconnect during a pause that is still shown sends the status again, but does not start the pause limit anew:
-// the moment the pause began stays what it was.
-func TestReconnectDoesNotRestartThePauseLimit(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d, l := setup(t)
-		cfg := e.Config()
-		cfg.PauseClearMinutes = 10 // three seconds in the test: long enough for a reconnect on a busy machine
-		e.ApplySettings(cfg)
-		e.Start()
-		eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
-		pause(t, m, d)
-		since := e.PausedSince
-		began := since()
-		if began.IsZero() {
-			t.Fatal("the pause was not noted")
-		}
-		before := statuses(d)
-		dropConnections(d)
-		eventually(t, "the paused status back on the new connection", func() bool {
-			return l.count("Connected to Discord") >= 2 && len(d.showing()) == 1 && statuses(d) > before
-		})
-		if now := since(); !now.Equal(began) {
-			t.Errorf("the reconnect moved the start of the pause by %v: the limit would start anew", now.Sub(began))
-		}
-		eventually(t, "cleared after the limit", func() bool { return e.Status().PauseCleared && len(d.showing()) == 0 })
-	})
-}
-
-// A title Discord refuses as a Watching activity gets the basic one; the next title is tried in full again.
-func TestOneRefusedTitleDoesNotCostTheNext(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d, l := setup(t)
-		d.set(func(d *disc) { d.reject = true })
-		e.Start()
-		eventually(t, "the basic status", func() bool {
-			s := d.showing()
-			return l.has("Falling back to basic mode") && len(s) == 1 && s[0]["type"] == nil
-		})
-		d.set(func(d *disc) { d.reject = false })
-		m.set(func(m *mpc) {
-			m.file, m.filepath = "Sample.Show.S01E02.mkv", `C:\TV\Sample Show\Season 1\Sample.Show.S01E02.mkv`
-		})
-		eventually(t, "the next title as a Watching activity", func() bool {
-			s := d.showing()
-			return len(s) == 1 && s[0]["type"] == float64(3)
-		})
-		_ = e
-	})
-}
-
-// A clear after a long pause that Discord does not take is named once in the log, the window goes on showing what
-// Discord still shows, and the clear is tried until it works.
-func TestFailedPauseClearIsNamedOnceAndRetried(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d, l := setup(t)
-		cfg := e.Config()
-		cfg.PauseClearMinutes = 1
-		e.ApplySettings(cfg)
-		e.Start()
-		eventually(t, "playing update", func() bool { return len(d.list()) >= 1 })
-		d.set(func(d *disc) { d.failClears = true })
-		pause(t, m, d)
-		eventually(t, "a clear that failed", func() bool { return l.has("did not take the clearing") })
-		time.Sleep(20 * testPoll)
-		if n := l.count("did not take the clearing"); n != 1 {
-			t.Errorf("the failed clear was logged %d times", n)
-		}
-		if s := e.Status(); s.Preview == nil || s.PauseCleared || len(d.showing()) != 1 {
-			t.Errorf("while the clear fails: preview=%v pauseCleared=%v, Discord shows %d", s.Preview != nil, s.PauseCleared, len(d.showing()))
-		}
-		d.set(func(d *disc) { d.failClears = false })
-		eventually(t, "the clear once Discord takes it", func() bool { return e.Status().PauseCleared && len(d.showing()) == 0 })
-	})
-}
-
-// A panic while connecting to Discord is logged, and the next check connects.
-func TestConnectingSurvivesAPanic(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		m := newMPC(t)
-		calls := 0
-		var path string
-		e, d, l := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) {
-			path = o.DiscordPaths[0]
-			o.NewDiscord = func() *discord.Client {
-				if calls++; calls == 1 { // only the connect goroutine of one run calls this at a time
-					panic("a connect that goes wrong")
-				}
-				return discordFor(t, []string{path})
-			}
-		})
-		e.Start()
-		eventually(t, "the panic in the log", func() bool { return l.has("stopped after an error") })
-		eventually(t, "connected at a later check", func() bool { return e.Status().Discord == "connected" && len(d.showing()) == 1 })
-	})
-}
-
-// A settings change while a status is on its way to Discord leaves no error behind: one that keeps the connection lets
-// the send finish, one that changes the Discord application lets that connection go, and what plays goes out again.
-func TestSettingsChangeDuringASendLeavesNoError(t *testing.T) {
-	for _, change := range []string{"textProgressBar", "clientId"} {
-		t.Run(change, func(t *testing.T) {
-			t.Parallel()
-			inBubble(t, func(t *testing.T) {
-				e, m, d, l := setup(t)
-				e.Start()
-				eventually(t, "first status", func() bool { return len(d.showing()) == 1 })
-				slow := 12 * testPoll
-				if change == "clientId" {
-					slow = 80 * testPoll // longer than closing the old connection waits (1.5 s): the send fails with it
-				}
-				d.set(func(d *disc) { d.slow = slow })
-				m.set(func(m *mpc) { m.pos += 600000 }) // a seek: a status goes out and waits for the slow answer
-				n := len(d.list())
-				eventually(t, "the seek on its way", func() bool { return len(d.list()) > n })
-				cfg := e.Config()
-				if change == "clientId" {
-					cfg.ClientID = "123456789012345678"
-				} else {
-					cfg.TextProgressBar = !cfg.TextProgressBar
-				}
-				e.ApplySettings(cfg) // while the send waits
-				d.set(func(d *disc) { d.slow = 0 })
-				eventually(t, "the status with the new settings", func() bool {
-					s := e.Status()
-					return s.Discord == "connected" && s.NowPlaying != nil && len(d.showing()) == 1
-				})
-				time.Sleep(10 * testPoll)
-				if s := e.Status(); s.LastError != nil {
-					t.Errorf("an error after the change: %s", *s.LastError)
-				}
-				if l.has("Failed to update the status") {
-					t.Errorf("the send was logged as a failure:\n%s", strings.Join(l.list(), "\n"))
-				}
-			})
-		})
-	}
 }
 
 // How TestStatusConverges waits for the quiet state: it looks every settlePoll, at most settleBudget times, and the

@@ -105,9 +105,7 @@ These skip unless their variable is set. CI sets them for its throwaway players 
 | | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD` | Signs in to a Jellyfin or Emby server with the password. |
 | | `MPRP_LIVE_EVENTS` (`pipe`, `kodi` or `mpris`) | **Changes the player's state:** pauses the real player and wants the pause shown at once from the player's own event, then resumes it. |
 | `TestLiveJellyfin` (`internal/jellyfin`) | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD`, `_PRODUCT` (`Jellyfin` or `Emby`), `MPRP_LIVE_TITLE` | Signs in to a real server (a wrong password first, then the password, and Quick Connect on Jellyfin), follows what the user plays, signs out. |
-| `TestLivePotPlayer` (`internal/potplayer`, Windows) | `MPRP_LIVE_POTPLAYER=1` | Asks a real PotPlayer that plays a local file and checks that it sends the file's path. |
 | `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` | One long-known title per keyless catalog, through the program's own search and episode code (`weekly.yml` runs it; the real titles are kept in that file). |
-| `TestAutostartRegistryRoundTrip` (`internal/autostart`, Windows) | `MPRP_TEST_REGISTRY=1` | **Touches the real setup:** writes a real `HKCU\...\Run` value (for a throwaway data folder's value name, never the plain `MPRP` one) and removes it again. |
 
 Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -run TestLivePlayer -v ./internal/engine`
 
@@ -146,7 +144,7 @@ no reader.
 | | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked, with VLC's and Kodi's queries · `web.go` what the web players' rows share (their asker and their problem) · `players.go` `fetchPlayer`, its `picker` and the other players' queries · `probe.go` Run a check · `tick.go` the check and loop · `decide.go` what a check does, as a pure function (`decide`) · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
 | `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state, images and links; `activity_text.go` for its text parts), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`); `pipe/pipetest` is the fake Discord end (a named pipe or a Unix socket) that the `discord` and `engine` tests use |
-| `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once); `dbus/dbustest` is a fake bus |
+| `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once) |
 | `notify` | Linux: the update notices through the desktop's notification service (`org.freedesktop.Notifications` on the session bus), with the logo as pixels (the `image-data` hint); a click calls back to open the window |
 | `vlchttp` | VLC's web interface, read-only |
 | `potplayer` | PotPlayer (Windows): window messages from its control header `InternalSimpleCmd.h`, read-only |
@@ -255,7 +253,7 @@ reads what plays.
   connect at the same moment).
 - MPRIS players: `mpris.Watch`, D-Bus `PropertiesChanged` and `Seeked` signals.
 - Kodi: `kodi.Watch`, its JSON-RPC over TCP on port 9090 (on by default in Kodi).
-- Tests set `Options.KodiEvents` and `Options.MPRISBus`, so no real Kodi or bus is reached.
+- Tests set `Options.KodiEvents` and `Options.MPRIS`, so no real Kodi or bus is reached.
 
 ### Plex
 - **Sign-in** (`cmd/mprp/plex.go`): a token through a plex.tv PIN the user approves in their browser; the
@@ -355,8 +353,8 @@ redone, so the status does not blink, the pause clock stays, and Discord's conne
 | `none` | nothing | names for the window (`plexUser`, `plexServerName`, `jellyfinUserName`, `jellyfinServerName`), `plexJwt`, `plexKey` |
 
 The screen-share watch starts or stops when `streamTitle` turns to or from "auto". No setting restarts the run. Tests:
-`internal/engine/apply_test.go` (`TestSettingsChangeKeepsTheDiscordConnection`, `TestClientIDChangeReconnectsToDiscord`,
-and `TestSettingsReachWhatReadsThem`, which fails when `internal/artwork`, the watchers or the Discord login read a
+`internal/engine/apply_test.go` (`TestSettingsChangeKeepsTheDiscordConnection` and
+`TestSettingsReachWhatReadsThem`, which fails when `internal/artwork`, the watchers or the Discord login read a
 setting whose reach does not make them again).
 
 **Clearing** (`clear.go`):
@@ -365,7 +363,6 @@ setting whose reach does not make them again).
 - A clear Discord does not take keeps it "shown", so the next check clears again.
 - While nothing plays and Discord is connected, it is cleared again every `reclearEvery` (a minute, quietly).
 - A file paused within `endSlack` (3 s) of its end has ended.
-- Tests: `internal/engine/stale_test.go` (the fake Discord's `slow` and `failClears`).
 
 **The engine's state** is under `e.mu`, changed by the check, the connect goroutine, the connection watch, the cover
 finder and the API. Besides the settings (`cfg`), the run (`cur`), the cover finder (`art`) and the last error, it is
@@ -387,8 +384,7 @@ in groups, each reset whole or by a named method of its own:
 - `cfgGen` and `discGen` count and are never reset; nothing resets the video the stats counted last (`statKey`: a
   video counts once).
 
-What start, stop, rest, a settings change and the other places reset of each field is pinned by `TestResetTable`
-(`internal/engine/resets_test.go`). The timing (`pace`) is fixed in `New` and read without the lock; so is the list
+The timing (`pace`) is fixed in `New` and read without the lock; so is the list
 of web players (`webs`, `web.go`: VLC and Kodi), of which only each one's problem is under it. The rules that keep
 them in step:
 1. A status is due when the player reports a change (`core.NeedsUpdate`) or when `resend` is set (a new connection, a
@@ -419,8 +415,7 @@ them in step:
     and the lines to log come out. `act` does the step with `e.mu` released (ask again, clear, connect or send) and
     books Discord's answer in short locked sections, under rule 3.
 
-Tests: `internal/engine/decide_test.go` and `state_test.go`. `TestDecide` lists the check's paths through `decide` as
-a table, each with the whole state after it and the exact lines. `TestStatusConverges` runs random orders of player,
+Test: `TestStatusConverges` (`internal/engine/state_test.go`) runs random orders of player,
 Discord and settings events against the fakes and checks that Discord ends up showing exactly what the player's last
 state calls for. After a change to the check loop, run it with more orders:
 
@@ -571,8 +566,7 @@ run a copy or a real player without touching an installed setup: [Running the pr
   the settings the cover finder, the watchers and the Discord login read make them again when they change.
 - `TestPlayersAreNamedEverywhere` (`internal/core`): the README's Players table, `how-it-works.md` and the page script
   name every player in the player table (`icons.go`), except those read only through MPRIS (the exe description is
-  built from the table, `TestFileDescription`);
-  `TestPagesLinkToThePlayersTable`: the pages that link to the README's Players table keep the link.
+  built from the table).
 - `TestEveryHostIsListed` and `TestSecurityListsEveryHost` (`internal/core`): every outside address the code and the
   page name is in `core.Hosts` or `core.Sources`, and `SECURITY.md` names each.
 - `TestPageScriptParses` (`internal/assets`): `node --check` on the script (`assets.JS`; skips without Node.js).
@@ -583,7 +577,6 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `TestPageBodiesDecode` (`cmd/mprp`): the json tags of each request type are the keys the page script sends to its
   endpoint.
 - `TestChangelog` (`cmd/mprp`): the newest changelog entry is the version in `main.go`.
-- `tools/relnotes`'s test: the release text renders from `internal/assets/changelog.json`.
 - `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in every Markdown file resolves (GitHub's
   anchor rules; links to other websites are not followed).
 
@@ -601,21 +594,19 @@ lines and images share). No test or CI step counts lines.
   (`memnet_test.go`; a test in a bubble has one of its own): start one with `newMemServer(t, h)`, not
   `httptest.NewServer`, and the engine reaches it through the `Options.HTTPClient` that `newTestEngine` sets. Over
   loopback TCP every closed connection holds a port for about two minutes, and a long run (`MPRP_CONVERGE_SEEDS=500`)
-  would use up Windows' ports. An address no fake listens on is refused, never dialled for real. Only Kodi's
-  notification port and `TestLivePlayer` use loopback TCP; the program itself runs with `Options.HTTPClient` unset,
-  which these tests do not cover.
+  would use up Windows' ports. An address no fake listens on is refused, never dialled for real. Only `TestLivePlayer` uses loopback TCP; the program itself
+  runs with `Options.HTTPClient` unset, which these tests do not cover.
 - Engine scenario tests are in package `engine_test`: they drive the engine as the program does and reach inside only
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
-  that file, never a test's checks. Unit tests of single functions (`decide`, `disc`, `fixes`, `folder`, `stream`,
-  `safego`) and of the stats file's write order (`stats_test.go`) stay in package `engine`.
-- Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`,
-  `RecheckAfter` and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
+  that file, never a test's checks. Unit tests of single functions (`fixes`, `picker`, `safego`) stay in package `engine`.
+- Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`
+  and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
   that has to (it shortens `discord.RequestTimeout`) stays sequential.
-- Pure timer logic (`TestNudgesArePaced`) and every engine test whose fakes all live on the in-memory network run on
+- An engine test whose fakes all live on the in-memory network runs on
   `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
-  `discord.Client.Dial`), so their waits take no time and "nothing was sent for N" covers the same checks on every
+  `discord.Client.Dial`), so its waits take no time and "nothing was sent for N" covers the same checks on every
   machine. A test with subtests has the bubble inside each subtest (`t.Run` cannot be called in one). The tests that
-  need the real wire or the real clock (real pipes and sockets, resting, a late answer over a pipe's buffer) are named
+  need the real wire or the real clock (real pipes and sockets, resting) are named
   in `bubble_test.go`. A fake must not block on a `sync.Mutex` a test holds: a bubble cannot move its clock past it.
 - In `cmd/mprp` the window (X order, minimise to the tray) and the automatic-install tests run in a bubble the same way
   (`inBubble`, `cmd/mprp/bubble_test.go`); the sign-in tests (fake servers on real sockets) and the hand-over tests

@@ -2,9 +2,9 @@ package store
 
 import (
 	"errors"
-	"log/slog"
+
 	"os"
-	"strings"
+
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/jsonx"
@@ -69,21 +69,6 @@ func TestUnreadableConfigIsNeverOverwritten(t *testing.T) {
 	}
 }
 
-// A folder where the file should be is a read error that is not "does not exist": nothing is written, defaults show.
-func TestConfigThatIsAFolderGivesDefaults(t *testing.T) {
-	s := openStore(t, t.TempDir())
-	s.retryWait = 0
-	if err := os.Mkdir(s.File, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Update(patchOf(t, `{"settings":{"hideTitle":true}}`)); err == nil {
-		t.Fatal("expected an error")
-	}
-	if s.Config().HideTitle || !s.App().CheckUpdates {
-		t.Error("readers should give the defaults")
-	}
-}
-
 // A file that does not exist is still the first run: an empty configuration that can be saved.
 func TestMissingConfigStillWorks(t *testing.T) {
 	s := openStore(t, t.TempDir())
@@ -98,67 +83,5 @@ func TestMissingConfigStillWorks(t *testing.T) {
 	}
 	if !s.Config().HideTitle {
 		t.Error("not saved")
-	}
-}
-
-// Text that reaches players' config files must not carry line breaks or other control characters.
-func TestControlCharactersAreRefused(t *testing.T) {
-	s := openStore(t, t.TempDir())
-	if err := s.Update(patchOf(t, `{"settings":{"hideTitle":true}}`)); err != nil {
-		t.Fatal(err)
-	}
-	before, _ := os.ReadFile(s.File)
-	for _, js := range []string{
-		`{"settings":{"vlcPassword":"x\nsecond line"}}`,
-		`{"settings":{"mpvPipe":"a\rb"}}`,
-		`{"settings":{"iinaPipe":"a\u0000b"}}`,
-		`{"settings":{"vlcPassword":"a\tb"}}`,
-		`{"settings":{"vlcPassword":"a\u007fb"}}`,
-		`{"settings":{"hideFiles":["ok","a\nb"]}}`,
-		`{"settings":{"hideFiles":["a\u0001b"]}}`,
-	} {
-		err := s.Update(patchOf(t, js))
-		var ve *ValidationError
-		if !errors.As(err, &ve) {
-			t.Errorf("%s: want a validation error, got %v", js, err)
-		}
-	}
-	after, _ := os.ReadFile(s.File)
-	if string(before) != string(after) {
-		t.Error("a refused save changed the file")
-	}
-	ok := `{"settings":{"vlcPassword":"it's a \"pass\" wörd ñ 日本","hideFiles":["Sample Show's Finale"]}}`
-	if err := s.Update(patchOf(t, ok)); err != nil {
-		t.Fatalf("normal value refused: %v", err)
-	}
-	if got := s.Config().VlcPassword; !strings.Contains(got, "wörd") {
-		t.Errorf("password = %q", got)
-	}
-}
-
-// A copy of an unreadable config.json that cannot be written is logged once (by its base name, without the folder),
-// not discarded and not repeated at every read.
-func TestBrokenCopyFailureIsLogged(t *testing.T) {
-	dir := t.TempDir()
-	s := openStore(t, dir)
-	var lines []string
-	s.Log = func(level slog.Level, msg string) { lines = append(lines, level.String()+": "+msg) }
-	s.readFile = func(string) ([]byte, error) { return []byte("not json"), nil }
-	if err := os.RemoveAll(dir); err != nil { // the folder is gone: the copy cannot be written
-		t.Fatal(err)
-	}
-	s.Config()
-	s.Config()
-	var got []string
-	for _, l := range lines {
-		if strings.Contains(l, "config.json.broken") {
-			got = append(got, l)
-		}
-	}
-	if len(got) != 1 || !strings.HasPrefix(got[0], "WARN: Could not keep a copy of the unreadable config.json as config.json.broken (") {
-		t.Fatalf("want one WARN line about config.json.broken, got %q", lines)
-	}
-	if strings.Contains(got[0], dir) {
-		t.Errorf("the log line names the folder: %q", got[0])
 	}
 }

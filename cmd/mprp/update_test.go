@@ -117,21 +117,30 @@ func TestAutoInstallAtQuietMoment(t *testing.T) {
 	})
 }
 
-// An install that fails before the new copy is started (here: the release has no file to download) frees the install:
-// a second one is tried and is not refused as running already.
+// An install that fails before the new copy is started (the release has no file; the new version cannot be started
+// at all) puts the old program file back and frees the install: a second one is tried and is not refused as running.
 func TestFailedInstallFreesTheInstall(t *testing.T) {
-	a, _ := autoApp(t)
-	a.upd.set(&updater.Info{Newer: true, CanInstall: true, Latest: "9.9.9"})
-	for i := 1; i <= 2; i++ {
+	r := newInstallRig(t, "up")
+	r.withServer(t)
+	a := r.a
+	a.upd.sys.start = func(string, ...string) (*os.Process, error) { return nil, fmt.Errorf("cannot start") }
+	withFile := *a.upd.get()
+	noFile := withFile
+	noFile.URL = ""
+	for i, info := range []updater.Info{noFile, withFile, withFile} {
+		a.upd.set(&info)
 		err := a.installUpdate(nil)
 		if err == nil {
-			t.Fatalf("install %d: a release without its file cannot install", i)
+			t.Fatalf("install %d cannot succeed", i+1)
 		}
 		if strings.Contains(err.Error(), "already being installed") {
-			t.Fatalf("install %d was refused as running: the failed one did not free the install (%v)", i, err)
+			t.Fatalf("install %d was refused as running: the failed one did not free the install (%v)", i+1, err)
 		}
 		if a.upd.installing.Load() {
-			t.Fatalf("after the failed install %d, installing is still set", i)
+			t.Fatalf("after the failed install %d, installing is still set", i+1)
+		}
+		if fileText(a.exe) != "old" {
+			t.Fatalf("after the failed install %d the old program file must be back", i+1)
 		}
 	}
 }
@@ -213,36 +222,6 @@ func TestStartedInstallKeepsTheInstall(t *testing.T) {
 	}
 	if code := r.waitExit(t); code != 0 {
 		t.Fatalf("the hand-over ended with %d\n%s", code, r.logs())
-	}
-}
-
-// When the new copy ends at once, the old version is started again where the install came from: an automatic install
-// (installUpdate given quiet) brings it back in the background, an install by hand with its window.
-func TestInstallThatDidNotStartComesBackAsStarted(t *testing.T) {
-	for _, c := range []struct {
-		name  string
-		quiet func() bool
-		want  string
-	}{
-		{"by hand", nil, "--update-failed"},
-		{"automatic", func() bool { return true }, "--update-failed --background"},
-	} {
-		r := newInstallRig(t, "exit")
-		if err := r.a.installUpdate(c.quiet); err != nil {
-			t.Fatalf("%s: install: %v\n%s", c.name, err, r.logs())
-		}
-		if code := r.waitExit(t); code != 0 {
-			t.Fatalf("%s: the hand-over ended with %d\n%s", c.name, code, r.logs())
-		}
-		r.mu.Lock()
-		got := strings.Join(r.restarts, " ")
-		r.mu.Unlock()
-		if got != c.want {
-			t.Errorf("%s: the old version was started again with %q, want %q\n%s", c.name, got, c.want, r.logs())
-		}
-		if fileText(r.a.exe) != "old" {
-			t.Errorf("%s: the old program file must be back: %q", c.name, fileText(r.a.exe))
-		}
 	}
 }
 

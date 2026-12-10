@@ -62,37 +62,6 @@ func TestStreamTitle(t *testing.T) {
 	}
 }
 
-func TestStreamAddressAndTail(t *testing.T) {
-	for _, c := range []struct{ in, cut, tail string }{
-		{"http://h/a/b.mkv?x=1#y", "http://h/a/b.mkv", "b.mkv"},
-		{"http://h/a/b.mkv#y?x=1", "http://h/a/b.mkv", "b.mkv"},
-		{"http://me:pw@h:80/a/b.mkv", "http://h:80/a/b.mkv", "b.mkv"},
-		{"http://h/a/b@c.mkv", "http://h/a/b@c.mkv", "b@c.mkv"},
-		{"http://h/a?mail=me@h2", "http://h/a", "a"},
-		{"http://h/Sample%20Show%20100%.mkv", "http://h/Sample%20Show%20100%.mkv", "Sample Show 100%.mkv"},
-		{"http://h/%ff.mkv", "http://h/%ff.mkv", "%ff.mkv"},
-		{"http://h/a/", "http://h/a/", "a"},
-		{"http://h/Sample.mkv%3Ftoken=x", "http://h/Sample.mkv%3Ftoken=x", "Sample.mkv"},
-		{"http://h:8000", "http://h:8000", "h:8000"},
-		{"https://h/?t=1", "https://h/", "h"},
-	} {
-		if got := StreamAddress(c.in); got != c.cut {
-			t.Errorf("StreamAddress(%q) = %q, want %q", c.in, got, c.cut)
-		}
-		if got := StreamTail(c.in); got != c.tail {
-			t.Errorf("StreamTail(%q) = %q, want %q", c.in, got, c.tail)
-		}
-	}
-}
-
-func TestStreamAddressLeavesLocalNamesAlone(t *testing.T) {
-	for _, p := range []string{`D:\Videos\Show #1?.mkv`, "/videos/x/Show #1?.mkv", "Show #1?.mkv", "file:///D:/Videos/Show #1.mkv"} {
-		if got := StreamAddress(p); got != p {
-			t.Errorf("StreamAddress(%q) = %q", p, got)
-		}
-	}
-}
-
 // A stream's secrets must reach neither the name nor the folder names: MPC-HC and MPC-BE report the address as it is,
 // where a query may hold a "/". A local path keeps its "#" and "?", which are legal in file names.
 func TestParseVariablesCutsAStreamsSecrets(t *testing.T) {

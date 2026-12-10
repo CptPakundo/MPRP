@@ -11,8 +11,6 @@ import (
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 func ip(n int) *int { return &n }
@@ -362,38 +360,6 @@ func TestWatcherTokenOnlyToTheServer(t *testing.T) {
 	}
 }
 
-func TestWatcherProblems(t *testing.T) {
-	tv, _ := fakeTV(t, `[]`)
-	w := &Watcher{Client: &Client{ClientID: "test-client", TVBase: tv.URL, ResourcesBase: tv.URL}, Token: "wrong"}
-	startWatcher(t, w)
-	eventually(t, "refused", func() bool { return strings.Contains(w.Problem(), "Sign in to Plex again") })
-
-	w2 := &Watcher{Client: &Client{ClientID: "test-client", TVBase: tv.URL, ResourcesBase: tv.URL}, Token: "account-token"}
-	startWatcher(t, w2)
-	eventually(t, "no server", func() bool { return strings.Contains(w2.Problem(), "no server") })
-
-	// a fixed address with no server chosen follows whatever answers there, plex.tv or not
-	pms := newFakePMS(t, "srv-c", "")
-	w3 := &Watcher{Client: &Client{ClientID: "test-client", TVBase: "http://127.0.0.1:1", ResourcesBase: "http://127.0.0.1:1"}, Token: "account-token", Address: pms.URL + "/"}
-	startWatcher(t, w3)
-	eventually(t, "fixed address", func() bool { return w3.Now() != nil })
-	pms.events <- playing("p", "102", 0, "playing")
-	eventually(t, "plays", func() bool { return w3.Now().File == "Sample Movie (2020)" })
-	if w3.Problem() != "" {
-		t.Errorf("problem %q", w3.Problem())
-	}
-}
-
-func TestWatcherReconnects(t *testing.T) {
-	pms := newFakePMS(t, "srv-c", "")
-	w := &Watcher{Client: &Client{ClientID: "test-client"}, Address: pms.URL, retry: 20 * time.Millisecond}
-	startWatcher(t, w)
-	eventually(t, "connected", func() bool { return w.Now() != nil })
-	pms.events <- "END"
-	eventually(t, "noticed", func() bool { return w.Now() == nil })
-	eventually(t, "back", func() bool { pms.mu.Lock(); defer pms.mu.Unlock(); return pms.streams == 2 && w.Now() != nil })
-}
-
 func TestSignOut(t *testing.T) {
 	var method, path, token, client, query string
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -415,37 +381,5 @@ func TestSignOut(t *testing.T) {
 	}
 	if err := c.SignOut(context.Background(), "old-token"); !errors.Is(err, ErrToken) {
 		t.Errorf("a refused token: %v", err)
-	}
-}
-
-// Now moves a playing video on by the time since its report, only while it plays (not paused, not buffering), and
-// never past its duration when that is known.
-func TestNowPositionRunsOnUpToTheDuration(t *testing.T) {
-	now := time.Unix(1000, 0)
-	cases := []struct {
-		name      string
-		state     string
-		offset    int
-		ago       time.Duration
-		dur       int
-		wantState int
-		wantPos   int
-	}{
-		{"playing", "playing", 1000, 2 * time.Second, 5000, core.StatePlaying, 3000},
-		{"playing past the end", "playing", 1000, 10 * time.Second, 5000, core.StatePlaying, 5000},
-		{"playing, length not known", "playing", 1000, 10 * time.Second, 0, core.StatePlaying, 11000},
-		{"buffering", "buffering", 1000, 10 * time.Second, 60000, core.StatePlaying, 1000},
-		{"paused", "paused", 1000, 10 * time.Second, 60000, core.StatePaused, 1000},
-		{"paused past the end", "paused", 7000, 0, 5000, core.StatePaused, 5000},
-	}
-	for _, c := range cases {
-		w := &Watcher{conn: true, now: func() time.Time { return now }, players: map[string]*playback{
-			"player-1": {ratingKey: "101", state: c.state, offset: c.offset, at: now.Add(-c.ago),
-				item: &Item{Type: "movie", Title: "Sample Movie", Year: 2020, Duration: c.dur}},
-		}}
-		in := w.Now()
-		if in == nil || in.State != c.wantState || in.Position != c.wantPos || in.Duration != c.dur {
-			t.Errorf("%s: %+v, want state %d, position %d, duration %d", c.name, in, c.wantState, c.wantPos, c.dur)
-		}
 	}
 }

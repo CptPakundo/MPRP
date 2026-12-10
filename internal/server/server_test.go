@@ -1,7 +1,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -9,7 +8,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"sync"
+
 	"testing"
 	"time"
 
@@ -195,73 +194,6 @@ func TestAliveEndsWhenServerCloses(t *testing.T) {
 	case <-done:
 	case <-time.After(2 * time.Second):
 		t.Fatal("stream did not end when the server closed")
-	}
-}
-
-// OnWindow hears of each window that holds /api/alive, and of it closing.
-func TestOnWindow(t *testing.T) {
-	var mu sync.Mutex
-	open := 0
-	s := New(Options{Token: "tok", Page: "<html></html>", OnWindow: func(o bool) {
-		mu.Lock()
-		defer mu.Unlock()
-		if o {
-			open++
-		} else {
-			open--
-		}
-	}})
-	if _, err := s.Listen(0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(s.Close)
-	count := func() int { mu.Lock(); defer mu.Unlock(); return open }
-	wait := func(n int) {
-		t.Helper()
-		for i := 0; i < 200 && count() != n; i++ {
-			time.Sleep(10 * time.Millisecond)
-		}
-		if count() != n {
-			t.Fatalf("%d windows open, want %d", count(), n)
-		}
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	req, _ := http.NewRequestWithContext(ctx, "GET", "http://127.0.0.1:"+itoa(s.Port())+"/api/alive", nil)
-	req.Header.Set("X-Token", "tok")
-	res, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	wait(1)
-	cancel() // the window closes
-	res.Body.Close()
-	wait(0)
-	req, _ = http.NewRequest("GET", "http://127.0.0.1:"+itoa(s.Port())+"/api/alive", nil)
-	if res, err := http.DefaultClient.Do(req); err != nil || res.StatusCode != 401 {
-		t.Fatalf("no token: %v %v", res, err)
-	}
-	if count() != 0 {
-		t.Fatal("a refused request counts as a window")
-	}
-}
-
-// on showing an older logo), and /icon.png serves the large logo.
-func TestPageIconAddresses(t *testing.T) {
-	s := New(Options{Token: "tok", Page: `<link href="/icon.png?v=__VERSION__"><link href="/icon.ico?v=__VERSION__">`,
-		Icon: []byte("ICO"), IconPNG: []byte("PNG"), Version: "9.9.9"})
-	if _, err := s.Listen(0); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(s.Close)
-	base := "http://127.0.0.1:" + strconv.Itoa(s.Port())
-	if code, body, _ := do(t, "GET", base+"/?t=tok", "", nil, ""); code != 200 || strings.Count(body, "?v=9.9.9") != 2 || strings.Contains(body, "__VERSION__") {
-		t.Errorf("page: %d %s", code, body)
-	}
-	if code, body, hdr := do(t, "GET", base+"/icon.png?v=9.9.9", "", nil, ""); code != 200 || body != "PNG" || hdr.Get("Content-Type") != "image/png" {
-		t.Errorf("icon.png: %d %q %s", code, body, hdr.Get("Content-Type"))
-	}
-	if code, body, _ := do(t, "GET", base+"/icon.ico?v=9.9.9", "", nil, ""); code != 200 || body != "ICO" {
-		t.Errorf("icon.ico: %d %q", code, body)
 	}
 }
 

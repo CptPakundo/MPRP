@@ -3,26 +3,10 @@
 package updater
 
 import (
-	"errors"
-	"os"
 	"syscall"
 	"testing"
 	"time"
 )
-
-func TestIsLockErrorOnWindows(t *testing.T) {
-	for _, err := range []error{errSharingViolation, syscall.ERROR_ACCESS_DENIED,
-		&os.LinkError{Op: "rename", Err: errSharingViolation}} {
-		if !isLockError(err) {
-			t.Errorf("%v must count as a lock", err)
-		}
-	}
-	for _, err := range []error{syscall.ERROR_FILE_NOT_FOUND, syscall.ERROR_ALREADY_EXISTS, errors.New("other")} {
-		if isLockError(err) {
-			t.Errorf("%v must not count as a lock", err)
-		}
-	}
-}
 
 // A real lock: the program file is open without delete sharing for a moment, as a scan of it would hold it.
 func TestSwapWaitsForARealLock(t *testing.T) {

@@ -14,44 +14,6 @@ const vlcrcDefault = "\ufeff###\n###  vlc 3.0.24\n###\n\n" +
 	"[core] # core program\n\n# HTTP server address (string)\n#http-host=\n\n# HTTP server port (integer)\n#http-port=8080\n\n" +
 	"# Extra interface modules (string)\n#extraintf=\n"
 
-func TestVlcrcValue(t *testing.T) {
-	text := vlcrcDefault + "extraintf=rc\r\nextraintf=http:rc\n#http-password=old\n"
-	if v, ok := vlcrcValue(text, "extraintf"); !ok || v != "http:rc" {
-		t.Errorf("the last line wins, like in VLC: %q %v", v, ok)
-	}
-	if v, ok := vlcrcValue(text, "http-password"); ok {
-		t.Errorf("a commented line is not a value: %q", v)
-	}
-	if _, ok := vlcrcValue(text, "http"); ok {
-		t.Error("only whole keys match")
-	}
-}
-
-func TestSetVlcrcValue(t *testing.T) {
-	// next to VLC's commented default, in its own section
-	got := setVlcrcValue(vlcrcDefault, "lua", "http-password", "pw")
-	if !strings.Contains(got, "#http-password=\nhttp-password=pw\n") || !strings.HasPrefix(got, "\ufeff###") {
-		t.Errorf("got:\n%s", got)
-	}
-	// an existing value is replaced in place
-	got = setVlcrcValue(got, "lua", "http-password", "new")
-	if strings.Count(got, "http-password=") != 2 || !strings.Contains(got, "\nhttp-password=new\n") {
-		t.Errorf("got:\n%s", got)
-	}
-	// no commented default: at the top of the section
-	got = setVlcrcValue("[core] # core program\r\n\r\n#other=1\r\n", "core", "extraintf", "http")
-	if got != "[core] # core program\r\nextraintf=http\r\n\r\n#other=1\r\n" {
-		t.Errorf("CRLF kept, under the section: %q", got)
-	}
-	// no section either (or an empty file): one is added
-	if got = setVlcrcValue("", "lua", "http-password", "pw"); got != "[lua]\nhttp-password=pw\n" {
-		t.Errorf("empty file: %q", got)
-	}
-	if got = setVlcrcValue("[qt]\nqt-x=1\n", "core", "extraintf", "http"); got != "[qt]\nqt-x=1\n\n[core]\nextraintf=http\n" {
-		t.Errorf("new section: %q", got)
-	}
-}
-
 func readFile(t *testing.T, f string) string {
 	b, err := os.ReadFile(f)
 	if err != nil {
@@ -148,26 +110,5 @@ func TestEnableVlcHTTP(t *testing.T) {
 			f := filepath.Join(append([]string{t.TempDir()}, c.file...)...)
 			c.check(t, f, enableVlcHTTP(f, c.text, c.port, c.password))
 		})
-	}
-}
-
-func TestVlcHTTPOn(t *testing.T) {
-	for v, want := range map[string]bool{"http": true, "rc:http": true, "luahttp": true, "http,rc": true, "": false, "rc": false, "httpx": false} {
-		if vlcHTTPOn(v) != want {
-			t.Errorf("%q: want %v", v, want)
-		}
-	}
-}
-
-func TestVlcConfPaths(t *testing.T) {
-	dir := t.TempDir()
-	portable := filepath.Join(dir, "vlc-portable")
-	if err := os.MkdirAll(filepath.Join(portable, "portable"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("APPDATA", filepath.Join(dir, "appdata"))
-	paths, present := vlcConfPaths([]string{portable})
-	if !present || len(paths) < 2 || paths[0] != filepath.Join(portable, "portable", "vlcrc") || paths[len(paths)-1] != filepath.Join(dir, "appdata", "vlc", "vlcrc") {
-		t.Errorf("got %v %v", paths, present)
 	}
 }

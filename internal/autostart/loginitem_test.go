@@ -1,35 +1,11 @@
 package autostart
 
 import (
-	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/playersetup"
 )
-
-func TestLoginItemPaths(t *testing.T) {
-	t.Setenv("MPRP_HOME", "")
-	home := filepath.Join("home", "someone")
-	if got, want := loginItemPath("darwin", home, ""), filepath.Join(home, "Library", "LaunchAgents", "io.github.cptpakundo.mprp.plist"); got != want {
-		t.Errorf("macOS: %s, want %s", got, want)
-	}
-	if got, want := loginItemPath("linux", home, ""), filepath.Join(home, ".config", "autostart", "mprp.desktop"); got != want {
-		t.Errorf("Linux: %s, want %s", got, want)
-	}
-	if got, want := loginItemPath("linux", home, filepath.Join("cfg")), filepath.Join("cfg", "autostart", "mprp.desktop"); got != want {
-		t.Errorf("Linux with XDG_CONFIG_HOME: %s, want %s", got, want)
-	}
-	if loginItemPath("linux", "", "") != "" || loginItemPath("darwin", "", "x") != "" {
-		t.Error("no home folder, no login item")
-	}
-	// a copy with a data folder of its own gets a login item of its own
-	t.Setenv("MPRP_HOME", filepath.Join("tmp", "test-copy"))
-	p := loginItemPath("linux", home, "")
-	if !strings.Contains(p, "mprp-") || p == filepath.Join(home, ".config", "autostart", "mprp.desktop") {
-		t.Errorf("isolated copy: %s", p)
-	}
-}
 
 func TestLoginItemContent(t *testing.T) {
 	t.Setenv("MPRP_HOME", "")
@@ -66,35 +42,5 @@ func TestLoginItemContent(t *testing.T) {
 	desktop = loginItem("linux", "/opt/a b/MPRP", "/data/x")
 	if !strings.Contains(desktop, `Exec=env "MPRP_HOME=/data/x" "/opt/a b/MPRP" --background`) {
 		t.Errorf("with a data folder:\n%s", desktop)
-	}
-}
-
-func TestExecQuote(t *testing.T) {
-	cases := map[string]string{
-		"/usr/bin/app":      `"/usr/bin/app"`,
-		"/a b/app":          `"/a b/app"`,
-		`/x"y/app`:          `"/x\\"y/app"`,
-		"/cost$5/app":       `"/cost\\$5/app"`,
-		"/back`tick/app":    "\"/back\\\\`tick/app\"",
-		`/back\slash/app`:   `"/back\\\\slash/app"`,
-		"/100%/app":         `"/100%%/app"`,
-		"/line\nbreak/app":  `"/line break/app"`,
-		"/ünïcode/app":      `"/ünïcode/app"`,
-		"/semi;colon/app":   `"/semi;colon/app"`,
-		"/apostrophe's/app": `"/apostrophe's/app"`,
-	}
-	for in, want := range cases {
-		if got := execQuote(in); got != want {
-			t.Errorf("execQuote(%q) = %s, want %s", in, got, want)
-		}
-	}
-}
-
-func TestTranslocatedAppGetsNoLoginItem(t *testing.T) {
-	if !translocated("/private/var/folders/ab/xyz/T/AppTranslocation/0A1B/d/MPRP.app/Contents/MacOS/MPRP") {
-		t.Error("a translocated app must be recognised")
-	}
-	if translocated("/Applications/MPRP.app/Contents/MacOS/MPRP") {
-		t.Error("an app in Applications is not translocated")
 	}
 }

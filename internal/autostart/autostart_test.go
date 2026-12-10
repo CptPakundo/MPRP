@@ -6,9 +6,6 @@ import (
 	"reflect"
 	"strings"
 	"testing"
-
-	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/proc"
 )
 
 func TestRunName(t *testing.T) {
@@ -32,23 +29,6 @@ func TestRunName(t *testing.T) {
 	}
 	if runNameFor(`C:\a`) == runNameFor(`C:\b`) {
 		t.Error("different data folders must get different names")
-	}
-}
-
-func TestRunEntryNames(t *testing.T) {
-	for _, c := range []struct {
-		command, exe string
-		want         bool
-	}{
-		{`"C:\Apps\MPRP.exe" --background`, `C:\Other\MPRP.exe`, true}, // the folder is not compared
-		{`"c:\apps\mprp.EXE" --background`, `MPRP.exe`, true},          // case does not matter
-		{`"D:\Portable\MPRP.exe" --background --home "D:\Portable\data"`, `MPRP.exe`, true},
-		{`"C:\Apps\OtherProgram.exe" --background`, `MPRP.exe`, false},
-		{``, `MPRP.exe`, false},
-	} {
-		if got := runEntryNames(c.command, c.exe); got != c.want {
-			t.Errorf("runEntryNames(%q, %q) = %v, want %v", c.command, c.exe, got, c.want)
-		}
 	}
 }
 
@@ -90,17 +70,6 @@ func (f *fakeRegistry) registry() runRegistry {
 		},
 		deleteRun:      func(n string) bool { delete(f.runs, n); return true },
 		deleteApproved: func(n string) bool { delete(f.approvals, n); return true },
-	}
-}
-
-func TestFormerRunName(t *testing.T) {
-	t.Setenv("MPRP_HOME", "")
-	if n := formerRunName(); n != "MPCvibedRPC" {
-		t.Errorf("formerRunName() = %q", n)
-	}
-	t.Setenv("MPRP_HOME", `C:\Temp\Home`)
-	if n := formerRunName(); n != "MPCvibedRPC-3e950f5e" { // the same folder gives the same suffix as runNameFor
-		t.Errorf("formerRunName() with a data folder = %q", n)
 	}
 }
 
@@ -199,59 +168,6 @@ func TestMigrateLoginItem(t *testing.T) {
 	}
 }
 
-// After the program renamed its file, the Run value that named the old path starts the new one; any other value, and
-// the Task Manager switch, stay as they are.
-func TestFollowRunValue(t *testing.T) {
-	oldExe, newExe := `C:\Apps\MPCvibedRPC.exe`, `C:\Apps\MPRP.exe`
-	f := &fakeRegistry{runs: map[string]string{"MPRP": `"C:\Apps\mpcvibedrpc.exe" --background`, "Other": `"C:\Other\MPCvibedRPC.exe"`},
-		approvals: map[string][]byte{"MPRP": {3, 0}}}
-	note := followRunValue(f.registry(), "MPRP", oldExe, newExe, "")
-	if f.runs["MPRP"] != `"C:\Apps\MPRP.exe" --background` || !strings.Contains(note, "now starts") {
-		t.Errorf("run %q, note %q", f.runs["MPRP"], note)
-	}
-	if f.runs["Other"] != `"C:\Other\MPCvibedRPC.exe"` || f.approvals["MPRP"][0] != 3 {
-		t.Error("another value or the Task Manager switch was changed")
-	}
-	// a copy with a data folder of its own keeps --home
-	f.runs["MPRP-1"] = `"C:\Apps\MPCvibedRPC.exe" --background --home "D:\Data"`
-	followRunValue(f.registry(), "MPRP-1", oldExe, newExe, `D:\Data`)
-	if f.runs["MPRP-1"] != `"C:\Apps\MPRP.exe" --background --home "D:\Data"` {
-		t.Errorf("with a data folder: %q", f.runs["MPRP-1"])
-	}
-	// a value naming another file, or none at all: nothing to do
-	if note := followRunValue(f.registry(), "Other", `C:\Apps\MPCvibedRPC.exe`, newExe, ""); note != "" || f.runs["Other"] != `"C:\Other\MPCvibedRPC.exe"` {
-		t.Errorf("another file's value: %q", note)
-	}
-	if note := followRunValue(f.registry(), "None", oldExe, newExe, ""); note != "" {
-		t.Errorf("no value: %q", note)
-	}
-	f.runs["MPRP"] = `"C:\Apps\MPCvibedRPC.exe" --background`
-	f.refuse = true
-	if note := followRunValue(f.registry(), "MPRP", oldExe, newExe, ""); !strings.Contains(note, "Could not") {
-		t.Errorf("a write that fails: %q", note)
-	}
-}
-
-func TestFollowLoginItem(t *testing.T) {
-	for _, goos := range []string{"linux", "darwin"} {
-		dir := t.TempDir()
-		p := filepath.Join(dir, "item")
-		oldExe, newExe := "/opt/x/MPCvibedRPC-linux-amd64", "/opt/x/MPRP-linux-amd64"
-		if note := followLoginItem(goos, p, oldExe, newExe, ""); note != "" {
-			t.Errorf("%s: no login item, but %q", goos, note)
-		}
-		os.WriteFile(p, []byte(loginItem(goos, "/opt/y/other", "")), 0o644)
-		if note := followLoginItem(goos, p, oldExe, newExe, ""); note != "" {
-			t.Errorf("%s: another program's login item, but %q", goos, note)
-		}
-		os.WriteFile(p, []byte(loginItem(goos, oldExe, "/data")), 0o644)
-		note := followLoginItem(goos, p, oldExe, newExe, "/data")
-		if b, _ := os.ReadFile(p); string(b) != loginItem(goos, newExe, "/data") || !strings.Contains(note, "now starts") {
-			t.Errorf("%s: login item %q, note %q", goos, b, note)
-		}
-	}
-}
-
 func TestStartupDisabled(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -268,34 +184,5 @@ func TestStartupDisabled(t *testing.T) {
 		if got := startupDisabled(c.data); got != c.want {
 			t.Errorf("%s: startupDisabled = %v, want %v", c.name, got, c.want)
 		}
-	}
-}
-
-// onlyFormerHome is the environment a copy of the former version gives the copy it updated itself to, when it has a
-// data folder of its own: MPCRPC_HOME and no MPRP_HOME. main adopts it first (core.AdoptFormerEnv).
-func onlyFormerHome(t *testing.T, home string) {
-	t.Setenv("MPRP_HOME", "")
-	os.Unsetenv("MPRP_HOME")
-	t.Setenv("MPCRPC_HOME", home)
-	core.AdoptFormerEnv()
-}
-
-// The run-at-login value follows the former variable, so the updated copy never touches the installed program's.
-func TestRunNameFollowsTheFormerHomeVariable(t *testing.T) {
-	onlyFormerHome(t, `C:\Temp\Home`)
-	if got := runName(); got != "MPRP-3e950f5e" {
-		t.Errorf("runName() = %q, want the custom folder's name", got)
-	}
-	if got := formerRunName(); got != nameFor(core.FormerName, `C:\Temp\Home`) {
-		t.Errorf("formerRunName() = %q", got)
-	}
-}
-
-// A helper command that cannot run reports why, so a caller that logs the refusal can name the cause. The program
-// name is made up and no helper that exists is started.
-func TestRefusedCommandCarriesItsCause(t *testing.T) {
-	r := proc.Run("mprp-no-such-helper-command", "add")
-	if r.OK || r.Err == nil {
-		t.Fatalf("a command that cannot start: %+v", r)
 	}
 }

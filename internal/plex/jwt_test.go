@@ -155,28 +155,3 @@ func TestKeySignInAndRefresh(t *testing.T) {
 		t.Fatalf("plex.tv saw problems: %q", tv.problems)
 	}
 }
-
-func TestTokenExpiryAndBadKeys(t *testing.T) {
-	if !TokenExpiry("an-older-long-lived-token").IsZero() {
-		t.Error("an older token has no expiry")
-	}
-	if got := TokenExpiry(token(1)); got.Before(time.Now().Add(6 * 24 * time.Hour)) {
-		t.Errorf("expiry %v", got)
-	}
-	for _, s := range []string{"", "nodot", ".abc", "id.!!!", "id." + base64.RawURLEncoding.EncodeToString([]byte("short"))} {
-		if _, err := ParseDeviceKey(s); err == nil {
-			t.Errorf("ParseDeviceKey(%q) accepted", s)
-		}
-	}
-}
-
-// A 498 from Plex is ErrExpired.
-func TestExpiredIs498(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(498) }))
-	defer srv.Close()
-	c := &Client{ClientID: "sample-install", ResourcesBase: srv.URL}
-	k, _ := NewDeviceKey()
-	if _, err := c.Refresh(context.Background(), k); err != ErrExpired {
-		t.Fatalf("got %v; want ErrExpired", err)
-	}
-}

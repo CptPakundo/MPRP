@@ -29,7 +29,7 @@ type pauseState struct {
 type recheckState struct {
 	key string    // player/file
 	at  time.Time // zero: none due
-	n   int       // tries so far (the index into pace.recheckAfter)
+	n   int       // tries so far (the index into recheckAfter)
 }
 
 // checkState is what the check decides on and changes (e.chk; e.mu).

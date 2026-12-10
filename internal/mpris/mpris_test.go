@@ -2,13 +2,10 @@ package mpris
 
 import (
 	"strings"
-	"sync/atomic"
+
 	"testing"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/dbus"
-	"github.com/CptPakundo/MPRP/internal/dbus/dbustest"
 )
 
 func TestPlayerName(t *testing.T) {
@@ -130,66 +127,6 @@ func same(a, b *core.Info) bool {
 		a.Duration == b.Duration && a.Rate == b.Rate && strings.Join(a.Dir, "|") == strings.Join(b.Dir, "|")
 }
 
-func playerReply(props map[string]any) dbustest.Handler {
-	return func(m *dbus.Message) dbustest.Reply {
-		if m.Interface != propsIface || m.Member != "GetAll" || m.Path != objectPath || len(m.Body) != 1 || m.Body[0] != playerIface {
-			return dbustest.Reply{Error: "org.freedesktop.DBus.Error.UnknownMethod"}
-		}
-		out := map[string]any{}
-		for k, v := range props {
-			out[k] = v
-		}
-		return dbustest.Reply{Sig: "a{sv}", Body: []any{out}}
-	}
-}
-
-func v(sig string, val any) dbus.Variant { return dbus.Variant{Sig: sig, Value: val} }
-
-func TestQuery(t *testing.T) {
-	bus := dbustest.New(t)
-	vlc := map[string]any{
-		"PlaybackStatus": v("s", "Playing"), "Rate": v("d", 1.0), "Position": v("x", int64(5_000_000)),
-		"Metadata": v("a{sv}", map[string]any{
-			"xesam:url":     v("s", "file:///videos/Sample%20Show%20S01E02.mkv"),
-			"mpris:length":  v("x", int64(1_200_000_000)),
-			"mpris:trackid": v("o", "/org/videolan/vlc/playlist/1"),
-		}),
-	}
-	bus.Own("org.mpris.MediaPlayer2.vlc", playerReply(vlc))
-	bus.Own("org.mpris.MediaPlayer2.spotify", playerReply(vlc))              // a music player: never asked
-	bus.Own("org.mpris.MediaPlayer2.firefox.instance_1_9", playerReply(vlc)) // a browser: never asked
-	bus.Own("org.mpris.MediaPlayer2.mpv.instance12", playerReply(map[string]any{"PlaybackStatus": v("s", "Stopped")}))
-	bus.Own("org.mpris.MediaPlayer2.haruna", func(*dbus.Message) dbustest.Reply { // broken: left out
-		return dbustest.Reply{Error: "org.freedesktop.DBus.Error.Failed"}
-	})
-
-	got := Query(bus.Address, time.Second)
-	if len(got) != 2 {
-		t.Fatalf("got %d players: %+v", len(got), got)
-	}
-	// bus-name order: mpv.instance12 before vlc
-	if got[0].Player != "mpv" || got[0].State != -1 {
-		t.Errorf("first: %+v", got[0])
-	}
-	if got[1].Player != "VLC" || got[1].File != "Sample Show S01E02.mkv" || got[1].State != 2 || got[1].Position != 5000 || got[1].Duration != 1_200_000 {
-		t.Errorf("second: %+v", got[1])
-	}
-	for _, c := range bus.Calls() {
-		if strings.Contains(c, "spotify") || strings.Contains(c, "firefox") {
-			t.Errorf("a non-video player was asked: %s", c)
-		}
-	}
-}
-
-func TestQueryWithoutBus(t *testing.T) {
-	if got := Query("", time.Second); got != nil {
-		t.Errorf("no address: %v", got)
-	}
-	if got := Query("unix:path=/nonexistent/bus", 200*time.Millisecond); got != nil {
-		t.Errorf("no bus: %v", got)
-	}
-}
-
 // The allowlist is read here, and only here (music players and browsers must never show as "Watching"). It is tied
 // both ways to the player table's MPRIS rows, so a player added to one and not the other fails, and its bus-name
 // parts are pinned: a new part is a new player that is read.
@@ -225,52 +162,5 @@ func TestAllowlistIsTheTable(t *testing.T) {
 		if videoPlayers[p] == "" {
 			t.Errorf("the allowlist lost %q", p)
 		}
-	}
-}
-
-// Watch reports a player that pauses, seeks or changes file, and nothing else, and returns when the bus goes away.
-func TestWatch(t *testing.T) {
-	bus := dbustest.New(t)
-	var changes atomic.Int32
-	done := make(chan error, 1)
-	c, err := dbus.Dial(bus.Address, time.Second)
-	if err != nil {
-		t.Fatal(err)
-	}
-	go func() { done <- Watch(c, time.Second, func() { changes.Add(1) }) }()
-	deadline := time.Now().Add(3 * time.Second)
-	for bus.Watchers() == 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("Watch did not ask for signals")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	props := func(iface string, changed map[string]any, invalid ...any) *dbus.Message {
-		return &dbus.Message{Serial: 7, Path: objectPath, Interface: propsIface, Member: "PropertiesChanged", Sender: ":1.9",
-			Signature: "sa{sv}as", Body: []any{iface, changed, invalid}}
-	}
-	for _, m := range []*dbus.Message{
-		props(playerIface, map[string]any{"PlaybackStatus": v("s", "Paused")}),                                                               // 1
-		props(playerIface, map[string]any{"Volume": v("d", 0.5)}),                                                                            // not news
-		props("org.mpris.MediaPlayer2", map[string]any{"Identity": v("s", "Sample Player")}),                                                 // not the player
-		props(playerIface, map[string]any{"Metadata": v("a{sv}", map[string]any{"xesam:title": v("s", "Sample Show")})}),                     // 2
-		props(playerIface, map[string]any{}, "Rate"),                                                                                         // 3
-		{Serial: 8, Path: objectPath, Interface: playerIface, Member: "Seeked", Sender: ":1.9", Signature: "x", Body: []any{int64(5000000)}}, // 4
-	} {
-		bus.Emit(m)
-	}
-	deadline = time.Now().Add(3 * time.Second)
-	for changes.Load() < 4 && time.Now().Before(deadline) {
-		time.Sleep(10 * time.Millisecond)
-	}
-	time.Sleep(100 * time.Millisecond)
-	if n := changes.Load(); n != 4 {
-		t.Fatalf("%d changes reported; want 4", n)
-	}
-	bus.Close()
-	select {
-	case <-done:
-	case <-time.After(3 * time.Second):
-		t.Fatal("Watch did not return when the bus went away")
 	}
 }

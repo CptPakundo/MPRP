@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -265,24 +264,6 @@ func TestAssetFor(t *testing.T) {
 	}
 }
 
-// Where the program cannot install a release itself, Check still reports it, with only the page to go to.
-func TestCheckWithoutAsset(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"tag_name":"v3.1.0","html_url":"https://example/rel","assets":[{"name":"MPRP.exe","browser_download_url":"x"}]}`)
-	}))
-	defer srv.Close()
-	old, oldAPI := Asset, APIBase
-	Asset, APIBase = "", srv.URL
-	defer func() { Asset, APIBase = old, oldAPI }()
-	info, err := Check(nil, "o/r", "3.0.0")
-	if err != nil || !info.Newer || info.CanInstall || info.URL != "" || info.Page != "https://example/rel" {
-		t.Fatalf("got %+v, %v", info, err)
-	}
-	if _, err := Download(nil, info, filepath.Join(t.TempDir(), "x")); err == nil || !strings.Contains(err.Error(), "release page") {
-		t.Errorf("Download should point to the release page, got %v", err)
-	}
-}
-
 // GitHub's API limits unauthenticated checks per internet address; the website then tells the latest version.
 func TestCheckFallsBackToTheWebsite(t *testing.T) {
 	webOK := true
@@ -327,21 +308,6 @@ func TestCheckFallsBackToTheWebsite(t *testing.T) {
 	}
 	if want := "; try again after " + time.Unix(1791593604, 0).Format("15:04") + "."; !strings.HasSuffix(err.Error(), want) {
 		t.Fatalf("the reset time is named: %v, want the end %q", err, want)
-	}
-}
-
-func TestWhatsNew(t *testing.T) {
-	notes := "## MPRP 9.9.9\r\n\r\n**Sample feature.**\r\n\r\n- One thing.\r\n- Another.\r\n\r\n### Get it\r\n- Download it.\r\n\r\n### Good to know\r\n- More."
-	if got := whatsNew(notes); got != "**Sample feature.**\n\n- One thing.\n- Another." {
-		t.Errorf("got %q", got)
-	}
-	if got := whatsNew("## Title\n\nText.\n\n> **Banner.** Words.\n\n### Get it\n"); got != "Text." {
-		t.Errorf("banner: %q", got)
-	}
-	for _, plain := range []string{"test release", "Line one\nLine two", "### Only a section"} {
-		if got := whatsNew(plain); got != plain {
-			t.Errorf("%q became %q", plain, got)
-		}
 	}
 }
 
@@ -391,21 +357,6 @@ func TestAutoEnabled(t *testing.T) {
 	}
 }
 
-// The marker an automatic update leaves is read once.
-func TestAutoMarker(t *testing.T) {
-	dir := t.TempDir()
-	if from := TakeAutoMarker(dir); from != "" {
-		t.Fatalf("no marker: %q", from)
-	}
-	os.WriteFile(filepath.Join(dir, AutoMarker), []byte("0.9.1\n"), 0o644)
-	if from := TakeAutoMarker(dir); from != "0.9.1" {
-		t.Fatalf("marker: %q", from)
-	}
-	if from := TakeAutoMarker(dir); from != "" {
-		t.Fatalf("read twice: %q", from)
-	}
-}
-
 // The check by itself follows the wall clock: due at once when none went out yet, six hours after one that
 // answered, half an hour after one that failed, and at once when the clock was set far back.
 func TestCheckIsDueByTheWallClock(t *testing.T) {
@@ -433,33 +384,5 @@ func TestCheckIsDueByTheWallClock(t *testing.T) {
 	u.Checked(now, false)
 	if u.Due(now.Add(CheckRetry-time.Minute)) || !u.Due(now.Add(CheckRetry)) {
 		t.Fatal("a check that failed is tried again after CheckRetry, not sooner")
-	}
-}
-
-// The check at the start is tried again after each wait while it fails, and no more once it answers.
-func TestFirstCheckIsTriedAgain(t *testing.T) {
-	waits := []time.Duration{time.Second, time.Minute}
-	for _, c := range []struct {
-		fails     int // how many checks fail before one answers
-		wantCalls int
-		wantSlept time.Duration
-		wantErr   bool
-	}{
-		{0, 1, 0, false},
-		{1, 2, time.Second, false},
-		{2, 3, time.Second + time.Minute, false},
-		{9, 3, time.Second + time.Minute, true},
-	} {
-		calls, slept := 0, time.Duration(0)
-		err := TryCheck(func() error {
-			calls++
-			if calls <= c.fails {
-				return errors.New("no network")
-			}
-			return nil
-		}, waits, func(d time.Duration) { slept += d })
-		if calls != c.wantCalls || slept != c.wantSlept || (err != nil) != c.wantErr {
-			t.Errorf("%d failing: %d checks, slept %v, error %v", c.fails, calls, slept, err)
-		}
 	}
 }

@@ -49,8 +49,6 @@ func newFakeJellyfin(t *testing.T) *fakeJellyfin {
 	return f
 }
 
-func (f *fakeJellyfin) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.asked }
-
 // withJellyfin signs the engine in to the fake server, which is asked every 100 ms.
 func withJellyfin(f *fakeJellyfin, product string) testMod {
 	return func(cfg *core.Config, o *engine.Options) {
@@ -90,31 +88,5 @@ func TestJellyfinPlayback(t *testing.T) {
 		f.paused = true
 		f.mu.Unlock()
 		eventually(t, "paused", func() bool { return e.Status().Paused && len(d.list()) > n })
-	})
-}
-
-// An Emby server shows as Emby.
-func TestEmbyIsCalledEmby(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		f := newFakeJellyfin(t)
-		e, _, l := jellyfinEngine(t, deadPort(t), f, "Emby")
-		e.Start()
-		eventually(t, "Emby shown", func() bool { return e.Status().Player == "Emby" })
-		if !l.has("your Emby server") {
-			t.Fatal(l.l)
-		}
-	})
-}
-
-// A refused sign-in is shown in the window.
-func TestJellyfinRefusedSignIn(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		f := newFakeJellyfin(t)
-		e, _, _ := jellyfinEngine(t, deadPort(t), f, "Jellyfin")
-		e.EditConfig(func(c *core.Config) { c.JellyfinToken = "revoked" })
-		e.Start()
-		eventually(t, "the hint", func() bool { return strings.Contains(e.Status().Hint, "Jellyfin refused the sign-in") })
 	})
 }

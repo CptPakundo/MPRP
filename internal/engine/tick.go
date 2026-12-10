@@ -188,6 +188,5 @@ func endedAt(info *core.Info) bool {
 }
 
 // recheckAfter is when an episode shown without its title is looked up again, in minutes after it was shown (or after
-// the previous try): a catalog that did not answer gets another chance while the episode plays. Read-only; tests
-// replace it through Options.RecheckAfter.
+// the previous try): a catalog that did not answer gets another chance while the episode plays.
 var recheckAfter = []float64{2.5, 5, 15}

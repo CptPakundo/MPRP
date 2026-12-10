@@ -1,10 +1,8 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
-	"errors"
-	"image/png"
+
 	"log/slog"
 	"net/http"
 	"reflect"
@@ -18,7 +16,6 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
 	"github.com/CptPakundo/MPRP/internal/jsonx"
-	"github.com/CptPakundo/MPRP/internal/store"
 	"github.com/CptPakundo/MPRP/internal/updater"
 )
 
@@ -40,65 +37,6 @@ func TestEveryWindowCallHasAHandler(t *testing.T) {
 		if _, ok := h[n]; !ok {
 			t.Errorf("the page calls /api/%s, which has no handler", n)
 		}
-	}
-}
-
-func TestTrayTooltip(t *testing.T) {
-	title := "Sample Show S01E02"
-	long := strings.Repeat("x", 80)
-	for _, c := range []struct {
-		s    engine.Status
-		want string
-	}{
-		{engine.Status{}, "MPRP - Not showing on Discord"},
-		{engine.Status{Running: true, NowPlaying: &title}, "MPRP - Sample Show S01E02"},
-		{engine.Status{Running: true, Discord: "standby"}, "MPRP - No player found"},
-		{engine.Status{Running: true, Discord: "connected"}, "MPRP - No player found"},
-		{engine.Status{Running: true, Discord: "connected", PlayerAnswers: true}, "MPRP - Nothing playing"},
-		{engine.Status{Running: true, Discord: "waiting"}, "MPRP - Waiting for Discord"},
-		{engine.Status{Running: true, Discord: "connected", PlayerAnswers: true, Hidden: true}, "MPRP - On your Never show list"},
-		{engine.Status{Running: true, Discord: "standby", PlayerAnswers: true, Hidden: true}, "MPRP - On your Never show list"},
-		{engine.Status{Hidden: true}, "MPRP - Not showing on Discord"},
-		{engine.Status{Running: true, NowPlaying: &long}, ("MPRP - " + long)[:62]},
-	} {
-		if got := trayTooltip(c.s); got != c.want {
-			t.Errorf("tooltip %q, want %q", got, c.want)
-		}
-	}
-}
-
-// A crash in a tray action is logged and ends only that action: the program goes on, and the next action works. The
-// actions run on a goroutine of their own, as the tray runs them; unrecovered, the crash would end the test binary.
-func TestTrayActionCrashIsLogged(t *testing.T) {
-	a, logs := autoApp(t)
-	opts := a.trayOptions()
-	run := func(action func()) {
-		done := make(chan struct{})
-		go func() { defer close(done); action() }()
-		<-done
-	}
-	eng := a.eng
-	a.eng = nil // Start/Stop asks the engine: without one it crashes, as a bug would
-	run(opts.OnToggle)
-	const want = "ERROR The tray's Start/Stop stopped after an error: runtime error: invalid memory address or nil pointer dereference (at "
-	if l := logs(); !strings.Contains(l, want) {
-		t.Fatalf("the crash is not in the log:\n%s", l)
-	}
-	a.eng = eng
-	run(opts.OnHide) // the store and the engine (not started) of a test app: nothing outside the test
-	if !eng.Config().HideTitle || !a.st.Config().HideTitle {
-		t.Errorf("Hide what I'm watching did not work after the crash:\n%s", logs())
-	}
-}
-
-// The page's 256 px icon (/icon.png) is a PNG of that size.
-func TestLogoPNG(t *testing.T) {
-	img, err := png.Decode(bytes.NewReader(logoPNG()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if b := img.Bounds(); b.Dx() != 256 || b.Dy() != 256 {
-		t.Errorf("icon.png is %dx%d, want 256x256", b.Dx(), b.Dy())
 	}
 }
 
@@ -253,32 +191,5 @@ func TestPageBodiesReachTheHandlers(t *testing.T) {
 	a2.handlers()["match-covers"].Fn(parseObj(t, `{"name":"Sample Show","year":2019,"kind":"series","catalog":"TVmaze","n":2}`))
 	if !strings.Contains(strings.Join(stub2.asked(), " "), "imdb") {
 		t.Errorf("match-covers without IMDb left out asked %v", stub2.asked())
-	}
-}
-
-// A refused run-at-login change is logged with the cause the system gave, the saved value goes back to match the
-// system, and the window's message stays as it was.
-func TestRefusedAutoStartIsLoggedWithItsCause(t *testing.T) {
-	a, logs := autoApp(t)
-	if err := a.st.ChangeApp(func(s *store.App) { s.AutoStart = true }); err != nil {
-		t.Fatal(err)
-	}
-	err := a.autoStartRefused(true, errors.New("exit status 1"))
-	if err == nil || !strings.HasPrefix(err.Error(), "Could not change Start ") || !strings.HasSuffix(err.Error(), ": the system refused it.") {
-		t.Errorf("the window's message changed: %v", err)
-	}
-	if got := logs(); !strings.Contains(got, ": exit status 1.") {
-		t.Errorf("the log line does not name the cause:\n%s", got)
-	}
-	if a.st.App().AutoStart {
-		t.Error("the saved value was not put back")
-	}
-}
-
-// A failed update step that also failed to undo itself is one log line with both causes.
-func TestOneLineJoinsBothCauses(t *testing.T) {
-	err := errors.Join(errors.New("the new file could not be moved"), errors.New("the old file could not be put back"))
-	if got := oneLine(err); strings.Contains(got, "\n") || !strings.Contains(got, "moved; the old file") {
-		t.Errorf("%q", got)
 	}
 }

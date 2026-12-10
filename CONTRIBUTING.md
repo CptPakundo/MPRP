@@ -59,10 +59,8 @@ Optional tools:
   regenerate or "fix" them; make the code match them.
 - **Automated tests never touch a real setup.** They must not contact the real Discord, show a status for a real
   player, or change a real player's settings, the registry or `%APPDATA%`/`%LOCALAPPDATA%`; they use fakes and
-  temporary data folders. One read-only exception: `internal/capture`'s Windows tests read this computer's record of
-  screen captures and the thread names of any running Discord processes (they send nothing to Discord and change
-  nothing), so they run in the normal `go test ./...`. By hand, never touch anyone's setup but your own, and even on
-  your own a throwaway copy is the safe way: [Running the program safely](docs/development.md#running-the-program-safely).
+  temporary data folders. By hand, never touch anyone's setup but your own, and even on your own a
+  throwaway copy is the safe way: [Running the program safely](docs/development.md#running-the-program-safely).
 - **The readers are read-only; real accounts stay out of tests.** Tests never sign in to a real Plex, Stremio,
   Jellyfin or Emby account or call their sign-in services; every reader has fakes. By hand, sign in only to your own
   account, and prefer a throwaway copy.
@@ -72,6 +70,7 @@ Optional tools:
 - **No regressions, no churn.** Weigh pros and cons; don't change working behaviour for its own sake. New behaviour that
   affects existing users stays off or unchanged by default unless the maintainer decides otherwise.
 - **Be exact about what was tested.** Say what ran for real, what ran against fakes, and what was not tested.
+- **Test what a user or another program sees.** No test for a log line, the order of steps or a private field.
 - **Docs present the program as it is now**: no history of earlier versions or former names (the upstream credit to
   angeloanan/MPC-DiscordRPC stays in the README, `LICENSE` and `THIRD-PARTY-NOTICES.md`).
 

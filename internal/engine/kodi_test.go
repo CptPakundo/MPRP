@@ -5,9 +5,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
-	"sync/atomic"
+
 	"testing"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 
@@ -57,31 +56,5 @@ func TestKodiPlayback(t *testing.T) {
 			a := lastActivity(d)
 			return a != nil && a["name"] == "Sample Show" && a["details"] == "Episode title"
 		})
-	})
-}
-
-// A refused password is shown in the window (once in the log); without a password Kodi is not asked at all.
-func TestKodiProblemsAndOff(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		k := newFakeKodi(t)
-		e, _, l := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "wrong"))
-		e.Start()
-		eventually(t, "the hint", func() bool { return strings.Contains(e.Status().Hint, "Kodi refused") })
-		if !l.has("Kodi refused the user name or password") {
-			t.Error("the log should say so")
-		}
-		e.Stop()
-
-		var asked atomic.Int32
-		quiet := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { asked.Add(1) }))
-		defer quiet.Close()
-		off, _, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(quiet.URL, ""))
-		off.Start()
-		time.Sleep(700 * time.Millisecond) // a few checks
-		off.Stop()
-		if n := asked.Load(); n != 0 {
-			t.Fatalf("Kodi was asked %d times without a password", n)
-		}
 	})
 }

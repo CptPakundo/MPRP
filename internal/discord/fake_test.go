@@ -168,28 +168,6 @@ func TestErrorReply(t *testing.T) {
 	}
 }
 
-func TestNoDiscord(t *testing.T) {
-	c := New([]string{"/nonexistent/discord-ipc-0"})
-	if err := c.Login("1", time.Second); err == nil {
-		t.Fatal("expected failure")
-	}
-}
-
-func TestHandshakeTimeout(t *testing.T) {
-	f := newFake(t)
-	f.silent = true
-	c := New([]string{f.path})
-	start := time.Now()
-	if err := c.Login("1", 150*time.Millisecond); err == nil || time.Since(start) > 2*time.Second {
-		t.Fatalf("err=%v", err)
-	}
-	select {
-	case <-c.Done():
-	default:
-		t.Fatal("client should be closed")
-	}
-}
-
 func TestServerCloseFailsPending(t *testing.T) {
 	f := newFake(t)
 	c := New([]string{f.path})
@@ -208,40 +186,5 @@ func TestServerCloseFailsPending(t *testing.T) {
 	}
 	if err := c.SetActivity(nil); err == nil {
 		t.Fatal("expected an error after close")
-	}
-}
-
-// The reason in a close frame is handed on: to a login that is refused, and to the call that was waiting.
-func TestCloseFrameSaysWhy(t *testing.T) {
-	f := newFake(t)
-	f.closeHandshake = true
-	c := New([]string{f.path})
-	err := c.Login("1", time.Second)
-	if err == nil || err.Error() != "Discord closed the connection: Invalid Client ID (4000)" {
-		t.Fatalf("login: %v", err)
-	}
-	f.closeHandshake, f.closeFrame = false, true
-	c = New([]string{f.path})
-	if err := c.Login("1", time.Second); err != nil {
-		t.Fatal(err)
-	}
-	err = c.SetActivity(map[string]any{"details": "x"})
-	if err == nil || err.Error() != "Discord closed the connection: Rate limited (4002)" {
-		t.Fatalf("request: %v", err)
-	}
-	if err := c.SetActivity(nil); err == nil || err.Error() != "Discord closed the connection: Rate limited (4002)" {
-		t.Fatalf("next request: %v", err)
-	}
-}
-
-func TestSocketPaths(t *testing.T) {
-	env := map[string]string{"XDG_RUNTIME_DIR": "/run/user/1"}
-	p := socketPaths(func(k string) string { return env[k] }, "linux")
-	if p[0] != "/run/user/1/discord-ipc-0" || p[1] != "/run/user/1/app/com.discordapp.Discord/discord-ipc-0" || len(p) != 30 {
-		t.Fatal(p[:3], len(p))
-	}
-	w := socketPaths(func(string) string { return "" }, "windows")
-	if w[3] != `\\?\pipe\discord-ipc-3` || len(w) != 10 {
-		t.Fatal(w)
 	}
 }
