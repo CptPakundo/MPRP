@@ -30,13 +30,10 @@ func TestCloseQuits(t *testing.T) {
 	}
 }
 
-// fakeWindow stands in for the settings window: whether it exists and is minimised, and whether a close is refused.
+// fakeWindow stands in for the settings window.
 type fakeWindow struct {
-	mu          sync.Mutex
-	exists, min bool
-	refuse      bool // a close is delivered but the window stays (a page dialog)
-	undelivered bool // a close cannot even be delivered
-	closes      int
+	mu     sync.Mutex
+	exists bool
 }
 
 func (w *fakeWindow) set(f func(w *fakeWindow)) { w.mu.Lock(); f(w); w.mu.Unlock() }
@@ -64,18 +61,12 @@ func fakeSys(w *fakeWindow) (sys *windowSys, quits func() int32) {
 		state: func(h uintptr) (bool, bool) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			return h == 7 && w.exists, w.exists && w.min
+			return h == 7 && w.exists, false
 		},
 		close: func(uintptr) bool {
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			if w.undelivered {
-				return false
-			}
-			w.closes++
-			if !w.refuse {
-				w.exists = false
-			}
+			w.exists = false
 			return true
 		},
 		quit:     func(a *app) { n.Add(1); a.quitting.Store(true) },

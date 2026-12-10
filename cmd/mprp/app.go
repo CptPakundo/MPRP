@@ -426,7 +426,7 @@ func (a *app) removeIPCFiles() {
 const ipcRemoveRetry = 50 * time.Millisecond
 
 // ipcRemoveWait is how long removeIPC keeps trying.
-var ipcRemoveWait = time.Second
+const ipcRemoveWait = time.Second
 
 // removeIPC deletes ipc.json. On Windows a file another process has open for reading cannot be deleted, so it is
 // tried again every ipcRemoveRetry for up to ipcRemoveWait; a file that is already gone counts as removed.

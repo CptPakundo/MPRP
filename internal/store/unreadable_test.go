@@ -2,9 +2,7 @@ package store
 
 import (
 	"errors"
-
 	"os"
-
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/jsonx"
@@ -66,6 +64,21 @@ func TestUnreadableConfigIsNeverOverwritten(t *testing.T) {
 	}
 	if cfg := s.Config(); cfg.HideTitle || cfg.VlcPassword != "pw" {
 		t.Errorf("after the file is readable again: %+v", cfg)
+	}
+}
+
+// A config.json that is not JSON (a hand edit that went wrong) counts as empty, and what was in it is kept beside it.
+func TestBrokenConfigIsKept(t *testing.T) {
+	s := openStore(t, t.TempDir())
+	const broken = `{"settings": {"hideTitle": true,`
+	if err := os.WriteFile(s.File, []byte(broken), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(patchOf(t, `{"settings":{"hideTitle":false}}`)); err != nil {
+		t.Fatal(err)
+	}
+	if kept, _ := os.ReadFile(s.File + ".broken"); string(kept) != broken {
+		t.Errorf("config.json.broken holds %q", kept)
 	}
 }
 

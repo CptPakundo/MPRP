@@ -67,11 +67,6 @@ type Watcher struct {
 	base     string
 	srvToken string
 	now      remote.Clock
-	retry    time.Duration // the first wait before reconnecting (tests shorten it)
-
-	// How long plex.tv has to list the servers and the event stream may stay silent; 0 = lookupTimeout and
-	// streamTimeout (tests shorten them).
-	limits struct{ lookup, stream time.Duration }
 }
 
 type playback struct {
@@ -139,11 +134,7 @@ func (w *Watcher) Now() *core.Info {
 
 // Run follows the server until ctx ends, reconnecting after a pause when the connection drops.
 func (w *Watcher) Run(ctx context.Context) {
-	first := remote.RetryFirst
-	if w.retry > 0 {
-		first = w.retry
-	}
-	b := remote.NewBackoff(first)
+	b := remote.NewBackoff(remote.RetryFirst)
 	for ctx.Err() == nil {
 		started := time.Now()
 		err := w.follow(ctx)

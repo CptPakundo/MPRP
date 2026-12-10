@@ -121,12 +121,6 @@ func removeFormerLeftovers(goos, goarch, exe string) {
 	_ = os.Remove(f + ".new")
 }
 
-// followRunEntry points the run-at-login entry at the renamed file (a variable: tests never touch the real one).
-var followRunEntry = autostart.FollowRename
-
-// setProgramFile tells the window code the new path (a variable: tests leave the package alone).
-var setProgramFile = winsys.SetProgramFile
-
 // followName renames the program file when it still has the former name (renameProgramFile), and makes everything
 // that names it follow: the path updates and the window use, and the run-at-login entry. It deletes the former name's
 // leftovers. It holds off while an update is being installed (the next start does it).
@@ -142,8 +136,8 @@ func (a *app) followName() {
 	}
 	if now != old {
 		a.setExe(now)
-		setProgramFile(now)
-		if note := followRunEntry(old, now); note != "" {
+		winsys.SetProgramFile(now)
+		if note := autostart.FollowRename(old, now); note != "" {
 			a.log(slog.LevelInfo, note)
 		}
 	}

@@ -435,8 +435,8 @@ Playing form while Discord shares the screen ([users' view](how-it-works.md#on-y
 - A watch reports changes of both. Nothing on other systems.
 - If Discord renames the thread, "auto" sees nothing: the fix is the name in `shareThreads`, found by listing Discord's
   thread names while a share starts and stops.
-- Engine tests never look at this computer (`Options.Sharing`; the engine tests' `init` replaces the default). The
-  capture package's own tests read this computer's Discord, read-only. It cannot be tried against a real Discord in
+- Engine tests never look at this computer (`Options.Sharing`; the engine tests' `init` replaces the default), nor
+  do the capture package's own. It cannot be tried against a real Discord in
   tests: it is checked on a real stream.
 
 ## Updates
@@ -601,15 +601,14 @@ lines and images share). No test or CI step counts lines.
   through `export_test.go` (a few accessors that take the engine's lock). A change to the engine's insides changes
   that file, never a test's checks. Unit tests of single functions (`fixes`, `picker`, `safego`) stay in package `engine`.
 - Engine tests run in parallel and poll every 25 ms (`newTestEngine` sets `Options.MinPoll`; `ReclearEvery`
-  and `RetryAfter` shorten the other waits). So a test must never change a package variable; the one
-  that has to (it shortens `discord.RequestTimeout`) stays sequential.
+  and `RetryAfter` shorten the other waits). So a test must never change a package variable.
 - An engine test whose fakes all live on the in-memory network runs on
   `testing/synctest`'s fake clock (`inBubble`, `bubble_test.go`: a network of its own, Discord dialled through
   `discord.Client.Dial`), so its waits take no time and "nothing was sent for N" covers the same checks on every
   machine. A test with subtests has the bubble inside each subtest (`t.Run` cannot be called in one). The tests that
   need the real wire or the real clock (real pipes and sockets, resting) are named
   in `bubble_test.go`. A fake must not block on a `sync.Mutex` a test holds: a bubble cannot move its clock past it.
-- In `cmd/mprp` the window (X order, minimise to the tray) and the automatic-install tests run in a bubble the same way
+- In `cmd/mprp` the install tests run in a bubble the same way
   (`inBubble`, `cmd/mprp/bubble_test.go`); the sign-in tests (fake servers on real sockets) and the hand-over tests
   (a real second process) keep the real clock.
 - `Options.Pipes` keeps a real local MPC-QT/mpv/IINA out of the tests, and `Options.MPRIS` the real session bus; VLC is

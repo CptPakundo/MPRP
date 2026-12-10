@@ -42,7 +42,7 @@ var icon = sync.OnceValue(func() dbus.Variant {
 })
 
 // timeout bounds connecting to the bus and each call.
-var timeout = 2 * time.Second
+const timeout = 2 * time.Second
 
 // Notifier shows notifications. It connects to the bus at the first one and keeps that connection, so it hears
 // the click (ActionInvoked comes to the connection that sent the notification). The zero value is not usable:

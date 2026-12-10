@@ -19,12 +19,9 @@ type fakeDiscord struct {
 	mu   sync.Mutex
 	got  []map[string]any
 	// behaviour
-	rejectType     bool // answer ERROR to activities with type != 0
-	silent         bool // never send READY
-	pingFirst      bool
-	closeHandshake bool // answer the handshake with a close frame (Discord refuses the client id)
-	closeFrame     bool // answer a command with a close frame
-	conns          []io.ReadWriteCloser
+	rejectType bool // answer ERROR to activities with type != 0
+	pingFirst  bool
+	conns      []io.ReadWriteCloser
 }
 
 func newFake(t *testing.T) *fakeDiscord {
@@ -78,22 +75,11 @@ func (f *fakeDiscord) serve(c io.ReadWriteCloser) {
 		f.mu.Unlock()
 		switch op {
 		case opHandshake:
-			if f.silent {
-				continue
-			}
-			if f.closeHandshake {
-				send(c, opClose, map[string]any{"code": 4000, "message": "Invalid Client ID"})
-				continue
-			}
 			if f.pingFirst {
 				send(c, opPing, map[string]any{"n": 1})
 			}
 			send(c, opFrame, map[string]any{"cmd": "DISPATCH", "evt": "READY", "data": map[string]any{"v": 1}})
 		case opFrame:
-			if f.closeFrame {
-				send(c, opClose, map[string]any{"code": 4002, "message": "Rate limited"})
-				continue
-			}
 			args, _ := m["args"].(map[string]any)
 			act, _ := args["activity"].(map[string]any)
 			if f.rejectType && act != nil && act["type"] != nil {

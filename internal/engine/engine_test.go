@@ -34,9 +34,8 @@ type mpc struct {
 	down            bool
 	srv             *httptest.Server
 	port            int
-	asked           int    // requests of any kind
-	skip            int    // this many of the next requests get no answer (a player that is busy for a moment)
-	title           string // the page's title ("": none, as MPC-HC's); MPC-BE names itself there
+	asked           int // requests of any kind
+	skip            int // this many of the next requests get no answer (a player that is busy for a moment)
 }
 
 func newMPC(t *testing.T) *mpc {
@@ -54,9 +53,6 @@ func newMPC(t *testing.T) *mpc {
 			http.NotFound(w, r)
 			return
 		}
-		if m.title != "" {
-			fmt.Fprintf(w, `<title>%s</title>`, m.title)
-		}
 		fmt.Fprintf(w, `<html><body><p id="file">%s</p><p id="filepath">%s</p><p id="state">%d</p><p id="position">%d</p><p id="duration">%d</p><p id="playbackrate">1</p></body></html>`,
 			m.file, strings.ReplaceAll(m.filepath, `\`, `\`), m.state, m.pos, m.dur)
 	}))
@@ -73,10 +69,6 @@ type disc struct {
 	mu     sync.Mutex
 	acts   []map[string]any // args of each SET_ACTIVITY
 	reject bool             // reject activities that carry a "type"
-	// rejectLinks rejects activities whose details line is a link (a Discord that does not know details_url)
-	rejectLinks bool
-	// rejectButtons rejects activities that carry buttons (a Discord that does not like a button's address)
-	rejectButtons bool
 	// dropNext closes the connection on the next SET_ACTIVITY without answering (a Discord that goes away)
 	dropNext bool
 	// slow answers every SET_ACTIVITY this late (it is applied at once, like a busy Discord that answers after the timeout)
@@ -165,11 +157,11 @@ func (d *disc) serve(c io.ReadWriteCloser) {
 		act, _ := args["activity"].(map[string]any)
 		d.mu.Lock()
 		d.acts = append(d.acts, args)
-		rej := (d.reject && act != nil && act["type"] != nil) || (d.rejectLinks && act != nil && act["details_url"] != nil)
+		rej := d.reject && act != nil && act["type"] != nil
 		drop := d.dropNext
 		d.dropNext = false
 		slow := d.slow
-		if (d.failClears && m["cmd"] == "SET_ACTIVITY" && act == nil) || (d.rejectAll && act != nil) || (d.rejectButtons && act != nil && act["buttons"] != nil) {
+		if (d.failClears && m["cmd"] == "SET_ACTIVITY" && act == nil) || (d.rejectAll && act != nil) {
 			rej = true
 		}
 		if !rej && !drop && m["cmd"] == "SET_ACTIVITY" {

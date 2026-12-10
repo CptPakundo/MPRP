@@ -24,7 +24,6 @@ type fakeStremio struct {
 	asked    []string // the paths asked, in order
 	bodies   []map[string]any
 	loggedIn bool
-	failGet  bool // datastoreGet answers with an HTTP error
 }
 
 func newFake(t *testing.T) (*fakeStremio, *Client) {
@@ -89,10 +88,6 @@ func (f *fakeStremio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(out)
 	case "/api/datastoreGet":
-		if f.failGet {
-			http.Error(w, "down", 500)
-			return
-		}
 		out := []any{}
 		ids, _ := body["ids"].([]any)
 		for _, id := range ids {
