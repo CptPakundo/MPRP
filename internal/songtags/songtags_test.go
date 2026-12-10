@@ -179,6 +179,8 @@ func TestID3Forms(t *testing.T) {
 		"a frame running past the tag into the audio": {cat([]byte("ID3\x03\x00\x00"), synchsafe32(20), []byte("TIT2"), be32(15), []byte{0, 0, 3}, []byte("Sample Son"), []byte("g audio audio")), core.Song{}},
 		"unsynchronised as a whole, in UTF-16": {unsynchronised(id3Frame(3, "TIT2", utf16Text("Sample Song")), id3Frame(3, "TPE1", utf16Text("Sample Artist")),
 			id3Frame(3, "TALB", utf16Text("Sample Album"))), want},
+		"ID3v2.4, only the tag says unsynchronised": {cat([]byte("ID3\x04\x00\x80"), synchsafe32(20), []byte("TIT2"), synchsafe32(8), []byte{0, 0},
+			[]byte{1, 0xFF, 0x00, 0xFE, 'H', 0, 'i', 0}, make([]byte, 2)), core.Song{Title: "Hi"}},
 		"no tag": {[]byte("plain bytes, no tag at all"), core.Song{}},
 	} {
 		if got := parseBytes(c.file); got != c.want {

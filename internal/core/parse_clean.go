@@ -360,7 +360,8 @@ var (
 	adFullMovie = re(`[\s._]+full[\s._]+movie(?:[\s._]+(?:download|online|free|hd))+\s*$`, "i")
 )
 
-// stripAds takes the advertising off a name: a site or a channel in front, a site or "Full Movie Download" and the like at the end.
+// stripAds takes the advertising off a name: a site or a channel in front, a site or "Full Movie Download" and the like
+// at the end.
 func stripAds(base string) string {
 	base = adWww.ReplaceStr(adBracketed.ReplaceStr(base, ""), "")
 	// Without brackets and "www." the front text is only an advert when a title follows it: "Sample.com - S01E02" is a
