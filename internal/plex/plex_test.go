@@ -279,7 +279,10 @@ func TestWatcherSharedServer(t *testing.T) {
 	eventually(t, "movie", func() bool { return w.Now().File == "Sample Movie (2020)" })
 	// a song that plays wins over a paused video, not over one that plays, whoever reported last; a photo is not shown
 	pms.events <- playing("player-2", "103", 0, "playing")
-	eventually(t, "the song", func() bool { s := w.Now().Song; return s != nil && *s == core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"} })
+	eventually(t, "the song", func() bool {
+		s := w.Now().Song
+		return s != nil && *s == core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"}
+	})
 	pms.events <- playing("player-1", "101", 70000, "playing")
 	advance(time.Second)
 	pms.events <- playing("player-2", "103", 5000, "playing")

@@ -193,9 +193,9 @@ The first player that plays a video wins, then music, then paused, then the firs
 ([users' view](how-it-works.md#players-in-detail)). A new player is asked after the existing ones, so MPC-HC behaves as
 before ([decision](decisions.md#behaviour)).
 
-- **Songs** (`core.Info.IsSong`: Kodi plays it as music, or the file ends like music) show as "Listening to" with their own tags
-  (`Info.Song`: Kodi's words, or the file's, read beside the check loop in `engine/songs.go`), else the file name. They are
-  never looked up or counted.
+- **Songs** (`core.Info.IsSong`: Kodi, Plex, Jellyfin or Emby plays it as music, or the file ends like music) show as
+  "Listening to" with their own tags (`Info.Song`: the player's or server's words, or the file's, read beside the check loop
+  in `engine/songs.go`), else the file name. They are never looked up or counted.
 - **A path counts only when the player is on this computer.** A Kodi on another device gives no `Info.FullDir`, so nothing it
   names is opened here.
 - **MPRIS** reads only the allowlist in `internal/mpris`. Music players and browsers offer MPRIS too and must never show
@@ -210,6 +210,8 @@ is reached.
 
 ### Plex, Stremio, Jellyfin and Emby
 These readers only read. Their package comments say how they sign in and watch. What is easy to get wrong:
+- **Several devices at once:** `remote.Rank` puts a video that plays first, then a song, then what is paused, as for the
+  players.
 - **Plex:** the token goes only to the server that answered `/identity` with the chosen id. A shared server gets its own
   `accessToken`, never the account's.
 - **`plexJwt`** (off by default) was only tried against a fake plex.tv. Turn it on by default only after a real sign-in,

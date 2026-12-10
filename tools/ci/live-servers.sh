@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs the live tests against a real media server on a Linux CI machine, with the engine test's own fake Discord: the
-# official server image; a generated sample episode; and a stand-in player that reports playback the way the server's
-# apps do. The engine follows it (Plex: the server's play notifications at a fixed address, without plex.tv).
+# official server image; a generated sample episode, then a tagged song; and a stand-in player that reports playback the
+# way the server's apps do. The engine follows it (Plex: the server's play notifications at a fixed address, without plex.tv).
 #   plex:         internal/engine/live_test.go (TestLivePlayer). The image is unclaimed (no Plex account) and lets this
 #                 machine in without signing in; the stand-in player reports through /:/timeline.
 #   jellyfin, emby: internal/jellyfin/live_test.go (TestLiveJellyfin) and the engine's TestLivePlayer. The server is set
@@ -45,19 +45,23 @@ plex_wait() {
   echo "Plex Media Server $(echo "$s" | sed -E 's/.*"version":"([^"]*)".*/\1/')"
 }
 
-plex_prepare() {
-  curl -sf -o /dev/null -X POST "${player[@]}" \
-    "$P/library/sections?name=TV&type=show&agent=tv.plex.agents.none&scanner=Plex%20TV%20Series&language=xn&location=%2Fdata%2FTV"
-  curl -sf -o /dev/null "${player[@]}" "$P/library/sections/1/refresh"
+# plex_library SECTION FOLDER LIBRARY-TYPE SCANNER ITEM-TYPE: adds /data/FOLDER as library number SECTION and waits for its
+# one video or song (rk)
+plex_library() {
+  curl -sS --fail-with-body -X POST "${player[@]}" \
+    "$P/library/sections?name=$2&type=$3&agent=tv.plex.agents.none&scanner=$4&language=xn&location=%2Fdata%2F$2" > /dev/null
+  curl -sf -o /dev/null "${player[@]}" "$P/library/sections/$1/refresh"
   rk=""
   for i in $(seq 1 90); do
-    rk="$(curl -s "${player[@]}" "$P/library/all?type=4" | sed -nE 's/.*"ratingKey":"([0-9]+)".*/\1/p')"
+    rk="$(curl -s "${player[@]}" "$P/library/all?type=$5" | sed -nE 's/.*"ratingKey":"([0-9]+)".*/\1/p')"
     [ -n "$rk" ] && break
-    [ "$i" = 90 ] && { echo "the sample episode was not added"; exit 1; }
+    [ "$i" = 90 ] && { echo "nothing was added from $2"; exit 1; }
     sleep 2
   done
-  echo "sample episode: $rk"
+  echo "from $2: $rk"
 }
+plex_prepare() { plex_library 1 TV show Plex%20TV%20Series 4; }
+plex_song() { plex_library 2 Music artist Plex%20Music 10; }
 
 # the stand-in player: reports playback every 3 seconds, like a Plex app
 plex_report() {
@@ -69,7 +73,8 @@ plex_report() {
 }
 
 plex_test() {
-  MPRP_LIVE_PLAYER=Plex MPRP_LIVE_TITLE="Sample Show - S01E02" MPRP_LIVE_PLEX_ADDRESS="$P" live_test TestLivePlayer ./internal/engine
+  export MPRP_LIVE_PLEX_ADDRESS="$P"
+  MPRP_LIVE_PLAYER=Plex MPRP_LIVE_TITLE="Sample Show - S01E02" live_test TestLivePlayer ./internal/engine
 }
 
 # ---- Jellyfin and Emby: set up through the first-run wizard; the stand-in player starts, then reports its position
@@ -118,14 +123,20 @@ jellyfin_prepare() {
   [ -n "$token" ] && [ -n "$uid" ] || { echo "the stand-in player could not sign in: $auth"; exit 1; }
   echo "stand-in player signed in (user $uid)"
 
-  call POST "/Library/VirtualFolders?name=Shows&collectionType=tvshows&paths=%2Fmedia%2FTV&refreshLibrary=true" \
-    '{"LibraryOptions":{"PathInfos":[{"Path":"/media/TV"}]}}' "$token" > /dev/null || { echo "adding the library failed"; exit 1; }
+  jellyfin_library TV tvshows Episode
+}
+
+# jellyfin_library FOLDER LIBRARY-TYPE ITEM-TYPE: adds /media/FOLDER as a library, waits for its one video or song (item)
+# and starts playing it
+jellyfin_library() {
+  call POST "/Library/VirtualFolders?name=$1&collectionType=$2&paths=%2Fmedia%2F$1&refreshLibrary=true" \
+    "{\"LibraryOptions\":{\"PathInfos\":[{\"Path\":\"/media/$1\"}]}}" "$token" > /dev/null || { echo "adding the library failed"; exit 1; }
   echo "libraries: $(call GET /Library/VirtualFolders "" "$token" | jq -c '[.[] | {Name, Locations}]' || true)"
   item=""
   for i in $(seq 1 90); do
-    # the video itself (not the show or season folders); Emby does not answer IncludeItemTypes=Episode here
+    # the video or song itself (not the folders above it); Emby does not answer IncludeItemTypes=Episode here
     items="$(call GET "/Users/$uid/Items?Recursive=true&Fields=MediaType" "" "$token" || true)"
-    item="$(echo "$items" | jq -r '[.Items[] | select(.IsFolder != true)][0].Id // empty' 2> /dev/null || true)"
+    item="$(echo "$items" | jq -r --arg t "$3" '[.Items[] | select(.Type == $t)][0].Id // empty' 2> /dev/null || true)"
     [ -n "$item" ] && break
     if [ "$i" = 5 ] || [ "$i" = 45 ]; then
       # Emby only checks the folders when a library is added; its "Scan media library" task adds the videos
@@ -133,10 +144,9 @@ jellyfin_prepare() {
       if [ -n "$scan" ]; then call POST "/ScheduledTasks/Running/$scan" "" "$token" > /dev/null || true; fi
     fi
     if [ "$i" = 90 ]; then
-      echo "the sample episode was not added: $items"
+      echo "nothing was added from $1: $items"
       call GET "/Users/$uid/Items?Recursive=true" "" "$token" | jq -c '[.Items[] | {Name, Type, IsFolder, Id}]' || true
       ls -laR "$work/media"
-      docker exec "$container" ls -la "/media/TV/$show/Season 01" || true
       for p in $(call GET "/Users/$uid/Items?Recursive=true" "" "$token" | jq -r '.Items[] | select(.Type == "Season") | .Id'); do
         echo "season $p: $(call GET "/Users/$uid/Items?ParentId=$p" "" "$token" | head -c 800)"
       done
@@ -146,7 +156,7 @@ jellyfin_prepare() {
     fi
     sleep 2
   done
-  echo "sample episode: $item"
+  echo "from $1: $item"
   echo "$items" | head -c 600; echo
 
   # the stand-in player starts playing; jellyfin_report then reports its position
@@ -156,6 +166,8 @@ jellyfin_prepare() {
     exit 1
   }
 }
+
+jellyfin_song() { jellyfin_library Music music Audio; }
 
 # the stand-in player reports its position every 3 seconds, like a Jellyfin or Emby app
 jellyfin_report() {
@@ -177,9 +189,17 @@ jellyfin_test() {
 # ---- the same steps for every server
 mkdir -p "$work/media/TV/$show/Season 01"
 ci_video "$work/media/TV/$show/Season 01/$show - S01E02.mkv" 300
+word="${show% Show}"
+ci_song "$work/media/Music/$word Artist/$word Album/01 - Track.mp3" "$word"
 "${api}_start"
 "${api}_wait"
 "${api}_prepare"
 "${api}_report" &
 feed=$!
 "${api}_test"
+# then a song, shown by what the server says about it
+kill "$feed"
+"${api}_song"
+"${api}_report" &
+feed=$!
+MPRP_LIVE_PLAYER="$product" MPRP_LIVE_TITLE="$word Artist - $word Song" live_test TestLivePlayer ./internal/engine
