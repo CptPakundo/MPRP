@@ -4,6 +4,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -19,6 +20,9 @@ func songRun(t *testing.T, read func(path string) core.Song, mods ...testMod) (*
 	e.Start()
 	return e, d, m, path
 }
+
+// rareChecks leaves a minute between two checks, so that only something that happens can be what starts the next one.
+func rareChecks(c *core.Config, o *engine.Options) { c.PollInterval, o.MinPoll = 60000, 0 }
 
 func shownAs(d *disc, name string) func() bool {
 	return func() bool { a := lastActivity(d); return a != nil && a["name"] == name }
@@ -52,26 +56,49 @@ func TestATagReadThatPanicsShowsTheFileName(t *testing.T) {
 	eventually(t, "the file name shown", shownAs(d, "01 - Track"))
 }
 
-// Tags that come late replace the file name; tags that are on the Never show list take the status down.
-func TestLateTagsChangeOrRemoveTheStatus(t *testing.T) {
+// Tags that come late replace the file name, without waiting for the next check.
+func TestLateTagsReplaceTheFileName(t *testing.T) {
 	t.Parallel()
-	for _, listedArtist := range []bool{false, true} {
+	ready := make(chan struct{})
+	_, d, _, _ := songRun(t, func(string) core.Song { <-ready; return core.Song{Title: "Sample Song"} }, rareChecks)
+	eventually(t, "the file name first", shownAs(d, "01 - Track"))
+	close(ready)
+	eventually(t, "the tags shown", shownAs(d, "Sample Song"))
+}
+
+// With entries on the Never show list a song waits for its tags, which may be listed: a listed artist never shows, not
+// even for a moment, and any other song shows once its tags are there.
+func TestASongWaitsForItsTagsWhenAListIsToBeChecked(t *testing.T) {
+	t.Parallel()
+	for _, artist := range []string{"Secret Artist", "Sample Artist"} {
 		ready := make(chan struct{})
-		t.Cleanup(func() { close(ready) })
-		song := core.Song{Title: "Sample Song", Artist: "Sample Artist"}
-		var hide testMod = func(*core.Config, *engine.Options) {}
-		if listedArtist {
-			hide = func(c *core.Config, _ *engine.Options) { c.HideFiles = []string{"sample artist"} }
-		}
-		_, d, _, _ := songRun(t, func(string) core.Song { <-ready; return song }, hide)
-		eventually(t, "the file name first", shownAs(d, "01 - Track"))
-		ready <- struct{}{}
-		if listedArtist {
-			eventually(t, "the status taken down", func() bool { return isClear(d) })
-		} else {
+		e, d, _, _ := songRun(t, func(string) core.Song { <-ready; return core.Song{Title: "Sample Song", Artist: artist} }, rareChecks,
+			func(c *core.Config, _ *engine.Options) { c.HideFiles = []string{"secret artist"} })
+		eventually(t, "kept off while the tags are read", func() bool { return e.Status().Hidden })
+		close(ready)
+		if artist == "Sample Artist" {
 			eventually(t, "the tags shown", shownAs(d, "Sample Song"))
+			continue
+		}
+		time.Sleep(200 * time.Millisecond)
+		if lastActivity(d) != nil || !e.Status().Hidden {
+			t.Errorf("a listed artist was shown: %v", lastActivity(d))
 		}
 	}
+}
+
+// A song that plays again after something else is read again: its tags may have been corrected meanwhile.
+func TestTagsAreReadAgainWhenTheSongPlaysAgain(t *testing.T) {
+	t.Parallel()
+	var title atomic.Value
+	title.Store("Old Title")
+	_, d, m, path := songRun(t, func(string) core.Song { return core.Song{Title: title.Load().(string)} })
+	eventually(t, "the old tags", shownAs(d, "Old Title"))
+	m.set("path", filepath.Join(filepath.Dir(path), "Sample Movie (2020).mkv"))
+	eventually(t, "the film", func() bool { a := lastActivity(d); return a != nil && a["name"] != "Old Title" })
+	title.Store("New Title")
+	m.set("path", path)
+	eventually(t, "the new tags", shownAs(d, "New Title"))
 }
 
 // Pause, resume and seek send new statuses but read the file once.

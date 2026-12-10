@@ -610,7 +610,7 @@ const MPRP_LINES = (() => {
     };
     return { rows, render(list, err) {
       res.textContent = ''; st.sel = null; use.disabled = true;
-      qHelp.textContent = (st.cats.length ? 'Searches ' + st.cats.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (the catalogs on under Privacy).' : 'All catalogs are off (Privacy).') + (err ? ' ' + err : '');
+      qHelp.textContent = (st.cats.length ? 'Searches ' + st.cats.join(', ').replace(/, ([^,]*)$/, ' and $1') + ' (the catalogs switched on under Privacy).' : 'All catalogs are off (Privacy).') + (err ? ' ' + err : '');
       const term = q.value.trim();
       if (st.cats.length && term.length >= 2 && !list.length) res.append(el('li', { className: 'wait', textContent: err ? 'No answer.' : 'Nothing found. Try another spelling.' }));
       list.forEach((r) => {
@@ -703,7 +703,7 @@ const MPRP_LINES = (() => {
     const rOwn = el('input', { type: 'radio', name: group, id: group + '-own' });
     const own = el('input', { type: 'text', value: fx.cover || '', placeholder: 'https://example.com/poster.jpg', spellcheck: false, autocomplete: 'off' });
     own.setAttribute('aria-label', 'Image address');
-    const covers = el('div', { className: 'covers' }), capt = help('Covers of this title from the other catalogs on under Privacy:');
+    const covers = el('div', { className: 'covers' }), capt = help('Covers of this title from the other catalogs switched on under Privacy:');
     capt.classList.add('hidden');
     const picks = [];
     const pick = (url) => { picks.forEach((x) => x.classList.toggle('sel', x.dataset.url === url)); };

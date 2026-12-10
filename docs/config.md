@@ -151,8 +151,10 @@ If a title still has no cover, the log says what each source returned.
 - Entries ignore case, and `/` and `\` are alike.
 - A plain entry hides a file whose whole path contains it: `Private`, `D:\Videos\Private`.
 - An entry with `*` (any characters) or `?` (one character) must match the whole file name or the whole path: `*.xyz`.
-- Dots and underscores count as spaces: `Secret Show` also hides `Secret.Show.S01E02.mkv`.
-- A song is also matched against its title, artist and album.
+- Dots and underscores count as spaces: `Secret Show` also hides `Secret.Show.S01E02.mkv`. An entry that starts with a
+  dot, such as `.xyz`, keeps its dots.
+- A song is also matched against its title, artist and album, where MPRP can read them
+  ([formats](how-it-works.md#music)).
 - For Plex, Stremio, Jellyfin and Emby it is also matched against the title ("Show - S01E02 - Episode").
 - For Plex, Jellyfin and Emby it is also matched against the file's path on the server and the Plex library's name:
   `Kids` hides a whole library called Kids.

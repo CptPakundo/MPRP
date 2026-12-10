@@ -103,7 +103,7 @@ wins. More: [Players in detail](docs/how-it-works.md#players-in-detail).
 - Your status is put together on your computer. Only Discord, GitHub (updates, player logos) and the services you allow
   or sign in to are contacted.
 - Only the **title**, never the file path, goes to the catalogs, each with its own switch.
-- **Hide what I'm watching** shows just "Watching a video".
+- **Hide what I'm watching** shows just "Watching a video" or "Listening to music".
 - MPC-HC's web interface has no password, and web pages you open can read it and control the player while it is on
   ([details](SECURITY.md#what-is-kept-and-what-to-know)).
 - No analytics, no tracking.

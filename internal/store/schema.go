@@ -115,7 +115,7 @@ var Sections = []Section{
 		{Key: "hideTitle", Type: KindBool, Label: "Hide what I'm watching", Help: "Shows only \"Watching a video\" or \"Listening to music\", with the progress bar. Nothing is looked up online."},
 		{Key: "showSongs", Type: KindBool, Label: "Show songs", Help: "Off: only videos are shown. Songs and audiobooks give no status."},
 		{Key: "hideFiles", Type: KindLines, Label: "Never show these files", Help: "One per line: part of a file or folder name, such as Private. * stands for any text and ? for one character, as in *.xyz. Dots and underscores count as spaces. A song's title, artist and album are checked too. On Plex, Jellyfin and Emby the path on the server is checked, and on Plex the library's name, so Kids hides a whole library; on Stremio, the title. A hidden file gives no status and is not looked up."},
-		{Key: "pauseClearMinutes", Type: KindInt, Label: "Clear my status when paused for (minutes)", Help: "0 keeps it until you resume. It comes back when you play again.", Min: ip(0), Max: ip(1440)},
+		{Key: "pauseClearMinutes", Type: KindInt, Label: "Clear my status when paused for (minutes)", Help: "0 keeps it until you resume. It comes back when you play again or seek.", Min: ip(0), Max: ip(1440)},
 		{Type: KindHeading, Label: "What online services see"},
 		{Key: "showArtwork", Type: KindBool, Label: "Look up cover art and titles online", Help: "Off: no title is sent to a catalog."},
 		{Key: "disabledSources", Type: KindSources, Label: "Services that may see your titles", Help: "Your titles go to these services to find covers and details. A service that is off is never contacted.", Sources: core.Sources},

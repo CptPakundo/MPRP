@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 
+	"strings"
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -138,7 +139,7 @@ func TestQuery(t *testing.T) {
 // A song's artists and album come from Kodi itself (its file may be on another device); a field of another shape
 // costs the song that field, not the answer.
 func TestSongWords(t *testing.T) {
-	audio := `[{"playerid":0,"playertype":"internal","type":"audio"}]`
+	const audio = `[{"playerid":0,"playertype":"internal","type":"audio"}]`
 	for _, c := range []struct {
 		name, item string
 		want       *core.Song // nil: no song
@@ -155,9 +156,16 @@ func TestSongWords(t *testing.T) {
 		{"a stream's address as the title", `{"type":"song","label":"x","title":"https://me:SECRET@radio.example/live/song.mp3?token=SECRET","file":"https://me:SECRET@radio.example/live/song.mp3?token=SECRET"}`, &core.Song{Title: "song.mp3"}},
 		{"only the sign-in and the server as the title", `{"type":"song","label":"x","title":"me:SECRET@radio.example","file":"https://me:SECRET@radio.example/live/song.mp3"}`, &core.Song{Title: "song.mp3"}},
 		{"the same cut off by the player", `{"type":"song","label":"x","title":"song.mp3?token=SECRET","file":"https://radio.example/live/song.mp3?token=SECRET"}`, &core.Song{Title: "song.mp3"}},
+		{"live radio", `{"type":"channel","label":"x","title":"Sample Radio","file":"pvr://channels/radio/All channels/pvr.sample_1.pvr"}`, &core.Song{Title: "Sample Radio"}},
+		{"a stream Kodi knows nothing about", `{"type":"unknown","label":"Sample Radio","title":"","file":"http://radio.example/live"}`, &core.Song{}},
+		{"a file Kodi knows nothing about: its tags are read", `{"type":"unknown","label":"x","title":"","file":"/m/a.flac"}`, nil},
 		{"a video has none", `{"type":"movie","label":"x","title":"Sample Movie","artist":["Artist One"],"year":2020,"file":"/m/a.mkv"}`, nil},
 	} {
-		in, err := (&Reader{}).Query(context.Background(), fakeKodi(t, audio, c.item, 1).URL, "kodi", "secret")
+		player := audio
+		if strings.Contains(c.item, `"movie"`) {
+			player = videoPlayer
+		}
+		in, err := (&Reader{}).Query(context.Background(), fakeKodi(t, player, c.item, 1).URL, "kodi", "secret")
 		if err != nil {
 			t.Fatalf("%s: %v", c.name, err)
 		}

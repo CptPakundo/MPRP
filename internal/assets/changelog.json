@@ -1,8 +1,8 @@
 [
   {"version": "0.9.70", "date": "2026-12-10", "items": [
     "🎬 Cleaner titles: ads go, and EXTENDED or UNCUT no longer hides the year.",
-    "🎵 Songs show their title, artist and album. You can turn songs off.",
-    "🙈 Never show these files now also checks a song's title, artist and album.",
+    "🎵 Songs and audiobooks show title, artist and album. You can turn them off.",
+    "🙈 Never show these files also checks song tags, and reads dots as spaces.",
     "🪟 The settings window is shorter and says when nothing is shown yet.",
     "🗑️ Jikan is gone, because its public service closed.",
     "🔒 Fixed: a Kodi on another device could make MPRP open a folder on this PC."

@@ -122,11 +122,11 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	if err := r.call(ctx, base, user, password, "Player.GetActivePlayers", map[string]any{}, &players); err != nil {
 		return nil, err
 	}
-	id := -1
+	id, audio := -1, false
 	for _, want := range []string{"video", "audio"} {
 		for _, p := range players {
 			if p.Type == want && id < 0 {
-				id = p.PlayerID
+				id, audio = p.PlayerID, want == "audio"
 			}
 		}
 	}
@@ -154,7 +154,7 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	} else if st.Speed > 1 {
 		rate = float64(st.Speed)
 	}
-	in := info(it.Item, state, st.Time.ms(), st.TotalTime.ms(), rate)
+	in := info(it.Item, audio, state, st.Time.ms(), st.TotalTime.ms(), rate)
 	if !isThisComputer(base) {
 		in.FullDir = "" // another device's folder is never opened or listed here (its names stay, for the title)
 	}
@@ -176,8 +176,8 @@ var reShare = regexp.MustCompile(`(?i)^(?:smb|nfs|afp|sftp|ftps?|file|special|ar
 
 // info writes a library item the way a well-named file would be called ("Sample Show - S01E02 - Title", "Sample
 // Movie (2020)"), so the usual parsing and lookups apply; a file outside the library is read like any local file.
-// Kodi's path of the file goes to Where, for the Never show list.
-func info(it item, state, pos, dur int, rate float64) *core.Info {
+// Kodi's path of the file goes to Where, for the Never show list. audio: Kodi's music player plays it.
+func info(it item, audio bool, state, pos, dur int, rate float64) *core.Info {
 	file := it.File
 	name, path, addr := file, "", ""
 	if reShare.MatchString(file) {
@@ -206,7 +206,7 @@ func info(it item, state, pos, dur int, rate float64) *core.Info {
 		name = core.StreamTitle(core.CleanTitle(it.Label), addr)
 	}
 	in := core.NewInfo(name, path, "", state, pos, dur, rate)
-	if it.Type == "song" {
+	if it.Type == "song" || audio && !in.IsSong() { // live radio is a "channel"; a music file keeps its own tags
 		// the title goes through the same cleaning as a video's name: a stream's address may stand in for it
 		song := core.NewSong(core.StreamTitle(strings.TrimSpace(it.Title), addr), texts(it.Artist), strings.Join(texts(it.Album), ", "))
 		in.Song = &song

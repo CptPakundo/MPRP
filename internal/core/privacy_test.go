@@ -39,6 +39,9 @@ func TestMatchesHideList(t *testing.T) {
 	if MatchesHideList(file, dir, nil) || MatchesHideList("", dir, []string{"private"}) {
 		t.Error("an empty list, or no file, never matches")
 	}
+	if ending := []string{".avi"}; MatchesHideList("The Sample Aviary (2020).mkv", dir, ending) || !MatchesHideList("Sample Movie (2020).AVI", dir, ending) {
+		t.Error("an entry that starts with a dot hides that ending, not the letters inside a word")
+	}
 	if !MatchesHideList("Secret_Show.S01E02.mkv", "", []string{"secret show"}) {
 		t.Error("an entry with a space must match a name with underscores and dots")
 	}

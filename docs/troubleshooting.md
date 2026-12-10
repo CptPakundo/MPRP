@@ -54,7 +54,7 @@ The status line at the top of the window says what is going on.
 
 If a title still has no cover:
 - Open the log (**Help** tab). It shows each title next to the file name it was read from, and what each catalog
-  returned: `Playing: Sample Show · S01E02 (MPC-HC: "Sample.Show.S01E02.1080p.mkv")`
+  returned: `Playing: Sample Show - S01E02 (MPC-HC: "Sample.Show.S01E02.1080p.mkv")`
 - A free TMDB key (**Titles & art > More**) improves some matches.
 
 Text but no pictures in a third-party Discord app (Vesktop, Legcord and the like): use the official Discord app. Such
