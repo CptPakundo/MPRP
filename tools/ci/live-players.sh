@@ -45,6 +45,15 @@ wait_socket "$tmp/mpvsocket"
 live mpv MPRP_LIVE_EVENTS=pipe # also: a pause shows at once, from mpv's event
 stop_last
 
+# a song in mpv, shown by the tags in its file (both systems)
+song="$work/01 - Track.mp3"
+ffmpeg -loglevel error -f lavfi -i "sine=duration=60" -metadata title="Sample Song" -metadata artist="Sample Artist" "$song"
+mpv --no-config --vo=null --ao=null --loop-file=inf --input-ipc-server="$tmp/mpvsocket" "$song" > /dev/null 2>&1 &
+pid=$!
+wait_socket "$tmp/mpvsocket"
+live mpv MPRP_LIVE_TITLE="Sample Artist - Sample Song"
+stop_last
+
 if [ "$os" = Linux ]; then
   none="MPRP_LIVE_MPV_PIPE=/nonexistent/none" # so that mpv can only be found through MPRIS below
 

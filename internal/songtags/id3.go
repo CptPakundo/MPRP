@@ -26,14 +26,14 @@ func id3(r *io.SectionReader) core.Song {
 	if _, err := r.ReadAt(h[:], 0); err != nil || h[3] < 2 || h[3] > 4 {
 		return song
 	}
-	ver := h[3]
+	ver, unsync := h[3], h[5]&0x80 != 0
 	end := min(10+synchsafe(h[6:10]), r.Size())
 	idLen, hdrLen := int64(4), int64(10)
 	if ver == 2 {
 		idLen, hdrLen = 3, 6
 	}
 	var src io.ReaderAt = r // where the frames are read from
-	if h[5]&0x80 != 0 && ver < 4 {
+	if unsync && ver < 4 {
 		// Before 2.4 the whole tag was unsynchronised (a zero put after an 0xFF that a zero or 0xE0 to 0xFF follows)
 		// and a frame's size counts the bytes from before: undo it first, then walk the frames over what is left. A
 		// tag beyond the cap ends the walk where it is cut.
@@ -87,7 +87,7 @@ func id3(r *io.SectionReader) core.Song {
 		if dst != nil && *dst == "" && size <= maxField {
 			body := make([]byte, size)
 			if _, err := src.ReadAt(body, pos); err == nil || err == io.EOF {
-				*dst = id3Text(frameBody(body, ver, flags))
+				*dst = id3Text(frameBody(body, ver, flags, unsync))
 			}
 		}
 		pos += size
@@ -95,8 +95,9 @@ func id3(r *io.SectionReader) core.Song {
 	return song
 }
 
-// frameBody undoes what a frame's flags say was done to its bytes. nil: compressed or encrypted, so unreadable.
-func frameBody(b []byte, ver byte, flags uint16) []byte {
+// frameBody undoes what a frame's flags say was done to its bytes (tagUnsync: the whole tag's flag). nil: compressed or
+// encrypted, so unreadable.
+func frameBody(b []byte, ver byte, flags uint16, tagUnsync bool) []byte {
 	unsync, lead := false, 0
 	switch ver {
 	case 3:
@@ -110,7 +111,7 @@ func frameBody(b []byte, ver byte, flags uint16) []byte {
 		if flags&0x000C != 0 {
 			return nil
 		}
-		unsync = flags&0x0002 != 0 // in 2.4 each frame says so itself
+		unsync = tagUnsync || flags&0x0002 != 0 // 2.4 undoes it frame by frame; some taggers set only the tag's flag
 		if flags&0x0040 != 0 {
 			lead++
 		}

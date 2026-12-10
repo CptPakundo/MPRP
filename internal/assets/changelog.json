@@ -1,4 +1,9 @@
 [
+  {"version": "0.9.70", "date": "2026-12-10", "items": [
+    "🎵 Songs played in a video player show their title, artist and album, read from the file. Nothing is looked up online.",
+    "🎬 Fixed: EXTENDED, UNCUT or Dubbed in front of a year or an episode no longer hides that year or episode.",
+    "🧹 Website names, @channels and \"Full Movie Download\" around a file's name no longer end up in the title."
+  ]},
   {"version": "0.9.61", "date": "2026-12-10", "items": [
     "🔒 Fixed: a Jellyfin or Emby password could go out unencrypted to a server that redirects to https. It now goes over https.",
     "🔑 Fixed: a key or password in a stream's address could show up in the status or a cover search. It is left out now.",
