@@ -147,7 +147,7 @@ func catalogsOn(cfg core.Config) string {
 	var on []string
 	if cfg.ShowArtwork {
 		for _, s := range core.Sources {
-			if !cfg.SourceOn(s.ID) || s.ID == core.SrcJikan || s.ID == core.SrcBulbapedia {
+			if !cfg.SourceOn(s.ID) || s.ID == core.SrcBulbapedia {
 				continue
 			}
 			l := s.Label

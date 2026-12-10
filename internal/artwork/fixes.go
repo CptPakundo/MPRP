@@ -221,7 +221,7 @@ const (
 // maxSuggestCatalogs is how many catalogs one search of the dialog asks.
 const maxSuggestCatalogs = 3
 
-// suggestOrder are the catalogs the dialog may search, in the order they are chosen (Wikipedia, Jikan and Bulbapedia
+// suggestOrder are the catalogs the dialog may search, in the order they are chosen (Wikipedia and Bulbapedia
 // never: they are no place to pin an entry). Cinemeta lists IMDb's entries, so it stands in for IMDb when that is off.
 var suggestOrder = []string{core.SrcTMDB, core.SrcIMDb, core.SrcCinemeta, core.SrcTVmaze, core.SrcAniList, core.SrcKitsu}
 

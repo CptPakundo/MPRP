@@ -29,7 +29,7 @@ func (c epCtx) yearFor(media *core.Media) int {
 	return c.year
 }
 
-// seasonFor is the season the entry-numbered providers (Bulbapedia, Kitsu, MyAnimeList) report: the file's own, unless
+// seasonFor is the season the entry-numbered providers (Bulbapedia, Kitsu) report: the file's own, unless
 // the entry is split off from the show, and 1 without one.
 func (c epCtx) seasonFor(media *core.Media) int {
 	if !c.split && media.Season != core.NA {
@@ -51,18 +51,16 @@ type Resolver struct {
 
 	mu    sync.Mutex
 	bulba map[string]*bulbaPage
-	mal   map[string]string // MyAnimeList ids by search ("" = not found)
 }
 
 func newResolver(a *Artwork) *Resolver {
-	return &Resolver{a: a, cfg: a.cfg, bulba: map[string]*bulbaPage{}, mal: map[string]string{}}
+	return &Resolver{a: a, cfg: a.cfg, bulba: map[string]*bulbaPage{}}
 }
 
-// clearCaches forgets the Bulbapedia pages and the MyAnimeList ids kept in memory.
+// clearCaches forgets the Bulbapedia pages kept in memory.
 func (r *Resolver) clearCaches() {
 	r.mu.Lock()
 	r.bulba = map[string]*bulbaPage{}
-	r.mal = map[string]string{}
 	r.mu.Unlock()
 }
 
@@ -75,22 +73,12 @@ func epNumF(v any) float64 {
 	return math.NaN()
 }
 
-// sources is the episode-title services in the order to try them, without those switched off in the settings. For
-// anime, the one asked first for anime (MyAnimeList) comes first: it numbers episodes the way anime files do (the
-// others keep their order).
-func (r *Resolver) sources(anime bool) []string {
+// sources is the episode-title services in the order to try them, without those switched off in the settings.
+func (r *Resolver) sources() []string {
 	var out []string
 	for _, n := range r.cfg.EpisodeSources {
 		if r.cfg.SourceOn(n) {
 			out = append(out, n)
-		}
-	}
-	if anime {
-		for i, n := range out {
-			if c := catalogOf(n); c != nil && c.Episodes != nil && c.animeFirst && i > 0 {
-				out = append([]string{n}, append(out[:i:i], out[i+1:]...)...)
-				break
-			}
 		}
 	}
 	return out
@@ -153,7 +141,7 @@ func newFindCtx(r *Resolver, media *core.Media, hit *core.Art, query string, war
 		ids.Imdb = imdbIDFrom(hit.URL)
 	}
 	anime := r.isAnime(media, hit)
-	srcs := r.sources(anime)
+	srcs := r.sources()
 	return &findCtx{r: r, media: media, hit: hit, query: query, warn: warn, cfg: r.cfg, ids: ids, anime: anime, srcs: srcs}
 }
 
@@ -200,7 +188,7 @@ func findFranchiseCodeBlock(fc *findCtx) (*core.ArtEpisode, bool) {
 		}
 		fctx := epCtx{query: q, split: false, seasonNo: core.NA, codeBlock: true}
 		// Asked by the TV catalogs' season numbers. The catalogs that number one entry's episodes list nothing here:
-		// Kitsu is asked without its id (cleared below), MyAnimeList only for anime (fctx leaves anime unset).
+		// Kitsu is asked without its id (cleared below).
 		for _, name := range srcs {
 			p := catalogOf(name)
 			if p == nil || p.Episodes == nil || p.ByCode {

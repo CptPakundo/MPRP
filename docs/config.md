@@ -130,10 +130,9 @@ How it works: [Fixing a match](how-it-works.md#fixing-a-match).
 
 ### Sources
 The names for the lists above: `tmdb` (needs `tmdbApiKey`), `cinemeta`, `imdb`, `tvmaze`, `anilist`, `kitsu`,
-`wikipedia` (last resort; Hebrew titles use he.wikipedia.org), `bulbapedia` (episode titles only) and `jikan`.
+`wikipedia` (last resort; Hebrew titles use he.wikipedia.org) and `bulbapedia` (episode titles only).
 
-`jikan` is in no default list, because the public Jikan API closed on 2026-10-01. A Jikan you host yourself works: set
-`jikanBase` and add `jikan` to the lists.
+An id this version does not know, such as `jikan` from an older version, is skipped.
 
 If a title still has no cover, the log says what each source returned.
 
@@ -146,7 +145,7 @@ If a title still has no cover, the log says what each source returned.
 | `hideFiles` | `[]` | **Never show these files.** It matches a file's path and name, and a song's title, artist and album ([how](#hidefiles)). |
 | `pauseClearMinutes` | `30` | **Clear my status when paused for (minutes).** 0 = never. |
 | `showArtwork` | `true` | **Look up cover art and titles online.** The update check has its own switch. |
-| `disabledSources` | `[]` | **Services that may see your titles:** ids to never contact. Ids: `tmdb`, `imdb`, `cinemeta`, `tvmaze`, `anilist`, `kitsu`, `jikan`, `wikipedia`, `bulbapedia`. |
+| `disabledSources` | `[]` | **Services that may see your titles:** ids to never contact. Ids: `tmdb`, `imdb`, `cinemeta`, `tvmaze`, `anilist`, `kitsu`, `wikipedia`, `bulbapedia`. |
 
 ### hideFiles
 - Entries ignore case, and `/` and `\` are alike.
@@ -229,9 +228,8 @@ stays off whatever address it has here.
 | `tvmazeBase` | `"https://api.tvmaze.com"` |
 | `anilistUrl` | `"https://graphql.anilist.co"` |
 | `kitsuBase` | `"https://kitsu.io/api/edge"` |
-| `jikanBase` | `"https://api.jikan.moe/v4"` (the closed public API) |
 | `wikipediaBase` | `"https://{lang}.wikipedia.org"` |
 | `letterboxdBase` | `"https://letterboxd.com"` |
 | `bulbapediaBase` | `"https://bulbapedia.bulbagarden.net"` |
-| `requestGapMs` | `{"graphql.anilist.co": 250, "api.jikan.moe": 400}` (milliseconds between requests to a host) |
+| `requestGapMs` | `{"graphql.anilist.co": 250}` (milliseconds between requests to a host) |
 | `ignoreFiletype` | `true` (only the recorded parsing tests read it) |

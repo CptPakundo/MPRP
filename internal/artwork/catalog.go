@@ -39,8 +39,6 @@ type Catalog struct {
 	anime bool
 	// standsInFor is the id of the catalog whose entries this one lists: the dialog does not ask both.
 	standsInFor string
-	// animeFirst: asked first for anime, whatever its place in episodeSources.
-	animeFirst bool
 	// noAbsoluteForAnime: its count through a show's seasons is not trusted for anime.
 	noAbsoluteForAnime bool
 }
@@ -55,7 +53,7 @@ type SeasonInfo struct {
 // catalogs is every catalog, in the order of core.Sources (TestCatalogsMatchSources). They are never asked in this
 // order: the orders are settings (artworkSources, animeSources, episodeSources) or explicit lists (suggestOrder,
 // pageReaders).
-var catalogs = []*Catalog{catTMDB, catIMDb, catCinemeta, catTVmaze, catAniList, catKitsu, catJikan, catWikipedia, catBulbapedia}
+var catalogs = []*Catalog{catTMDB, catIMDb, catCinemeta, catTVmaze, catAniList, catKitsu, catWikipedia, catBulbapedia}
 
 // catalogOf is the catalog with this id, or nil for an id that names none.
 func catalogOf(id string) *Catalog {

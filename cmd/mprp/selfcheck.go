@@ -156,7 +156,7 @@ func playerLines(probes []engine.PlayerProbe, goos string) []checkItem {
 type target struct{ label, url string }
 
 // catalogTargets lists the catalogs the program would use with these settings: switched on, in one of the lists,
-// with an address (TMDB only with a key, MyAnimeList only through a server of your own).
+// with an address (TMDB only with a key).
 func catalogTargets(cfg core.Config) []target {
 	used := func(id string) bool {
 		return slices.Contains(cfg.ArtworkSources, id) || slices.Contains(cfg.EpisodeSources, id) || slices.Contains(cfg.AnimeSources, id)

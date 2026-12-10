@@ -406,3 +406,31 @@ func TestReleaseChecksTheRepositoryName(t *testing.T) {
 		t.Errorf("the player logos (%s) come from another repository than the updates (%s)", core.PlayerIconBase, DefaultUpdateRepo)
 	}
 }
+
+// A file from an older version may still name a service that is gone (Jikan): it loads, the window gets the list as
+// it is, and saving every setting back works without a problem text.
+func TestFileWithAGoneServiceLoadsAndSaves(t *testing.T) {
+	dir := t.TempDir()
+	saved := `{"artworkSources":["tmdb","jikan"],"animeSources":["jikan","anilist"],"episodeSources":["jikan","tvmaze"],"disabledSources":["jikan","kitsu"],"jikanBase":"http://127.0.0.1:9/v4"}`
+	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(saved), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := openStore(t, dir)
+	if cfg := s.Config(); cfg.SourceOn("kitsu") {
+		t.Error("the saved switch for Kitsu was lost")
+	}
+	patch := jsonx.NewObj()
+	settings := jsonx.NewObj()
+	for k, v := range s.Values() { // the window saves what it was given
+		b, _ := json.Marshal(v)
+		p, _ := jsonx.Parse(string(b))
+		settings.Set(k, p)
+	}
+	patch.Set("settings", settings)
+	if err := s.Update(patch); err != nil {
+		t.Fatalf("saving every setting: %v", err)
+	}
+	if got := s.Values()["disabledSources"]; !reflect.DeepEqual(got, []any{"kitsu"}) {
+		t.Errorf("after saving: %#v", got)
+	}
+}

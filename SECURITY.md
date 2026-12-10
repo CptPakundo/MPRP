@@ -21,7 +21,6 @@ Every other address is in the lists below. A test fails when the code names one 
 | `api.tvmaze.com` | TVmaze | TV shows, seasons and episode names. |
 | `graphql.anilist.co` | AniList | Anime titles and covers. |
 | `kitsu.io` | Kitsu | Anime titles, covers and episode names. |
-| `api.jikan.moe` | MyAnimeList (via Jikan) | Only if you add your own Jikan server (the public one closed). |
 | `wikipedia.org` | Wikipedia | A last-resort cover, from the article's language site (such as en.wikipedia.org). |
 | `bulbapedia.bulbagarden.net` | Bulbapedia | Episode names for files named with a production code. |
 
