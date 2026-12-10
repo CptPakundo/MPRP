@@ -1,7 +1,7 @@
 // relnotes writes the text of a GitHub release from the in-app changelog (internal/assets/changelog.json), so a
 // release is described once: the newest entry's lines, an optional hand-written block (.github/release-advisory.md,
 // for a security note or anything the one-liners cannot say; delete it after the release that needs it), and the
-// same "Get it" footer every release has (with a line on the copies under the program's former name while
+// short "Get it" footer every release has (with a line on the copies under the program's former name while
 // tools/ci/former-names.txt has file lines).
 //
 //	go run ./tools/relnotes -version X.Y.Z -out notes.md [-changelog path] [-advisory path] [-former-names path]
@@ -81,45 +81,37 @@ func build(version, changelogPath, advisoryPath, formerPath string) (string, err
 }
 
 // render lays the text out: heading, the changelog's lines as a list, the hand-written block, the footer (with the
-// line on the copies under the former name when former).
+// line on the copies under the former name when former). The program's update window shows what stands before the
+// first "###" heading (whatsNew in internal/updater), so only what is new may come before the footer.
 func render(e entry, extra string, former bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## MPRP %s\n\n", e.Version)
-	b.WriteString("### What's new\n")
 	for _, it := range e.Items {
 		b.WriteString("- " + strings.TrimSpace(it) + "\n")
 	}
 	if extra != "" {
 		b.WriteString("\n" + extra + "\n")
 	}
-	b.WriteString(footerTop)
+	b.WriteString(footer)
 	if former {
 		b.WriteString(formerLine)
 	}
-	b.WriteString(footer)
 	return b.String()
 }
 
-const footerTop = `
-Nothing to do: the update installs itself (Windows and Linux, unless you switched that off), and your settings and
-sign-ins are kept.
-`
-
 // formerLine explains the release files under the program's former name (tools/ci/former-names.txt).
 const formerLine = `
-The ` + "`MPCvibedRPC`" + ` files are the same program under its former name, so that copies installed before the rename
-can update themselves; download the ` + "`MPRP`" + ` files.
+The ` + "`MPCvibedRPC`" + ` files are the same program under its former name; download the ` + "`MPRP`" + ` files.
 `
 
 const footer = `
 ### Get it
-- **Windows:** download **` + "`MPRP.exe`" + `** and run it, or install it from the Updates section of the version you
-  have. Your settings are kept.
-- **macOS 13 or later:** download **` + "`MPRP-macos.zip`" + `** and move the app to Applications (the first time,
-  System Settings > Privacy & Security > **Open Anyway**).
+- **Windows:** download **` + "`MPRP.exe`" + `** and run it.
+- **macOS 13 or later:** download **` + "`MPRP-macos.zip`" + `**, move the app to Applications, then choose **Open Anyway**
+  in System Settings > Privacy & Security.
 - **Linux:** download **` + "`MPRP-linux-amd64`" + `** (or ` + "`-arm64`" + `), ` + "`chmod +x`" + ` it and run it.
 
-Every system needs the Discord desktop app with User Settings > Activity Privacy > "Share my activity" on (Activity
-Privacy is in the Games & Apps section, called Activity Settings in older Discord versions). To check a download, see
+Every system needs the Discord desktop app with "Share my activity" turned on (User Settings > Activity Privacy).
+More in the [README](https://github.com/CptPakundo/MPRP#-getting-started); to check a download, see
 [SECURITY.md](https://github.com/CptPakundo/MPRP/blob/master/SECURITY.md).
 `

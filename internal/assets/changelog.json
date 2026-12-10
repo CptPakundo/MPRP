@@ -1,230 +1,182 @@
 [
   {"version": "0.9.70", "date": "2026-12-10", "items": [
-    "🎵 Songs played in a video player show their title, artist and album, read from the file. Nothing is looked up online.",
-    "🎬 Fixed: EXTENDED, UNCUT or Dubbed in front of a year or an episode no longer hides that year or episode.",
-    "🧹 Website names, @channels and \"Full Movie Download\" around a file's name no longer end up in the title."
+    "🎵 Songs show their title, artist and album.",
+    "🎬 Words like EXTENDED or UNCUT no longer hide a year or an episode.",
+    "🧹 Website names and ads are cleaned out of titles."
   ]},
   {"version": "0.9.61", "date": "2026-12-10", "items": [
-    "🔒 Fixed: a Jellyfin or Emby password could go out unencrypted to a server that redirects to https. It now goes over https.",
-    "🔑 Fixed: a key or password in a stream's address could show up in the status or a cover search. It is left out now.",
-    "👋 A new install opens on the welcome card, without the What's new list on top of it.",
-    "💡 Run a check reminds you of Discord's Share my activity, the usual reason a status does not show.",
-    "🙈 The tray says so when the file that plays is on your Never show list.",
-    "🔎 The tray says No player found or Nothing playing instead of Ready, and Run a check lists the same players as the window.",
+    "🔒 Fixed: a Jellyfin or Emby password could go out unencrypted.",
+    "🔑 Fixed: a key in a stream's address could show up in the status.",
+    "👋 A new install opens on the welcome card, without What's new on top.",
+    "🔎 The tray says No player found or Nothing playing instead of Ready.",
     "🍎 Fixed: on some Macs the settings window never opened.",
-    "🎯 Fix this match no longer says Cinemeta when an anime's genres and rating came from AniList.",
-    "🔌 Stremio's connection problems and failed sign-ins give a short reason instead of a web address.",
-    "🪟 Start with Windows and Set up the player connection (MPC-HC, MPC-BE) now say when a change did not go through.",
-    "📝 The log notes files and settings that could not be written, and says why when Start with Windows or undoing an update fails.",
-    "🛟 Fixed: an update started from the settings window now also brings the old version back when the new one does not start.",
-    "🔁 On Windows, an update waits a moment when another program holds the old file, and quitting during it leaves the file whole.",
-    "🧱 Under the hood: the code is reorganised into clearer, named parts, and leaves more of the work to Go's own packages.",
-    "🔧 Built with Go 1.27.5."
+    "🐛 Small fixes for updates, Stremio, Start with Windows and Fix a match."
   ]},
   {"version": "0.9.60", "date": "2026-11-25", "items": [
-    "✨ MPCvibedRPC is now MPRP, Media Player Rich Presence, with a new logo. Your settings and start-up entry move over by themselves.",
-    "📁 An install from before the rename renames its program file to MPRP.exe too; shortcuts to the old name need making again.",
-    "🎮 The status comes from the project's own Discord app: it reads \"Watching MPRP\" when the title is not the name.",
-    "🎯 Fix a match is new: search the catalogs as you type, then pick the title, cover and episode offset, for one file or all.",
-    "✏️ Text lines on the Look tab: Standard, Short, Detailed, or lines of your own for the status.",
-    "⚡ Saving a setting no longer reconnects to Discord, so the status stays put.",
-    "🔐 On Windows, saved sign-ins are encrypted. Going back to an older version means signing in again.",
-    "🔔 Linux and macOS show the same update notices as Windows; macOS asks once whether MPRP may notify.",
-    "🍎 macOS: the app has a new identity, so it may ask again for Local Network access.",
-    "🪟 The settings window's taskbar button has MPRP's own sharp icon. A pin made under the old name stays separate.",
-    "🐛 Fixed: the window's X quits again after a close to the tray did not go through."
+    "✨ MPCvibedRPC is now MPRP. Your settings move over by themselves.",
+    "📁 The program file is now MPRP.exe. Make old shortcuts again.",
+    "🎯 New: Fix a match. Search the catalogs and pick the right title and cover.",
+    "✏️ New: choose the text lines of your status, or write your own.",
+    "🔐 On Windows, saved sign-ins are now encrypted.",
+    "🍎 macOS may ask again for Local Network access."
   ]},
   {"version": "0.9.58", "date": "2026-11-25", "items": [
-    "💿 Blu-ray and DVD movies get their real title and cover, from the disc's folder, its own title or its label.",
-    "🛠️ Fixed: Fix a match now also works for files named only by a number.",
-    "⏸️ Fixed: changing a setting no longer brings back a status that was cleared after a long pause.",
-    "🔐 Signing out of Plex now also ends the sign-in on Plex's side. Restore defaults keeps this device's Plex and Jellyfin id.",
-    "🔄 An open window now follows Show the title on my streams when you switch it from the tray."
+    "💿 Blu-ray and DVD movies get their real title and cover.",
+    "🔐 Signing out of Plex now also ends the sign-in on Plex's side.",
+    "🐛 Small fixes for Fix a match, a cleared status and the tray."
   ]},
   {"version": "0.9.57", "date": "2026-11-22", "items": [
-    "🔢 Episode files with a version number (\"S2 - 06v2\", \"E05v2\") are recognised, so their show, cover and episode title are found.",
-    "📺 Anime seasons listed under a name of their own (\"Show II: Subtitle\") get the right cover and their episode titles.",
-    "🔧 Build tools updated."
+    "🔢 Episode files with a version number, like E05v2, are now recognised.",
+    "📺 Anime seasons with a name of their own get the right cover and titles."
   ]},
   {"version": "0.9.56", "date": "2026-11-21", "items": [
-    "🎨 A calmer settings window: neutral greys, clearer switches, one status block with the preview, controls on the right.",
-    "🧹 Less to read: long help folds behind More, the Privacy texts and the log open when you want them.",
-    "🎛️ Accounts is now Players: every player's settings and the sign-ins in one place. Your stats moved to Help.",
-    "📐 The window opens a little larger, so more settings fit."
+    "🎨 A calmer settings window with clearer switches.",
+    "🧹 Long help folds away behind More.",
+    "🎛️ Accounts is now Players, and your stats moved to Help.",
+    "📐 The window opens a little larger."
   ]},
   {"version": "0.9.55", "date": "2026-11-21", "items": [
-    "🎬 New, off by default: Link to Letterboxd when it has the title (Look). Your status then says View on Letterboxd.",
-    "📡 On your streams, the Playing status now shows a moving text progress bar with the length, and the rating and director.",
-    "🖼️ Fixed: MPC-HC, MPC-BE and MPC-QT now show their logo on your status (it was missing).",
-    "🔗 A second button opens another page of the title, such as IMDb next to Letterboxd, and the player's logo opens its site."
+    "🎬 New: your status can link to Letterboxd. Turn it on under Look.",
+    "🔗 A second button can open another page of the title, such as IMDb.",
+    "📡 On your streams, the status shows a moving progress bar and the rating.",
+    "🖼️ Fixed: MPC-HC, MPC-BE and MPC-QT now show their logo on Discord."
   ]},
   {"version": "0.9.54", "date": "2026-11-20", "items": [
     "❌ Closing the settings window with its X now quits the app.",
-    "📥 Windows: minimizing the window sends it to the tray. Turn off Minimize to the tray (General) to keep it on the taskbar."
+    "📥 Windows: minimizing sends it to the tray. Turn that off under General."
   ]},
   {"version": "0.9.53", "date": "2026-11-11", "items": [
-    "📌 The settings window's taskbar button now says MPCvibedRPC, shows the program's icon and can be pinned.",
-    "🖼️ The icon on that taskbar button is sharp."
+    "📌 The window's taskbar button shows the program's icon and can be pinned."
   ]},
   {"version": "0.9.52", "date": "2026-11-11", "items": [
-    "📡 Fixed: \"Streaming <title>\" now shows by itself on newer Windows 11 versions too, where the program could not see a stream."
+    "📡 Fixed: the Streaming status now also shows on newer Windows 11 versions."
   ]},
   {"version": "0.9.51", "date": "2026-11-11", "items": [
-    "⚡ Windows: a pause or seek in mpv right after the program starts shows at once, not a few seconds later."
+    "⚡ Windows: a pause or seek in mpv right after the start shows at once."
   ]},
   {"version": "0.9.50", "date": "2026-11-11", "items": [
-    "📡 New: while you share your screen, Discord says \"Streaming <title>\" (Windows; a choice under Look, a tick in the tray).",
-    "🩺 New: Help > Run a check says in one click what works: Discord, your players, the catalogs, updates, streams.",
-    "🔔 New: a found update asks in the window at once: what's new, Update now or Not now. The check runs as the program starts.",
-    "🛟 An update that does not start is undone: the old version comes back by itself and that update is not retried.",
-    "💤 A status cleared after a long pause stays cleared when Discord restarts; it used to come back.",
-    "⏳ A player that misses one answer no longer makes the status flicker: it is asked again a second later.",
-    "🔁 A status Discord does not take is tried again after a growing wait, not at every check.",
-    "⏱️ The progress bar no longer starts a few seconds late when a cover is looked up for the first time.",
-    "🧷 One title Discord refuses no longer costs the titles after it their Watching look or their links.",
-    "💾 A settings file that cannot be read for a moment is never overwritten: it could wipe every setting and sign-in.",
-    "🪟 Start with Windows respects \"disabled\" in Task Manager; the tray icon returns by itself after Explorer restarts.",
-    "🔝 Opening the settings while they are open brings that window to the front instead of opening a second one.",
-    "🚪 A second start while the first is still starting no longer runs two copies.",
-    "🔄 An update that installs itself waits again if something started playing during the download.",
-    "🔑 The window opens with a one-time code: the local API's key is no longer on the browser's command line.",
-    "🛡️ Built with Go 1.27.4, which fixes a crash in the kind of local server the settings window uses (GO-2026-6859).",
-    "🗓️ The cover cache forgets a title 90 days after it was last played.",
-    "🙈 Hiding titles or switching a service off also stops lookups under way; a stream's address loses its signed query.",
-    "🧯 New limits: over-long answers from players and servers, hopeless title searches, line breaks in text settings.",
-    "🔎 Copy diagnostics hides more: paths with apostrophes, network paths, host names and IPv6 addresses.",
-    "🧰 CI: the analysers read the Windows and macOS code too; a test runs random event orders against the status logic."
+    "📡 New: while you share your screen, Discord says Streaming and the title.",
+    "🩺 New: Help > Run a check shows in one click what works.",
+    "🔔 A found update asks at once; one that does not start is undone.",
+    "🔒 Safer: the window opens with a one-time code, and signed links stay private.",
+    "🛡️ Fixed: a crash in the local server behind the settings window.",
+    "💾 Fixed: an unreadable settings file could wipe your settings and sign-ins."
   ]},
   {"version": "0.9.44", "date": "2026-10-25", "items": [
-    "🧵 Plex, Stremio and Jellyfin / Emby share one web client: requests have a time limit; a redirect elsewhere is refused.",
-    "⏱️ Plex: a plex.tv or a server that accepts the connection and then stays silent no longer stalls the watcher.",
-    "🔐 Updates: the checksum is read first, only GitHub addresses are accepted, and an unchanged answer costs no rate limit.",
-    "🧩 The settings page is split into markup, style and script, with a stricter content policy and a label for every field.",
-    "📌 Text you select in the log or the connections list stays selected; a hidden window stops asking for the status.",
-    "🪟 Windows: whether the program starts with Windows is read from the registry directly, without a helper program.",
-    "✂️ The four longest pieces of the code are split into named steps, with no change in what they do.",
-    "🧰 CI: live player and server tests once per pull request; the release text comes from this changelog."
+    "🔐 Updates read the checksum first and accept only GitHub addresses.",
+    "🧵 Web requests have a time limit, and a redirect elsewhere is refused.",
+    "⏱️ Plex: a silent server no longer stalls the watcher.",
+    "🐛 Small fixes for the log, hidden windows and Start with Windows."
   ]},
   {"version": "0.9.43", "date": "2026-10-24", "items": [
-    "🧪 The project's own tests run six times faster, and new checks keep the docs, the page and the code in step.",
-    "🔍 Every change is now also read by two code analysers before it can be released."
+    "🔍 Behind the scenes: faster tests and more checks before each release."
   ]},
   {"version": "0.9.42", "date": "2026-10-24", "items": [
-    "⚡ The status appears the moment Discord is reached, not at the next check.",
-    "🛡️ An automatic update that is called off meanwhile can no longer end the program.",
-    "🧾 Copy diagnostics now also leaves out home folders, file: addresses, computers on your network and the Kodi user name.",
-    "🔁 Signing out of Plex at the moment a renewal or server change finishes no longer leaves a sign-in behind.",
-    "🪵 A fault in a background task is written to the log instead of closing the program quietly.",
-    "🐧 Linux: a broken message on the session bus can no longer keep the program busy for good."
+    "⚡ The status appears the moment Discord is reached.",
+    "🛡️ An update that is called off can no longer end the program.",
+    "🧾 Copy diagnostics leaves out more: home folders, computers, Kodi's user name.",
+    "🐛 Small fixes for Plex sign-out, the log and Linux."
   ]},
   {"version": "0.9.41", "date": "2026-10-22", "items": [
-    "🔒 Built with Go 1.27.3, which stops trusting a set of web certificates its makers found unsafe.",
-    "🔑 Plex: your sign-in is only sent to a server once it has shown it is yours (or a friend's, with its own key)."
+    "🔒 Web certificates found to be unsafe are no longer trusted.",
+    "🔑 Plex: your sign-in only goes to a server that has shown it is yours."
   ]},
-  {"version": "0.9.40","date": "2026-10-18", "items": [
-    "🔄 Updates install themselves when nothing is playing and this window is closed (Windows, Linux).",
+  {"version": "0.9.40", "date": "2026-10-18", "items": [
+    "🔄 Updates install themselves when nothing plays and the window is closed.",
     "🔴 The tray icon shows a red dot while an update waits.",
-    "⏱️ New versions are looked for every six hours instead of once a day.",
-    "🧹 Fixed: a status could stay on Discord after you stopped watching, when Discord answered slowly.",
-    "🏁 A video paused at its very end counts as finished: the status goes at once."
+    "⏱️ New versions are looked for every six hours.",
+    "🧹 Fixed: a status could stay on Discord after you stopped watching.",
+    "🏁 A video paused at its very end counts as finished."
   ]},
   {"version": "0.9.39", "date": "2026-10-18", "items": [
-    "📊 The download counter on the project page counts people only, not the project's own checks."
+    "📊 The download counter counts people only, not the project's own checks."
   ]},
   {"version": "0.9.38", "date": "2026-10-18", "items": [
-    "🎁 Specials named in words now also get their name after a year, as in Sample Show (2010) - Special 01.",
-    "🏷️ Such a special shows the file's own words (OVA 3, Special 1) instead of Season 0, Episode 3.",
-    "🔢 A double episode written S01E05 - S01E06 is shown as S01E05E06."
+    "🎁 Specials named in words get their name after a year, like Special 01.",
+    "🏷️ A special shows the file's own words, such as OVA 3, not Season 0.",
+    "🔢 A double episode, S01E05 - S01E06, shows as S01E05E06."
   ]},
   {"version": "0.9.37", "date": "2026-10-18", "items": [
-    "🔢 More file names are read as episodes: Sample Show [S01E02], S2E5, E05-E06 and Ep. 5."
+    "🔢 More file names are read as episodes: [S01E02], S2E5, E05-E06, Ep. 5."
   ]},
   {"version": "0.9.36", "date": "2026-10-18", "items": [
-    "🎁 Specials named in words (Special 02, OVA 2, SP2) get the show's cover and the special's name.",
-    "🧪 The weekly check also tries mpv as its makers release it."
+    "🎁 Specials named in words, like OVA 2, get the show's cover and their name."
   ]},
   {"version": "0.9.35", "date": "2026-10-18", "items": [
-    "⚡ Kodi and the Linux players read through D-Bus (VLC, Celluloid, ...) show a pause, seek or new file at once.",
-    "🎁 Specials (S00E01 and so on) get their episode names without a TMDB key.",
-    "🔑 Ready for Plex's newer 7-day sign-in, switched off until Plex requires it (plexJwt in config.json).",
-    "🧪 The weekly check also tries VLC and Celluloid as their makers release them."
+    "⚡ Kodi and Linux players read over D-Bus show changes at once.",
+    "🎁 Specials, such as S00E01, get their episode names without a TMDB key.",
+    "🔑 Ready for Plex's newer sign-in, off until Plex requires it."
   ]},
   {"version": "0.9.34", "date": "2026-10-17", "items": [
-    "⚡ mpv and IINA: pausing, seeking or a new file shows on Discord at once instead of within 5 seconds.",
-    "🔎 Copy diagnostics explains the current title: what was read from the file name and which catalog matched.",
-    "📡 The Privacy tab lists every address the program contacted since it started, how often and when.",
-    "🧱 Every release can be rebuilt from its source, byte for byte; it is only published once a second build matches.",
-    "📜 New pages: why the program behaves as it does, and how it is made with AI and checked."
+    "⚡ mpv and IINA show a pause, seek or new file at once.",
+    "🔎 Copy diagnostics explains how the current title was read and matched.",
+    "📡 The Privacy tab lists every address the program contacted.",
+    "🧱 Every release can be rebuilt from its source, byte for byte.",
+    "📜 New pages on why the program works as it does, and how AI is used."
   ]},
   {"version": "0.9.33", "date": "2026-10-17", "items": [
-    "🐢 Shows only TVmaze knows get covers and episode names again: the program now waits for its slow search in the background.",
-    "🗺️ SECURITY.md lists every address the program connects to, and the Privacy tab links to it.",
-    "🔓 The Privacy tab warns that MPC-HC's web interface has no password: web pages you open can reach it while it is on."
+    "🐢 Shows only TVmaze knows get covers and episode names again.",
+    "🗺️ SECURITY.md lists every address the program connects to.",
+    "🔓 The Privacy tab warns that MPC-HC's web interface has no password."
   ]},
   {"version": "0.9.32", "date": "2026-10-17", "items": [
-    "🔭 A weekly test against the newest players, servers and cover services, so changes on their side are caught sooner."
+    "🔭 A weekly test against the newest players, servers and cover services."
   ]},
   {"version": "0.9.31", "date": "2026-10-17", "items": [
-    "⏱️ Stremio: a video keeps showing with Stremio's newer apps, which save your place every 3 minutes instead of 90 seconds.",
-    "🧭 MyAnimeList (through Jikan) is no longer asked: its public service closed. AniList and Kitsu still cover anime.",
-    "🙏 The Help tab has credits for TMDB and TVmaze, and the welcome card finds Discord's renamed Games & Apps settings.",
-    "🍎 macOS 13 or later is needed now (Discord itself needs it), and a server on your home network can be allowed on macOS 15."
+    "⏱️ Stremio: videos keep showing with its newer apps.",
+    "🧭 MyAnimeList is no longer asked, as its public service closed.",
+    "🍎 macOS 13 or later is needed now, because Discord needs it."
   ]},
   {"version": "0.9.30", "date": "2026-10-17", "items": [
-    "🎬 PotPlayer (Windows) and Kodi (any system, also on another device) are supported.",
-    "🖼️ Each player shows with its own logo on Discord instead of Media Player Classic's or none.",
-    "🙈 Never show these files can hide a whole Plex library, or a folder on your Plex, Jellyfin or Emby server.",
-    "🛡️ When Discord runs as administrator, the window says so instead of just waiting for Discord.",
-    "🔗 Both text lines on Discord open the title's page, and \"Wrong title or cover?\" leads to the fix."
+    "🎬 PotPlayer (Windows) and Kodi (any system) are supported.",
+    "🖼️ Each player shows with its own logo on Discord.",
+    "🙈 Never show these files can hide a whole Plex library or server folder.",
+    "🛡️ The window says when Discord runs as administrator.",
+    "🔗 Both text lines on Discord open the title's page."
   ]},
   {"version": "0.9.25", "date": "2026-10-17", "items": [
-    "🧹 Quitting and updating always clean up after themselves, even while another program is reading the app's files."
+    "🧹 Quitting and updating clean up even while another program reads the files."
   ]},
   {"version": "0.9.24", "date": "2026-10-17", "items": [
-    "🗂️ A tidier window: settings in grouped cards, Updates inside General, and a one-line status card while nothing is shown.",
-    "🔢 Click the version number at the top to see the changelog.",
-    "🧹 Cleaner code underneath with the same behaviour: sign-ins, player search and cover lookup are simpler to follow."
+    "🗂️ A tidier window: grouped cards, and Updates inside General.",
+    "🔢 Click the version number at the top to see the changelog."
   ]},
   {"version": "0.9.23", "date": "2026-10-11", "items": [
     "▶️ A paused player no longer hides another one that is playing.",
-    "🎵 Songs played in a video player show as \"Listening to\" instead of \"Watching\", and aren't looked up as movies.",
-    "🔧 A full round of fixes: safer sign-ins, quicker cover retries, and a tray icon that always shows up."
+    "🎵 Songs in a video player show as Listening to, not Watching.",
+    "🔧 Safer sign-ins, quicker cover retries and a tray icon that always shows."
   ]},
   {"version": "0.9.22", "date": "2026-10-11", "items": [
-    "🔎 The log names the file each title came from, and Copy diagnostics keeps titles and file names, so a wrong match can be traced.",
-    "🗂️ Sign-ins have their own Accounts tab; settings are grouped, texts are shorter, and the tray menu shows what the app is doing.",
-    "🔧 More reliable: Discord restarts no longer leave a plain status behind, and the settings and cover cache are saved safely."
+    "🔎 Copy diagnostics keeps titles and file names, to trace a wrong match.",
+    "🗂️ Sign-ins have their own Accounts tab, and the tray menu says more.",
+    "🔧 Discord restarts no longer leave a plain status behind."
   ]},
   {"version": "0.9.21", "date": "2026-10-11", "items": [
-    "🎞️ Jellyfin and Emby: sign in on the Advanced tab to show what you play on your own server, on any device.",
-    "🔗 The second line and the cover on Discord open the title's page (IMDb, AniList, ...), like the button.",
-    "🙈 Hide what I'm watching is now one click away in the tray (Windows) and the menu bar (macOS)."
+    "🎞️ Jellyfin and Emby: sign in to show what you play on your server.",
+    "🔗 The second line and the cover on Discord open the title's page.",
+    "🙈 Hide what I'm watching is one click away in the tray and menu bar."
   ]},
   {"version": "0.9.20", "date": "2026-10-11", "items": [
-    "🍿 Stremio: sign in on the Advanced tab to show what you watch in Stremio, on any device.",
-    "💤 While Discord is closed, the app rests: it asks no player and hands its memory back."
+    "🍿 Stremio: sign in to show what you watch in Stremio, on any device.",
+    "💤 While Discord is closed, the app rests and asks no player."
   ]},
   {"version": "0.9.12", "date": "2026-10-10", "items": [
-    "🔔 New versions are looked for when the app starts too, and an open window shows one right away.",
-    "📰 What's new in an available update is laid out properly on the Updates tab."
+    "🔔 New versions are also looked for at start, and an open window shows one."
   ]},
   {"version": "0.9.11", "date": "2026-10-10", "items": [
-    "📺 Anime episode titles come from MyAnimeList first, which numbers episodes the way your files do.",
-    "🎯 Long-running anime no longer show a neighbouring episode's title, or none at all.",
-    "🧭 A show that shares its name with a remake or a live-action series gets its own episode list.",
-    "🔁 An episode title that did not come is looked up again while the episode plays."
+    "📺 Anime episode titles come from MyAnimeList first, numbered like your files.",
+    "🎯 Long-running anime no longer show a neighbouring episode's title.",
+    "🧭 A show that shares its name with a remake gets its own episode list."
   ]},
   {"version": "0.9.10", "date": "2026-10-10", "items": [
-    "🎬 Plex: sign in on the Advanced tab to show what you watch on Plex, on any device.",
-    "📝 What's new: this list appears once after each update, and the Changelog button shows it any time.",
-    "📊 Your stats on the General tab: videos shown and time watched, kept on this computer only.",
-    "💬 Questions such as Quit now appear inside the window instead of a browser box."
+    "🎬 Plex: sign in to show what you watch on Plex, on any device.",
+    "📝 What's new appears once after each update, and the Changelog button shows it.",
+    "📊 Your stats: videos shown and time watched, kept on this computer only."
   ]},
   {"version": "0.9.9", "date": "2026-10-10", "items": [
-    "💻 Runs on macOS (IINA, mpv, VLC, MPC-QT, in the menu bar) and on Linux (MPRIS players and mpv).",
+    "💻 Runs on macOS and on Linux.",
     "🚀 Start at login works on macOS and Linux too.",
     "📺 Episode titles for anime matched on AniList.",
-    "🔎 Films whose file name lost a colon are found again.",
     "🛠️ Update checks keep working past GitHub's hourly limit."
   ]},
   {"version": "0.9.8", "date": "2026-10-09", "items": [
@@ -234,20 +186,19 @@
   {"version": "0.9.7", "date": "2026-10-09", "items": [
     "🛠️ MPC-HC is no longer mistaken for MPC-QT.",
     "🖼️ The cover now shows in the window's preview.",
-    "🔒 A web interface switched on by the setup button only answers this PC.",
-    "💤 \"Discord on standby\" while nothing plays."
+    "🔒 A web interface switched on by the setup button only answers this PC."
   ]},
   {"version": "0.9.6", "date": "2026-10-09", "items": [
     "🎬 MPC-QT and mpv support, and MPC-BE confirmed working.",
     "🛠️ Quit no longer hangs when Discord stops responding."
   ]},
   {"version": "0.9.5", "date": "2026-10-09", "items": [
-    "⏸️ Your status clears after a 30-minute pause (changeable on the Privacy tab).",
+    "⏸️ Your status clears after a 30-minute pause, as set on the Privacy tab.",
     "📋 Copy diagnostics for bug reports, with titles and paths left out."
   ]},
   {"version": "0.9.4", "date": "2026-10-09", "items": [
-    "🔍 A sharp tray icon on high-DPI screens.",
-    "🎬 MPC-BE support through its web interface."
+    "🎬 MPC-BE support through its web interface.",
+    "🔍 A sharp tray icon on high-DPI screens."
   ]},
   {"version": "0.9.3", "date": "2026-10-09", "items": [
     "🙈 Hide what I'm watching, and a Never show list for files.",
@@ -255,15 +206,14 @@
     "👋 A welcome card for new installs."
   ]},
   {"version": "0.9.2", "date": "2026-10-09", "items": [
-    "🔒 Privacy tab with a switch for each online service.",
-    "⏸️ Optionally clear your status after a long pause.",
+    "🔒 A Privacy tab with a switch for each online service.",
     "👀 A preview of how your status looks on Discord.",
-    "✅ Downloads you can verify (checksums and a signed build record)."
+    "✅ Downloads you can verify with checksums and a signed build record."
   ]},
   {"version": "0.9.1", "date": "2026-10-09", "items": [
     "🛠️ Edge no longer keeps running after the window closes."
   ]},
   {"version": "0.9.0", "date": "2026-10-09", "items": [
-    "🎉 First release: Discord Rich Presence for MPC-HC, with title cleanup and cover art."
+    "🎉 First release: a Discord status for MPC-HC, with clean titles and covers."
   ]}
 ]

@@ -2,9 +2,6 @@ name: Feature request
 description: An idea for something the program could do
 labels: [enhancement]
 body:
-  - type: markdown
-    attributes:
-      value: There is no promise that a request will be built, but ideas are welcome.
   - type: textarea
     id: idea
     attributes:
@@ -15,4 +12,4 @@ body:
   - type: textarea
     id: alternatives
     attributes:
-      label: Anything you already tried or considered
+      label: Anything you already tried?
