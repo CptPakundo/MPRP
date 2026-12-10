@@ -148,6 +148,12 @@ func TestSongWords(t *testing.T) {
 		{"Kodi leaves them out", `{"type":"song","label":"x","title":"Sample Song","file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
 		{"nothing at all", `{"type":"song","label":"x","title":"","file":"smb://nas/music/a.flac"}`, &core.Song{}},
 		{"fields of the wrong shape", `{"type":"song","label":"x","title":"Sample Song","artist":{"a":1},"album":7,"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
+		{"line breaks and spaces", `{"type":"song","label":"x","title":" Sample\nSong ","artist":["Artist\r\nOne"],"album":"Sample\tAlbum","file":"smb://nas/music/a.flac"}`,
+			&core.Song{Title: "Sample Song", Artist: "Artist One", Album: "Sample Album"}},
+		{"a slash stays", `{"type":"song","label":"x","title":"AC/DC","artist":["AC/DC"],"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "AC/DC", Artist: "AC/DC"}},
+		{"a stream's address as the title", `{"type":"song","label":"x","title":"https://me:SECRET@radio.example/live/song.mp3?token=SECRET","file":"https://me:SECRET@radio.example/live/song.mp3?token=SECRET"}`, &core.Song{Title: "song.mp3"}},
+		{"only the sign-in and the server as the title", `{"type":"song","label":"x","title":"me:SECRET@radio.example","file":"https://me:SECRET@radio.example/live/song.mp3"}`, &core.Song{Title: "song.mp3"}},
+		{"the same cut off by the player", `{"type":"song","label":"x","title":"song.mp3?token=SECRET","file":"https://radio.example/live/song.mp3?token=SECRET"}`, &core.Song{Title: "song.mp3"}},
 		{"a video has none", `{"type":"movie","label":"x","title":"Sample Movie","artist":["Artist One"],"year":2020,"file":"/m/a.mkv"}`, nil},
 	} {
 		in, err := (&Reader{}).Query(context.Background(), fakeKodi(t, audio, c.item, 1).URL, "kodi", "secret")

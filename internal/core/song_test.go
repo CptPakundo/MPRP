@@ -1,6 +1,10 @@
 package core
 
-import "testing"
+import (
+	"strings"
+	"testing"
+	"unicode/utf8"
+)
 
 func TestMusicMedia(t *testing.T) {
 	for file, want := range map[string]string{
@@ -42,7 +46,8 @@ func TestSongActivity(t *testing.T) {
 		{"a single", Song{Title: "Sample Song", Artist: "Sample Artist", Album: "sample song"}, true, false, false, "Sample Song", "Sample Artist", "", "Sample Artist - Sample Song"},
 		{"no artist", Song{Title: "Sample Song", Album: "Sample Album"}, true, false, false, "Sample Song", "Sample Album", "", "Sample Song"},
 		{"no album", Song{Title: "Sample Song", Artist: "Sample Artist"}, true, false, false, "Sample Song", "Sample Artist", "", "Sample Artist - Sample Song"},
-		{"no title tag", Song{Artist: "Sample Artist", Album: "Sample Album"}, true, false, false, "01 Sample Artist - Sample Song", "Sample Artist", "Sample Album", "Sample Artist - 01 Sample Artist - Sample Song"},
+		{"no title tag", Song{Artist: "Sample Artist", Album: "Sample Album"}, true, false, false, "01 Sample Artist - Sample Song", "Sample Artist", "Sample Album", "01 Sample Artist - Sample Song"},
+		{"an artist but no title tag, title not the name", Song{Artist: "Sample Artist"}, false, false, false, "", "01 Sample Artist - Sample Song", "Playing", "01 Sample Artist - Sample Song"},
 		{"no tags", Song{}, true, false, false, "01 Sample Artist - Sample Song", "", "", "01 Sample Artist - Sample Song"},
 		{"no tags, title not the name", Song{}, false, false, false, "", "01 Sample Artist - Sample Song", "Playing", "01 Sample Artist - Sample Song"},
 	} {
@@ -67,5 +72,59 @@ func TestSongActivity(t *testing.T) {
 			t.Errorf("%s: type %d name %q details %q state %q display %q; want type %d, %q, %q, %q, %q", c.name, a.Type, a.Name,
 				a.Details, a.State, display, wantType, c.wantName, c.wantDetails, c.state, c.wantDisplay)
 		}
+	}
+}
+
+// A song is made one way, whoever read it: clean, short, artists joined.
+func TestNewSong(t *testing.T) {
+	long := strings.Repeat("x", 5000)
+	many := make([]string, 1000)
+	for i := range many {
+		many[i] = long
+	}
+	got := NewSong(" Sample\r\n\x00Song\t ", []string{"Artist One", "", "Artist\x07 Two", "bad \xff text"}, long)
+	if want := (Song{Title: "Sample Song", Artist: "Artist One, Artist Two", Album: long[:maxSongText]}); got != want {
+		t.Errorf("%+v, want %+v", got, want)
+	}
+	if s := NewSong("", many, ""); len(s.Artist) > maxSongText {
+		t.Errorf("1000 long artists make %d bytes", len(s.Artist))
+	}
+	if s := NewSong(strings.Repeat("é", 300), nil, ""); len(s.Title) > maxSongText || !utf8.ValidString(s.Title) {
+		t.Errorf("a cut inside a letter: %q", s.Title)
+	}
+}
+
+// What is a song: the player says so, or the file ends like music.
+func TestIsSong(t *testing.T) {
+	for _, c := range []struct {
+		info *Info
+		want bool
+	}{
+		{&Info{File: "01 Track.flac"}, true},
+		{&Info{File: "Sample Movie (2020).mkv"}, false},
+		{&Info{File: "Sample Radio", Song: &Song{}}, true}, // Kodi's radio has no music ending
+		{&Info{File: "Sample Movie.mkv", Song: &Song{}}, true},
+	} {
+		if got := c.info.IsSong(); got != c.want {
+			t.Errorf("%+v: %v", c.info, got)
+		}
+	}
+}
+
+// A new song on the same address (radio) is a change; the same song is not.
+func TestNeedsUpdateSeesANewSong(t *testing.T) {
+	at := func(song *Song) *Info {
+		return &Info{File: "Sample Radio", State: StatePlaying, Position: 1000, Rate: 1, Song: song}
+	}
+	_, prev := NeedsUpdate(nil, at(&Song{Title: "One"}), 0)
+	if changed, _ := NeedsUpdate(prev, at(&Song{Title: "One"}), 1000); changed {
+		t.Error("the same song is not a change")
+	}
+	if changed, _ := NeedsUpdate(prev, at(&Song{Title: "Two"}), 1000); !changed {
+		t.Error("a new song is a change")
+	}
+	_, prev = NeedsUpdate(nil, at(nil), 0)
+	if changed, _ := NeedsUpdate(prev, at(&Song{}), 1000); changed {
+		t.Error("an empty song is none")
 	}
 }

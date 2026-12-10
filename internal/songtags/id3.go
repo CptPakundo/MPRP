@@ -18,13 +18,17 @@ const (
 	maxUnsyncTag = 256 << 10
 )
 
+// frameKinds are the text frames wanted, by name in 2.3 and 2.4 and in 2.2: t title, a artists, b album.
+var frameKinds = map[string]byte{"TIT2": 't', "TT2": 't', "TPE1": 'a', "TP1": 'a', "TALB": 'b', "TAL": 'b'}
+
 // id3 reads the ID3v2.2, 2.3 and 2.4 tag at the start of the file: a header, then frames, each with its own size. A
 // frame that is not wanted (a picture, lyrics) is stepped over by its size without being read.
 func id3(r *io.SectionReader) core.Song {
-	var song core.Song
+	var title, album string
+	var artists []string
 	var h [10]byte
 	if _, err := r.ReadAt(h[:], 0); err != nil || h[3] < 2 || h[3] > 4 {
-		return song
+		return core.Song{}
 	}
 	ver, unsync := h[3], h[5]&0x80 != 0
 	end := min(10+synchsafe(h[6:10]), r.Size())
@@ -39,7 +43,7 @@ func id3(r *io.SectionReader) core.Song {
 		// tag beyond the cap ends the walk where it is cut.
 		body := make([]byte, min(end-10, maxUnsyncTag))
 		if _, err := r.ReadAt(body, 10); err != nil {
-			return song
+			return core.Song{}
 		}
 		body = bytes.ReplaceAll(body, []byte{0xFF, 0x00}, []byte{0xFF})
 		src, end = bytes.NewReader(append(h[:], body...)), 10+int64(len(body))
@@ -48,7 +52,7 @@ func id3(r *io.SectionReader) core.Song {
 	if h[5]&0x40 != 0 && ver >= 3 { // an extended header sits before the frames
 		var e [4]byte
 		if _, err := src.ReadAt(e[:], pos); err != nil {
-			return song
+			return core.Song{}
 		}
 		if ver == 4 {
 			pos += synchsafe(e[:]) // counts its own four bytes
@@ -75,24 +79,24 @@ func id3(r *io.SectionReader) core.Song {
 		if size > end-pos {
 			break // cut off, or a size that is not one
 		}
-		var dst *string
-		switch string(f[:idLen]) {
-		case "TIT2", "TT2":
-			dst = &song.Title
-		case "TPE1", "TP1":
-			dst = &song.Artist
-		case "TALB", "TAL":
-			dst = &song.Album
-		}
-		if dst != nil && *dst == "" && size <= maxField {
+		if kind := frameKinds[string(f[:idLen])]; kind != 0 && size <= maxField {
 			body := make([]byte, size)
 			if _, err := src.ReadAt(body, pos); err == nil || err == io.EOF {
-				*dst = id3Text(frameBody(body, ver, flags, unsync))
+				if v := id3Text(frameBody(body, ver, flags, unsync)); len(v) > 0 {
+					switch {
+					case kind == 't' && title == "":
+						title = v[0]
+					case kind == 'a' && artists == nil:
+						artists = v
+					case kind == 'b' && album == "":
+						album = v[0]
+					}
+				}
 			}
 		}
 		pos += size
 	}
-	return song
+	return core.NewSong(title, artists, album)
 }
 
 // frameBody undoes what a frame's flags say was done to its bytes (tagUnsync: the whole tag's flag). nil: compressed or
@@ -134,9 +138,9 @@ func synchsafe(b []byte) int64 {
 }
 
 // id3Text is a text frame: an encoding byte, then one text or several, each ended by a zero (2.4's several artists).
-func id3Text(b []byte) string {
+func id3Text(b []byte) []string {
 	if len(b) < 2 {
-		return ""
+		return nil
 	}
 	enc, b := b[0], b[1:]
 	var parts []string
@@ -155,7 +159,7 @@ func id3Text(b []byte) string {
 		parts = append(parts, id3Decode(enc, b[:end]))
 		b = b[next:]
 	}
-	return names(parts)
+	return parts
 }
 
 func id3Decode(enc byte, b []byte) string {
@@ -176,19 +180,23 @@ func id3Decode(enc byte, b []byte) string {
 		for i := range u {
 			u[i] = order.Uint16(b[2*i:])
 		}
-		return tidy(string(utf16.Decode(u)))
+		return string(utf16.Decode(u))
 	case 3:
-		return tidy(string(b))
+		return string(b)
 	}
 	return ""
 }
 
+// windows1252 is what 0x80 to 0x9F mean in text labelled Latin-1 (there they are control characters nobody writes); the
+// five places Windows leaves empty stay control characters, which the song's cleaning drops.
+const windows1252 = "€\u0081‚ƒ„…†‡ˆ‰Š‹Œ\u008dŽ\u008f\u0090‘’“”•–—˜™š›œ\u009džŸ"
+
 // latin1 reads text labelled ISO-8859-1. Many old files hold another code page under that label: valid UTF-8 with
-// accents is taken as UTF-8, and text whose letters are mostly above 0x7F is another alphabet's code page, which
-// would only be gibberish here: "" (the file name is better).
+// accents is taken as UTF-8, and text whose letters are mostly above 0x7F (or as many as the ASCII ones) is another
+// alphabet's code page, which would only be gibberish here: "" (the file name is better). The rest is Windows-1252.
 func latin1(b []byte) string {
 	if utf8.Valid(b) {
-		return tidy(string(b))
+		return string(b)
 	}
 	high, letters := 0, 0
 	for _, c := range b {
@@ -199,12 +207,17 @@ func latin1(b []byte) string {
 			letters++
 		}
 	}
-	if high > letters {
+	if high >= letters {
 		return ""
 	}
+	special := []rune(windows1252)
 	var s strings.Builder
 	for _, c := range b {
-		s.WriteRune(rune(c))
+		if c >= 0x80 && c < 0xA0 {
+			s.WriteRune(special[c-0x80])
+		} else {
+			s.WriteRune(rune(c))
+		}
 	}
-	return tidy(s.String())
+	return s.String()
 }

@@ -84,7 +84,7 @@ func ogg(r *io.SectionReader) core.Song {
 // "KEY=value" with its length in front, all lengths little-endian. A comment too long to keep (an embedded picture
 // is one) is stepped over unread. Several ARTIST comments are several artists.
 func vorbis(r io.Reader) core.Song {
-	var song core.Song
+	var title, album string
 	var artists []string
 	skip := func(n int64) bool { _, err := io.CopyN(io.Discard, r, n); return err == nil }
 	length := func() (int64, bool) {
@@ -94,7 +94,7 @@ func vorbis(r io.Reader) core.Song {
 	}
 	vendor, ok := length()
 	if !ok || !skip(vendor) {
-		return song
+		return core.Song{}
 	}
 	count, ok := length()
 	for i := int64(0); ok && i < min(count, maxComments); i++ {
@@ -116,17 +116,16 @@ func vorbis(r io.Reader) core.Song {
 		}
 		switch strings.ToUpper(key) {
 		case "TITLE":
-			if song.Title == "" {
-				song.Title = tidy(value)
+			if title == "" {
+				title = value
 			}
 		case "ARTIST":
-			artists = append(artists, tidy(value))
+			artists = append(artists, value)
 		case "ALBUM":
-			if song.Album == "" {
-				song.Album = tidy(value)
+			if album == "" {
+				album = value
 			}
 		}
 	}
-	song.Artist = names(artists)
-	return song
+	return core.NewSong(title, artists, album)
 }

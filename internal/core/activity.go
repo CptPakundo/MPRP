@@ -396,6 +396,7 @@ type Prev struct {
 	Rate     float64
 	At       int64
 	Duration int
+	Song     Song // a new song on the same address (radio) is a change
 }
 
 // NeedsUpdate decides whether Discord needs a fresh update; it returns the (possibly new) remembered state.
@@ -405,8 +406,12 @@ func NeedsUpdate(prev *Prev, info *Info, now int64) (bool, *Prev) {
 		rate = 1
 	}
 	dir := strings.Join(info.Dir, "/")
-	next := &Prev{File: info.File, Dir: dir, State: info.State, Position: info.Position, Rate: rate, At: now, Duration: info.Duration}
-	if prev == nil || prev.File != info.File || prev.Dir != dir || prev.State != info.State || prev.Rate != rate || (prev.Duration > 0) != (info.Duration > 0) {
+	var song Song
+	if info.Song != nil {
+		song = *info.Song
+	}
+	next := &Prev{File: info.File, Dir: dir, State: info.State, Position: info.Position, Rate: rate, At: now, Duration: info.Duration, Song: song}
+	if prev == nil || prev.File != info.File || prev.Dir != dir || prev.State != info.State || prev.Song != song || prev.Rate != rate || (prev.Duration > 0) != (info.Duration > 0) {
 		return true, next
 	}
 	if info.State == StatePlaying {
