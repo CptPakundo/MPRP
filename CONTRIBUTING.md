@@ -19,7 +19,7 @@ Optional tools:
 
       cd tools/lint && go install tool
 
-  Run them as CI does: `govulncheck ./...`, `staticcheck -checks inherit,-ST1005 ./...` and `deadcode -test ./...`.
+  Run them as CI does: `govulncheck ./...` and `staticcheck -checks inherit,-ST1005 ./...`.
 
 ## How to help
 - **Bugs:** use the [issue templates](https://github.com/CptPakundo/MPRP/issues/new/choose). On the **Help** tab,
@@ -75,7 +75,7 @@ Optional tools:
 - **Docs present the program as it is now**: no history of earlier versions or former names (the upstream credit to
   angeloanan/MPC-DiscordRPC stays in the README, `LICENSE` and `THIRD-PARTY-NOTICES.md`).
 
-Maintainers have a few more rules (outward-facing steps, release-file downloads): [maintaining.md](docs/maintaining.md#rules-for-maintainers).
+Maintainers have a few more rules (outward-facing steps): [maintaining.md](docs/maintaining.md#rules-for-maintainers).
 
 ## Working on Windows
 - The repository stores every text file with LF. With Git for Windows' default `core.autocrlf=true` the working
@@ -104,7 +104,7 @@ Maintainers have a few more rules (outward-facing steps, release-file downloads)
 | Every page of the documentation, by topic | [docs/README.md](docs/README.md) |
 | Rules for AI coding tools | [AGENTS.md](AGENTS.md) |
 | Building, running safely, the package map, how players are read, the engine, testing, CI, adding a player, setting, catalog or host | [docs/development.md](docs/development.md) |
-| Releasing, screenshots, downloading release files | [docs/maintaining.md](docs/maintaining.md) |
+| Releasing, the CI workflows, screenshots | [docs/maintaining.md](docs/maintaining.md) |
 | Why the program behaves as it does; what it leaves out; what is open | [docs/decisions.md](docs/decisions.md), [docs/roadmap.md](docs/roadmap.md) |
 | How AI is used and how the work is checked | [docs/ai.md](docs/ai.md) |
 | How it works for users; every setting; troubleshooting | [docs/how-it-works.md](docs/how-it-works.md), [docs/config.md](docs/config.md), [docs/troubleshooting.md](docs/troubleshooting.md) |

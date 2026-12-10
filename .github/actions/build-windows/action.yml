@@ -1,39 +1,27 @@
-# Builds the Windows program the way a release is built and smoke-tests it, for ci.yml and release.yml alike:
-# dist/MPRP.exe (and dist/next.exe, the version after it, which the smoke test updates to) from an LF checkout
-# without cgo, so the Linux rebuild (tools/ci/reproduce.sh) gives the same bytes. The job must have checked out with
-# core.autocrlf off and set up Go before.
+# Builds the Windows program as a release does, then starts it for real in a throwaway folder (tools/ci/smoke.ps1).
+# ci.yml and release.yml both use it. The result is dist/MPRP.exe, and dist/next.exe: the version after it, which the
+# smoke test updates to. Built from LF files and without cgo, so that tools/ci/reproduce.sh gives the same bytes on
+# Linux. The files must be checked out with core.autocrlf off, and Go set up, before.
 name: Build and smoke-test the Windows program
 description: dist/MPRP.exe and dist/next.exe, then tools/ci/smoke.ps1
-inputs:
-  version:
-    description: the version being built (VERSION from tools/ci/version.sh)
-    required: true
-  next:
-    description: the version after it (NEXT), for the smoke test's self-update
-    required: true
 runs:
   using: composite
   steps:
+    - run: ./tools/ci/version.sh # sets VERSION and NEXT
+      shell: bash
     - name: Build
       shell: pwsh
-      env:
-        V: ${{ inputs.version }}
-        N: ${{ inputs.next }}
       run: |
         $env:CGO_ENABLED = '0' # no cgo: the exe can be rebuilt anywhere, byte for byte
         New-Item -ItemType Directory dist -Force | Out-Null
-        go run ./tools/mkrsrc -version $env:V -out cmd/mprp/rsrc_windows_amd64.syso
-        go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -s -w -X main.version=$env:V" -o dist/MPRP.exe ./cmd/mprp
-        go run ./tools/mkrsrc -version $env:N -out cmd/mprp/rsrc_windows_amd64.syso
-        go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -s -w -X main.version=$env:N" -o dist/next.exe ./cmd/mprp
+        go run ./tools/mkrsrc -version $env:VERSION -out cmd/mprp/rsrc_windows_amd64.syso
+        go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -s -w -X main.version=$env:VERSION" -o dist/MPRP.exe ./cmd/mprp
+        go run ./tools/mkrsrc -version $env:NEXT -out cmd/mprp/rsrc_windows_amd64.syso
+        go build -trimpath -buildvcs=false -ldflags "-H=windowsgui -s -w -X main.version=$env:NEXT" -o dist/next.exe ./cmd/mprp
         Get-ChildItem dist | Format-Table Name, Length
-        Write-Host "::notice title=exe size::$((Get-Item dist/MPRP.exe).Length) bytes"
         # the checkout must be LF, or the rebuild on Linux cannot match
         $crlf = git ls-files --eol | Select-String "w/crlf"
         if ($crlf) { $crlf | Select-Object -First 5; Write-Host "::error title=build::the checkout has CRLF files; the exe would not be reproducible"; exit 1 }
     - name: Smoke test
       shell: pwsh
-      env:
-        V: ${{ inputs.version }}
-        N: ${{ inputs.next }}
-      run: ./tools/ci/smoke.ps1 -Exe "$PWD/dist/MPRP.exe" -NewExe "$PWD/dist/next.exe" -Version $env:V -NextVersion $env:N
+      run: ./tools/ci/smoke.ps1 -Exe "$PWD/dist/MPRP.exe" -NewExe "$PWD/dist/next.exe" -Version $env:VERSION -NextVersion $env:NEXT

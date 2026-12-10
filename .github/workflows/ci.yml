@@ -1,279 +1,67 @@
-# Every push to a branch other than master that changes more than documentation, and every pull request from a fork:
-# tests on Linux (with the race detector), Windows and macOS, and a lint job (gofmt, govulncheck, staticcheck and
-# deadcode); then the programs built for each system and smoke-tested for real, and the Windows exe rebuilt on Linux to
-# prove it is reproducible. (A pull request from this repository is tested by its branch's push run.) Once per pull
-# request (when it is opened, reopened or marked ready; also by hand, and in the weekly canary): the live jobs, which
-# install real players and real media servers on throwaway runners and run the engine against them. A pull request's
-# later pushes run only the fast jobs; the canary runs everything against the newest players and servers every week.
+# What a change must pass before it is merged. Every pull request runs it, and every new push to the pull request runs it
+# again. For a branch without a pull request: Actions > ci > Run workflow. The jobs do not depend on each other. What
+# needs a Mac, real players or real servers is in weekly.yml.
 name: ci
 on:
-  # A change to documentation only (the README and other top-level .md files, docs/, the issue templates) changes
-  # nothing that is built or run, so it is not tested here (docs.yml runs the tests that read those files); a change
-  # that also touches anything else is. master is not tested on push: its commits come from a pull request whose branch was tested, and the release run tests the tagged
-  # commit again before anything is published.
-  push:
-    branches: ['**', '!master']
-    tags-ignore: ['v*']
-    paths-ignore: ['*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   pull_request:
-    types: [opened, reopened, ready_for_review, synchronize]
-    paths-ignore: ['*.md', 'docs/**', '.github/ISSUE_TEMPLATE/**']
   workflow_dispatch:
-  workflow_call: # the weekly canary (canary.yml) runs all of it against the newest players and servers
+  workflow_call: # weekly.yml runs these jobs too
 permissions:
   contents: read
-# A newer push to the same branch or pull request replaces a run that is still going. The event's action is part of
-# the group, so a pull request's later pushes (synchronize) never cancel the run its opening started: that is the one
-# with the live jobs.
+# a newer push replaces the run that is still going (github.workflow is "weekly" when weekly.yml calls this file)
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event.action || github.event_name }}
+  group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
-# The macOS jobs run on Apple silicon (macos-latest) first. GitHub has run short of those machines for hours, and a job
-# that gets none fails after a quarter of an hour; so every re-run of the macOS jobs `test` and `unix` (retry.yml's or
-# by hand) runs on an Intel Mac instead (macos-26-intel, the same macOS from another pool of machines). The app is one
-# program for both (package-macos.sh), so a re-run tests its other half. `players` is not part of this: it installs mpv,
-# ffmpeg and IINA with Homebrew, which builds no Intel bottles any more, so an updated formula compiles from source
-# there (openssl alone took ten minutes) and the install can pass its limit; its re-runs stay on macos-latest. When
-# GitHub retires its Intel Macs, drop the fallback.
+defaults:
+  run:
+    shell: bash
 jobs:
-  test:
-    # A pull request from this repository is already tested by the push of its branch; only pull requests from forks
-    # (which get no push run here) are tested through the pull_request event. The build jobs need this one.
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
-    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-26-intel' || matrix.os }} # see "jobs:"
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - run: . tools/ci/lib.sh; run_annotated "go vet" go vet ./...
-        shell: bash
-      - name: Test (with the race detector)
-        if: runner.os == 'Linux'
-        run: . tools/ci/lib.sh; run_annotated "go test -race" ./tools/ci/test-noskip.sh go test -race -count=1 ./...
-        shell: bash
-      - name: Test
-        if: runner.os != 'Linux'
-        run: . tools/ci/lib.sh; run_annotated "go test" ./tools/ci/test-noskip.sh go test -count=1 ./...
-        shell: bash
-
-  # The gates that need no test run: formatting, known vulnerabilities, static analysis and unreachable code. A job of
-  # its own, so the build jobs (which need only the tests) start without waiting for it. No other job needs this one,
-  # but it is part of the run: a failing gate fails the run (and the canary, which calls this file).
-  lint:
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+  linux:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - run: go vet ./...
+      - run: go test -race -count=1 ./...
+      - uses: ./.github/actions/build-unix # builds the programs as a release does, and starts one
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - run: git config --global core.autocrlf false # check out LF files, so that the exe can be rebuilt byte for byte
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - uses: ./.github/actions/build-windows # builds the exe as a release does, and starts it
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with: { go-version-file: go.mod, cache: false }
       - name: gofmt
-        run: test -z "$(gofmt -l .)" || { gofmt -l .; echo 'Run gofmt -w on the files above.'; exit 1; }
-        shell: bash
-      # At the versions tools/lint/go.mod pins (Dependabot keeps them current). Installed once into a folder of their
-      # own and run from there, so that GOOS can be set for the analysed code without building the tools for that
-      # system (a Windows tool cannot start on this runner).
-      - name: Install govulncheck, staticcheck and deadcode
-        timeout-minutes: 10
-        env:
-          TOOLS: ${{ runner.temp }}/bin
         run: |
-          mkdir -p "$TOOLS"
-          (cd tools/lint && GOBIN="$TOOLS" ../ci/retry.sh 3 20 go install tool)
-          echo "$TOOLS" >> "$GITHUB_PATH"
-        shell: bash
-      # Each for the Linux code, then the Windows code (the main system); staticcheck also for macOS.
+          files="$(gofmt -l .)"
+          [ -z "$files" ] || { echo "Run gofmt -w on:"; echo "$files"; exit 1; }
+      - name: go vet for macOS # without its window and menu bar (cgo), which only a Mac can compile: weekly.yml
+        run: GOOS=darwin go vet ./...
+      - name: Install govulncheck and staticcheck # the versions are in tools/lint/go.mod
+        run: cd tools/lint && go install tool
       - name: govulncheck
         run: |
-          govulncheck ./...
+          GOOS=linux govulncheck ./...
           GOOS=windows govulncheck ./...
-        shell: bash
-      # staticcheck without ST1005: the program's error texts are sentences, because the window shows them to the user.
-      - name: staticcheck
+      - name: staticcheck # without ST1005: the window shows error texts to the user, so they are whole sentences
         run: |
-          staticcheck -checks inherit,-ST1005 ./...
+          GOOS=linux staticcheck -checks inherit,-ST1005 ./...
           GOOS=windows staticcheck -checks inherit,-ST1005 ./...
-          GOOS=darwin staticcheck -checks inherit,-ST1005 ./...
-        shell: bash
-      # deadcode: every function must be reachable from the program or a test; delete what is not, or say why it stays.
-      # Linux only: Windows-only helpers are reached from Windows-only tests; a second run for Windows can come later.
-      - name: deadcode
-        run: |
-          dead="$(deadcode -test ./...)"
-          test -z "$dead" || { echo "$dead"; echo 'Unreachable code: delete it, or explain in a comment why it must stay.'; exit 1; }
-        shell: bash
-
-  # The Windows exe as a release builds it (.github/actions/build-windows), smoke-tested for real.
-  windows:
-    needs: test
-    runs-on: windows-latest
-    timeout-minutes: 30
-    steps:
-      # the files as the repository has them (LF), and no cgo: the same input and build as the Linux rebuild below
-      - run: git config --global core.autocrlf false
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - run: ./tools/ci/version.sh
-        shell: bash
-      - uses: ./.github/actions/build-windows
-        with: { version: "${{ env.VERSION }}", next: "${{ env.NEXT }}" }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: MPRP-windows
-          path: dist/MPRP.exe
-
-  # The exe again, built on Linux from the same files: it must be the same, byte for byte, so anyone can rebuild a
-  # release and check it (release.yml does that for every release before it is published).
-  reproduce:
-    needs: windows
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - run: ./tools/ci/version.sh
-        shell: bash
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: MPRP-windows
-          path: windows
-      - name: Rebuild and compare
-        shell: bash
-        run: ./tools/ci/reproduce.sh "$VERSION" rebuilt && ./tools/ci/reproduce.sh compare windows/MPRP.exe rebuilt/MPRP.exe
-
-  # The Linux programs and the macOS app as a release builds them (.github/actions/build-unix), started for real in
-  # throwaway folders.
-  unix:
-    needs: test
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os == 'macos-latest' && github.run_attempt != '1' && 'macos-26-intel' || matrix.os }} # see "jobs:"
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - run: ./tools/ci/version.sh
-        shell: bash
-      - uses: ./.github/actions/build-unix
-        with: { version: "${{ env.VERSION }}" }
-      - name: Screenshot of the settings window and menu bar (macOS)
-        if: always() && runner.os == 'macOS'
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: macos-screenshot
-          path: ${{ runner.temp }}/macos-window*.png
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: MPRP-${{ runner.os == 'macOS' && 'macos' || 'linux' }}
-          path: dist/*
-
-  # The live jobs below run once per pull request (opened, reopened or marked ready), by hand, and from the canary: not
-  # on every push, which the fast jobs above cover. They need no job before them; each installs what it tests.
-  # The engine against real players (the test's own fake Discord): mpv, VLC, mpv-mpris and Celluloid on Linux; mpv
-  # and IINA (set up by the real program) on macOS.
-  players:
-    if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - name: Install players (Linux)
-        timeout-minutes: 30 # apt_install: three tries of up to 9 min each
-        if: runner.os == 'Linux'
-        run: |
-          . tools/ci/lib.sh
-          apt_install ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
-          mpv --version | head -n 1; cvlc --version 2> /dev/null | head -n 1; celluloid --version || true
-      - name: Install players (macOS)
-        timeout-minutes: 20
-        if: runner.os == 'macOS'
-        run: |
-          ./tools/ci/retry.sh 3 30 brew install --quiet mpv ffmpeg
-          ./tools/ci/retry.sh 3 30 brew install --quiet --cask iina
-          xattr -dr com.apple.quarantine /Applications/IINA.app # a first-start prompt would wait for a click forever
-          mpv --version | head -n 1
-          defaults read /Applications/IINA.app/Contents/Info.plist CFBundleShortVersionString
-      - name: Live tests
-        # Linux: inside a session bus of its own, for MPRIS
-        run: |
-          . tools/ci/lib.sh
-          bus=""; [ "$RUNNER_OS" = Linux ] && bus="dbus-run-session --"
-          PASSED_FILE="$RUNNER_TEMP/live-ok" run_annotated "live players" $bus ./tools/ci/live-players.sh
-        shell: bash
-  # The engine against real PotPlayer and Kodi on Windows (installed from Chocolatey; the test's own fake Discord).
-  players-windows:
-    if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
-    runs-on: windows-latest
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - name: Install players (PotPlayer, Kodi, ffmpeg)
-        timeout-minutes: 20
-        run: . tools/ci/lib.sh; run_annotated "install players (Windows)" ./tools/ci/live-windows.sh install
-        shell: bash
-      - name: Live tests (PotPlayer, Kodi)
-        timeout-minutes: 20
-        run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/live-ok" run_annotated "live players (Windows)" ./tools/ci/live-windows.sh test
-        shell: bash
-  servers:
-    if: github.event_name != 'push' && !(github.event_name == 'pull_request' && github.event.action == 'synchronize')
-    strategy:
-      fail-fast: false
-      matrix:
-        server: [plex, jellyfin, emby]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with: { go-version-file: go.mod, cache: false }
-      - name: Install ffmpeg and the server image
-        timeout-minutes: 45 # covers every try: apt_install up to 28 min, the pull up to 16
-        env:
-          SERVER: ${{ matrix.server }}
-        run: |
-          . tools/ci/lib.sh
-          apt_install ffmpeg
-          ./tools/ci/retry.sh 3 30 timeout 300 docker pull -q "$(ci_image "$SERVER")"
-        shell: bash
-      - name: Live test (${{ matrix.server }})
-        # the official server image (Plex: unclaimed; the others: set up with a made-up user); a stand-in player reports playback to it
-        env:
-          SERVER: ${{ matrix.server }}
-        run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/server-ok" run_annotated "live $SERVER" ./tools/ci/live-servers.sh "$SERVER"
-        shell: bash

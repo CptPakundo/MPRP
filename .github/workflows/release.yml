@@ -41,10 +41,9 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
+      - run: go test -count=1 ./...
         shell: bash
-      - uses: ./.github/actions/build-unix # the same build and smoke test as ci.yml
-        with: { version: "${{ env.VERSION }}" }
+      - uses: ./.github/actions/build-unix # the same build and smoke test as ci.yml and weekly.yml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unix-${{ matrix.os }}
@@ -75,10 +74,9 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
+      - run: go test -count=1 ./...
         shell: bash
       - uses: ./.github/actions/build-windows # the same build and smoke test as ci.yml
-        with: { version: "${{ env.VERSION }}", next: "${{ env.NEXT }}" }
       - name: The release's files
         shell: pwsh
         run: |

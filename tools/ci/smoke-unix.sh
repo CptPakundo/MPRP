@@ -4,6 +4,8 @@
 # and checks that the program keeps running and that opening it again does not start a second copy.
 #   usage: smoke-unix.sh PROGRAM VERSION [APP]
 set -euo pipefail
+finished="" # macOS's bash 3.2 can end a script early and still report success: only one that reached its last line passes
+trap '[ -n "$finished" ] || exit 1' EXIT
 exe="$1"; version="$2"; app="${3:-}"
 os="$(uname -s)"
 work="$(mktemp -d)"
@@ -156,4 +158,4 @@ if [ -n "$app" ]; then
   wait_for "the app to quit" gone "$server"
 fi
 echo "smoke test passed"
-[ -z "${PASSED_FILE:-}" ] || touch "$PASSED_FILE" # proof for CI that the script got to the end
+finished=1

@@ -15,8 +15,8 @@ go vet ./...
 go test -count=1 ./...
 go build -trimpath -ldflags "-H=windowsgui -s -w -X main.version=X.Y.Z" -o dist/MPRP.exe ./cmd/mprp
 ```
-CI runs the rest (the race detector, the lint gates, macOS and Linux for real): see
-[development.md > CI](docs/development.md#ci).
+CI runs the rest: the race detector, the lint checks and the real program on Linux and Windows for a pull request; macOS,
+real players and real servers weekly and before a release ([development.md > CI](docs/development.md#ci)).
 
 ## Read first
 1. [CONTRIBUTING.md](CONTRIBUTING.md): the [ground rules](CONTRIBUTING.md#ground-rules) for everyone and
@@ -25,7 +25,7 @@ CI runs the rest (the race detector, the lint gates, macOS and Linux for real): 
    the checklists for adding a player, setting, catalog or host. Before you run the program or a real player, read
    [Running the program safely](docs/development.md#running-the-program-safely): a *throwaway copy* is one started
    with a data folder of its own (`MPRP_HOME`), so it cannot touch an installed copy.
-3. [docs/maintaining.md](docs/maintaining.md): releasing, screenshots, downloading release files.
+3. [docs/maintaining.md](docs/maintaining.md): releasing, the CI workflows, screenshots.
 4. [docs/roadmap.md](docs/roadmap.md) before proposing a feature, a service or a distribution change (don't propose a
    listed non-goal without saying so), and [docs/decisions.md](docs/decisions.md) before changing listed behaviour.
 5. [docs/ai.md > Working with AI agents](docs/ai.md#working-with-ai-agents-on-it) if you orchestrate helper agents:

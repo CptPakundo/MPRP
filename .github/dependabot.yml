@@ -1,6 +1,6 @@
 # Weekly pull requests that keep the pinned versions current: the GitHub Actions, and the lint tools CI runs
 # (tools/lint/go.mod, one grouped pull request). The program itself uses only Go's standard library, so it has no Go
-# modules to update; a new Go release is the canary's to report (tools/ci/go-current.sh).
+# modules to update; when a new Go release fixes a security problem, govulncheck says so (ci.yml > lint).
 version: 2
 updates:
   - package-ecosystem: github-actions

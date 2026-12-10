@@ -359,8 +359,8 @@ Resting needs no setting: with Discord closed there is nobody to show a status t
 
 ## What has been tried
 "Real" means the real program with the real player or service on the system named; "CI" means GitHub's test machines,
-on every change, with a stand-in for Discord (and a stand-in player for the media servers); "not yet" means nobody has
-tried it.
+every week and before every release, with a stand-in for Discord (and a stand-in player for the media servers); "not yet"
+means nobody has tried it.
 
 The list of what has only run against fakes, or not at all, is [below](#not-yet-tried-for-real).
 
@@ -368,7 +368,7 @@ The list of what has only run against fakes, or not at all, is [below](#not-yet-
 |---|---|---|
 | MPC-HC 2.8.3 | Windows 11 | real (the player the program was built around) |
 | MPC-BE 1.9.1, MPC-QT 26.07, mpv 0.41.0, VLC 3.0.24 | Windows 11 | real, set up as described above (also a development build of VLC 4, not released yet) |
-| PotPlayer, Kodi | Windows | CI: the real players from Chocolatey with a generated test video |
+| PotPlayer, Kodi | Windows | real, with a generated test video (last in December 2026, on GitHub's test machines); changes are only checked against stand-ins |
 | Kodi | macOS, Linux, another device | only against a stand-in |
 | mpv, VLC, mpv-mpris, Celluloid | Linux | CI; a real desktop: not yet |
 | Blu-ray and DVD titles | any | made-up disc folders in tests; a real Blu-ray disc was recognised once in a real test |

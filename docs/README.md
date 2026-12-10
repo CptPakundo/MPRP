@@ -15,7 +15,7 @@ Start with the [README](../README.md) for what the program does and how to get i
 |---|---|
 | [Contributing](../CONTRIBUTING.md) | the ground rules for every change, quick start, working on Windows |
 | [Development](development.md) | building, running a throwaway copy safely, the packages, how players are read, the engine, testing, CI in brief |
-| [Maintaining](maintaining.md) | releasing, CI workflows, downloading release files, screenshots, previewing the README |
+| [Maintaining](maintaining.md) | releasing, CI workflows, screenshots, previewing the README |
 | [How AI was used](ai.md) | who did what, how the work is checked, working with AI agents on it |
 | [AGENTS.md](../AGENTS.md) | the short guide for AI coding tools |
 
