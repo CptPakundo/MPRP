@@ -64,7 +64,7 @@ func trayTooltip(s engine.Status) string {
 	case s.NowPlaying != nil:
 		t += *s.NowPlaying
 	case s.Hidden:
-		t += "On your Never show list"
+		t += "Kept off Discord"
 	case s.Discord == "connected" || s.Discord == "standby":
 		if s.PlayerAnswers {
 			t += "Nothing playing"

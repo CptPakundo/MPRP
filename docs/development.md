@@ -244,7 +244,7 @@ not blink and Discord stays connected. Each field of `core.Config` has a `reach`
 | Reach | Redone | Settings |
 |---|---|---|
 | `check` | nothing: the next check reads it | the look, `pollInterval` |
-| `lookups` | the cover and title finder is made again | what `internal/artwork` reads, `hideTitle`, `hideFiles` |
+| `lookups` | the cover and title finder is made again | what `internal/artwork` reads, `hideTitle`, `showSongs`, `hideFiles` |
 | `players` | the player and account watchers start again | ports, pipes, passwords, `mpris`, sign-ins |
 | `discord` | the connection is let go and made again | `clientId` |
 | `none` | nothing | names for the window, `plexJwt`, `plexKey` |

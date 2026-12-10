@@ -108,3 +108,21 @@ func TestListedArtistInTheFileShowsNothing(t *testing.T) {
 		}
 	}
 }
+
+// With "Show songs" off a song gives no status and its file is not opened; a video still shows.
+func TestSongsOffKeepsSongsOffDiscord(t *testing.T) {
+	t.Parallel()
+	var opened atomic.Int32
+	e, d, _, _ := songRun(t, func(string) core.Song { opened.Add(1); return core.Song{Title: "Sample Song"} },
+		func(c *core.Config, _ *engine.Options) { c.ShowSongs = false })
+	eventually(t, "hidden", func() bool { return e.Status().Hidden })
+	if lastActivity(d) != nil || opened.Load() != 0 {
+		t.Errorf("a status was sent (%v) or the file was opened (%d)", lastActivity(d), opened.Load())
+	}
+
+	video := newFakeMpv(t, map[string]any{"path": filepath.Join(t.TempDir(), "Sample Movie (2020).mkv"), "pause": false, "time-pos": 5.0, "duration": 200.0, "speed": 1.0, "idle-active": false})
+	e, d, _ = newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: video.path, Events: true}}), shortPause,
+		func(c *core.Config, _ *engine.Options) { c.ShowSongs = false })
+	e.Start()
+	eventually(t, "the video shown", func() bool { return lastActivity(d) != nil && !e.Status().Hidden })
+}

@@ -79,7 +79,7 @@ type Status struct {
 	Paused        bool    `json:"paused"`
 	// PauseCleared is true while the status is hidden because the video stayed paused (see Config.PauseClearMinutes).
 	PauseCleared bool `json:"pauseCleared"`
-	// Hidden is true while the playing file is on the user's "don't show" list (nothing is shown or looked up).
+	// Hidden is true while what plays is kept off Discord: on the Never show list, or a song with "Show songs" off.
 	Hidden bool `json:"hidden"`
 	// Preview is how the current status looks on Discord (nil when nothing is shown).
 	Preview *core.Preview `json:"preview"`
@@ -154,7 +154,7 @@ type shownStatus struct {
 	why        []string   // how the title shown was read and found (Status.Why; only while nowPlaying is set)
 	match      *MatchInfo // what the Fix this match dialog starts from (Status.Match; only while nowPlaying is set)
 	preview    *core.Preview
-	hidden     bool // the playing file is on the user's "don't show" list
+	hidden     bool // what plays is kept off Discord (Never show list, songs off)
 }
 
 // takenDown books a status that is no longer up on Discord (a lost connection, a new one, a clear after a long

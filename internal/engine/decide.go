@@ -13,7 +13,7 @@ type observation struct {
 	at     time.Time   // when the player answered
 	cfg    core.Config // with the player's app name and the stream form applied (appNameFor, "auto")
 	active bool        // a file plays or is paused, not at its end
-	hidden bool        // on the Never show list
+	hidden bool        // kept off Discord: on the Never show list, or a song with songs off
 	ended  bool        // paused at its end (endedAt)
 	live   bool        // Discord shares the screen (asked only when it matters)
 }

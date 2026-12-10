@@ -110,6 +110,7 @@ var Sections = []Section{
 	{ID: "privacy", Title: "Privacy", Fields: []Field{
 		{Type: KindHeading, Label: "What other people see on Discord"},
 		{Key: "hideTitle", Type: KindBool, Label: "Hide what I'm watching", Help: "Shows only \"Watching a video\" with the progress bar. No title, cover or buttons, and nothing is looked up online."},
+		{Key: "showSongs", Type: KindBool, Label: "Show songs", Help: "Off: only videos are shown. Songs and audiobooks give no status."},
 		{Key: "hideFiles", Type: KindLines, Label: "Never show these files", Help: "One entry per line. A file is hidden when its path contains the entry (any case), for example a folder name such as Private. Use * and ? as wildcards, for example *.xyz. Dots and underscores count as spaces, and a song's title, artist and album are checked too. A hidden file shows no status at all and is not looked up. For Plex, Jellyfin and Emby it is also matched against the file's path on the server and the Plex library's name, so an entry such as Kids hides a whole library; for Stremio, against the title."},
 		{Key: "pauseClearMinutes", Type: KindInt, Label: "Clear my status when paused for (minutes)", Help: "0 keeps it until you resume (default 30). It comes back when you play again.", Min: ip(0), Max: ip(1440)},
 		{Type: KindHeading, Label: "What online services see"},
