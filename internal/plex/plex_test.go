@@ -284,9 +284,17 @@ func TestWatcherSharedServer(t *testing.T) {
 		return s != nil && *s == core.Song{Title: "Sample Song", Artist: "Sample Band", Album: "Sample Album"}
 	})
 	pms.events <- playing("player-1", "101", 70000, "playing")
+	eventually(t, "the video", func() bool { return w.Now().Song == nil })
 	advance(time.Second)
 	pms.events <- playing("player-2", "103", 5000, "playing")
-	eventually(t, "the video", func() bool { in := w.Now(); return in.Song == nil && in.File == "Sample Show - S01E02 - The Pilot" })
+	eventually(t, "the song's newer report", func() bool {
+		w.mu.Lock()
+		defer w.mu.Unlock()
+		return w.players["player-2"].offset == 5000
+	})
+	if in := w.Now(); in.Song != nil || in.File != "Sample Show - S01E02 - The Pilot" {
+		t.Errorf("a song beside a video that plays: %+v", in)
+	}
 	pms.events <- playing("player-1", "101", 70000, "paused")
 	eventually(t, "the song again", func() bool { return w.Now().Song != nil })
 	pms.events <- playing("player-2", "104", 0, "playing")

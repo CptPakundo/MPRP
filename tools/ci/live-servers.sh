@@ -127,7 +127,7 @@ jellyfin_prepare() {
 }
 
 # jellyfin_library FOLDER LIBRARY-TYPE ITEM-TYPE: adds /media/FOLDER as a library, waits for its one video or song (item)
-# and starts playing it
+# until the server has read the file (it knows the length; a song's tags come with it), and starts playing it
 jellyfin_library() {
   call POST "/Library/VirtualFolders?name=$1&collectionType=$2&paths=%2Fmedia%2F$1&refreshLibrary=true" \
     "{\"LibraryOptions\":{\"PathInfos\":[{\"Path\":\"/media/$1\"}]}}" "$token" > /dev/null || { echo "adding the library failed"; exit 1; }
@@ -136,7 +136,7 @@ jellyfin_library() {
   for i in $(seq 1 90); do
     # the video or song itself (not the folders above it); Emby does not answer IncludeItemTypes=Episode here
     items="$(call GET "/Users/$uid/Items?Recursive=true&Fields=MediaType" "" "$token" || true)"
-    item="$(echo "$items" | jq -r --arg t "$3" '[.Items[] | select(.Type == $t)][0].Id // empty' 2> /dev/null || true)"
+    item="$(echo "$items" | jq -r --arg t "$3" '[.Items[] | select(.Type == $t and .RunTimeTicks > 0)][0].Id // empty' 2> /dev/null || true)"
     [ -n "$item" ] && break
     if [ "$i" = 5 ] || [ "$i" = 45 ]; then
       # Emby only checks the folders when a library is added; its "Scan media library" task adds the videos
