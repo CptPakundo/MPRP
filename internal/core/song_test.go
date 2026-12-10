@@ -60,7 +60,8 @@ func TestSongActivity(t *testing.T) {
 		if c.paused {
 			info.State = StatePaused
 		}
-		a, display := SongActivity(info, &cfg, 1_000_000, c.song)
+		info.Song = &c.song
+		a, display := SongActivity(info, &cfg, 1_000_000)
 		if a == nil {
 			t.Fatalf("%s: no activity", c.name)
 		}

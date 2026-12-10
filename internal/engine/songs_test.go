@@ -1,0 +1,103 @@
+package engine_test
+
+import (
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/engine"
+)
+
+// songRun starts the engine on a fake mpv that plays a song file; read stands in for reading its tags.
+func songRun(t *testing.T, read func(path string) core.Song, mods ...testMod) (*engine.Engine, *disc, *fakeMpv, string) {
+	path := filepath.Join(t.TempDir(), "01 - Track.mp3")
+	m := newFakeMpv(t, map[string]any{"path": path, "pause": false, "time-pos": 5.0, "duration": 200.0, "speed": 1.0, "idle-active": false})
+	mods = append([]testMod{withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}), shortPause,
+		func(_ *core.Config, o *engine.Options) { o.SongTags = read }}, mods...)
+	e, d, _ := newTestEngine(t, mods...)
+	e.Start()
+	return e, d, m, path
+}
+
+func shownAs(d *disc, name string) func() bool {
+	return func() bool { a := lastActivity(d); return a != nil && a["name"] == name }
+}
+
+// A read that never comes back (a share that does not answer) holds nothing: the status shows the file name, the
+// checks go on with the next files, and no second read is started while the first hangs.
+func TestAHungTagReadHoldsNothing(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var calls atomic.Int32
+	e, d, m, path := songRun(t, func(string) core.Song { calls.Add(1); <-release; return core.Song{} })
+	eventually(t, "the file name shown", shownAs(d, "01 - Track"))
+	for _, name := range []string{"02 - Track.mp3", "03 - Track.mp3", "04 - Track.mp3"} {
+		m.set("path", filepath.Join(filepath.Dir(path), name))
+	}
+	eventually(t, "the last file shown", shownAs(d, "04 - Track"))
+	if n := calls.Load(); n != 1 {
+		t.Errorf("%d reads started, want the one that hangs", n)
+	}
+	if e.Status().Player != "mpv" {
+		t.Error("the check loop stopped")
+	}
+}
+
+// Tags that come late replace the file name; tags that are on the Never show list take the status down.
+func TestLateTagsChangeOrRemoveTheStatus(t *testing.T) {
+	t.Parallel()
+	for _, listedArtist := range []bool{false, true} {
+		ready := make(chan struct{})
+		t.Cleanup(func() { close(ready) })
+		song := core.Song{Title: "Sample Song", Artist: "Sample Artist"}
+		var hide testMod = func(*core.Config, *engine.Options) {}
+		if listedArtist {
+			hide = func(c *core.Config, _ *engine.Options) { c.HideFiles = []string{"sample artist"} }
+		}
+		_, d, _, _ := songRun(t, func(string) core.Song { <-ready; return song }, hide)
+		eventually(t, "the file name first", shownAs(d, "01 - Track"))
+		ready <- struct{}{}
+		if listedArtist {
+			eventually(t, "the status taken down", func() bool { return isClear(d) })
+		} else {
+			eventually(t, "the tags shown", shownAs(d, "Sample Song"))
+		}
+	}
+}
+
+// Pause, resume and seek send new statuses but read the file once.
+func TestTagsAreReadOncePerFile(t *testing.T) {
+	t.Parallel()
+	var calls atomic.Int32
+	_, d, m, _ := songRun(t, func(string) core.Song { calls.Add(1); return core.Song{Title: "Sample Song"} })
+	eventually(t, "the tags shown", shownAs(d, "Sample Song"))
+	sent := len(d.list())
+	m.set("pause", true)
+	eventually(t, "the pause sent", func() bool { return len(d.list()) > sent })
+	sent = len(d.list())
+	m.set("pause", false)
+	m.set("time-pos", 120.0)
+	eventually(t, "the resume and the seek sent", func() bool { return len(d.list()) > sent })
+	if n := calls.Load(); n != 1 {
+		t.Errorf("%d reads, want 1", n)
+	}
+}
+
+// A song's own words are on the Never show list's side, also with the title hidden: a listed artist shows nothing.
+func TestListedArtistInTheFileShowsNothing(t *testing.T) {
+	t.Parallel()
+	for _, hideTitle := range []bool{false, true} {
+		e, d, _, _ := songRun(t, func(string) core.Song { return core.Song{Title: "Sample Song", Artist: "Secret Artist"} },
+			func(c *core.Config, _ *engine.Options) {
+				c.HideFiles, c.HideTitle = []string{"secret artist"}, hideTitle
+			})
+		eventually(t, "hidden", func() bool { return e.Status().Hidden })
+		for _, sent := range d.list() {
+			if _, has := sent["activity"]; has {
+				t.Errorf("hide title %v: a status was sent: %v", hideTitle, sent)
+			}
+		}
+	}
+}

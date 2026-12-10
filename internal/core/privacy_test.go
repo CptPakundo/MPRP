@@ -20,6 +20,10 @@ func TestMatchesHideList(t *testing.T) {
 		"d:/videos/*/season 1/*", // wildcard on the whole path
 		"*private*",              // wildcard on the path
 		"  private  ",            // spaces around an entry are ignored
+		"Some Show",              // spaces read as the dots and underscores a file name has
+		"some_show s01e02",       // and so do underscores in the entry
+		".",                      // an entry of only a dot still matches a name with one
+		"_",                      // and one of only an underscore matches the same names
 	}
 	for _, e := range yes {
 		if !MatchesHideList(file, dir, []string{"unrelated", e}) {
@@ -34,6 +38,9 @@ func TestMatchesHideList(t *testing.T) {
 	}
 	if MatchesHideList(file, dir, nil) || MatchesHideList("", dir, []string{"private"}) {
 		t.Error("an empty list, or no file, never matches")
+	}
+	if !MatchesHideList("Secret_Show.S01E02.mkv", "", []string{"secret show"}) {
+		t.Error("an entry with a space must match a name with underscores and dots")
 	}
 	// a file with no known folder is still matched on its name
 	if !MatchesHideList(file, "", []string{"s01e02"}) || MatchesHideList(file, "", []string{"private"}) {

@@ -165,3 +165,26 @@ func TestSongWords(t *testing.T) {
 		}
 	}
 }
+
+// A path from a Kodi on another device means nothing on this computer: no folder to open or list, but the folder
+// names stay for the title and the file's path stays for the Never show list.
+func TestAnotherDevicesPathIsNotAFolderHere(t *testing.T) {
+	s := fakeKodi(t, videoPlayer, `{"type":"unknown","label":"x","title":"","file":"\\\\host.example\\share\\Sample Show\\Sample.Show.S01E02.mkv"}`, 1)
+	toFake := roundTripper(func(r *http.Request) (*http.Response, error) {
+		r.URL.Scheme, r.URL.Host = "http", s.Listener.Addr().String()
+		return http.DefaultTransport.RoundTrip(r)
+	})
+	for address, wantDir := range map[string]string{"http://kodi.example:8080": "", "10.0.0.5:8080": "", "127.0.0.1:8080": `\\host.example\share\Sample Show`, "localhost:8080": `\\host.example\share\Sample Show`, "[::1]:8080": `\\host.example\share\Sample Show`} {
+		in, err := (&Reader{Client: &http.Client{Transport: toFake}}).Query(context.Background(), address, "kodi", "secret")
+		if err != nil {
+			t.Fatalf("%s: %v", address, err)
+		}
+		if in.FullDir != wantDir || len(in.Dir) == 0 || len(in.Where) != 1 {
+			t.Errorf("%s: folder %q, names %v, where %v", address, in.FullDir, in.Dir, in.Where)
+		}
+	}
+}
+
+type roundTripper func(*http.Request) (*http.Response, error)
+
+func (f roundTripper) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

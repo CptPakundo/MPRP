@@ -10,6 +10,8 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"net/netip"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -152,7 +154,25 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	} else if st.Speed > 1 {
 		rate = float64(st.Speed)
 	}
-	return info(it.Item, state, st.Time.ms(), st.TotalTime.ms(), rate), nil
+	in := info(it.Item, state, st.Time.ms(), st.TotalTime.ms(), rate)
+	if !isThisComputer(base) {
+		in.FullDir = "" // a folder of another device means nothing here: it is never opened or listed (the folder names stay for the title)
+	}
+	return in, nil
+}
+
+// isThisComputer reports whether the Kodi at base is on this computer: localhost or a loopback address.
+func isThisComputer(base string) bool {
+	u, err := url.Parse(base)
+	if err != nil {
+		return false
+	}
+	if host := u.Hostname(); host == "localhost" {
+		return true
+	} else if ip, err := netip.ParseAddr(host); err == nil {
+		return ip.IsLoopback()
+	}
+	return false
 }
 
 // reShare is a file on a network share or in an archive, whose name Kodi keeps as it is (a web address is encoded).

@@ -62,6 +62,8 @@ type Options struct {
 	// Sharing reports whether Discord is sharing the screen right now (nil: capture.DiscordSharing, Windows' own
 	// record). Tests replace it, so that no test reads this computer's record.
 	Sharing func() bool
+	// SongTags, when set, replaces reading the tags of a song file (tests); see songtags.Read.
+	SongTags func(path string) core.Song
 	// RetryAfter is how long the engine waits before it sends a status again after Discord did not take one (5 s; it
 	// doubles up to a minute while Discord keeps failing).
 	RetryAfter time.Duration
@@ -204,6 +206,7 @@ type Engine struct {
 	backoff   sendBackoff
 	clears    clearState
 	chk       checkState // what the check decides on and changes (decide.go)
+	songs     songReader // the tags of the song that plays (songs.go; it has its own lock)
 	shown     shownStatus
 	lastError *string
 
@@ -243,6 +246,7 @@ func New(cfg core.Config, opts Options) *Engine {
 	}
 	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery},
 		webs: newWebStates(opts.HTTPClient), wake: make(chan struct{}, 1)}
+	e.songs.read = opts.SongTags
 	if e.pace.minPoll <= 0 {
 		e.pace.minPoll = minPoll
 	}

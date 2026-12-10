@@ -92,8 +92,9 @@ func TestLivePlayer(t *testing.T) {
 	act := d.list()[len(d.list())-1]["activity"].(map[string]any)
 	t.Logf("status: player=%s playing=%v paused=%v", s.Player, *s.NowPlaying, s.Paused)
 	t.Logf("activity: %v", act)
-	if title := os.Getenv("MPRP_LIVE_TITLE"); title != "" && !strings.Contains(*s.NowPlaying, title) {
-		t.Errorf("expected %q in %q", title, *s.NowPlaying)
+	if title := os.Getenv("MPRP_LIVE_TITLE"); title != "" {
+		// a song's tags are read beside the check and may come a check after the file name
+		eventually(t, "\""+title+"\" shown", func() bool { np := e.Status().NowPlaying; return np != nil && strings.Contains(*np, title) })
 	}
 	if !l.has(want + " detected.") {
 		t.Error("log should name the player")
