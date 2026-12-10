@@ -25,7 +25,7 @@ What the program leaves out is under [Not goals](roadmap.md#not-goals). Open que
   looked up or counted (2026-12-10).
   *Why:* the catalogs are for films and shows, and the tags are already on this computer.
 - **Many catalogs, on purpose,** each with its own switch. A catalog is removed only when it stops answering for good.
-  *Why:* no single catalog has every title, and a slow service must not leave a title without a cover.
+  *Why:* no single catalog has every title, and a slow service must not leave a title without a cover. Jikan (MyAnimeList) is gone: its public API closed on 2026-10-01.
 - **The title shows on a stream by itself** (2026-11-11). While Discord shares the screen the status is sent as "Playing
   <title>", otherwise as Watching. macOS and Linux cannot tell, so they choose always or never.
   *Why:* a switch to remember before every stream is friction. [Research](research/discord-rich-presence.md).

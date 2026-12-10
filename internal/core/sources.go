@@ -11,7 +11,6 @@ const (
 	SrcTVmaze     = "tvmaze"
 	SrcAniList    = "anilist"
 	SrcKitsu      = "kitsu"
-	SrcJikan      = "jikan"
 	SrcWikipedia  = "wikipedia"
 	SrcBulbapedia = "bulbapedia"
 )
@@ -25,7 +24,6 @@ const (
 	NameTVmaze     = "TVmaze"
 	NameAniList    = "AniList"
 	NameKitsu      = "Kitsu"
-	NameJikan      = "MyAnimeList"
 	NameWikipedia  = "Wikipedia"
 	NameBulbapedia = "Bulbapedia"
 	NameOverride   = "override" // the user's own cover (Fix a match), not a catalog
@@ -35,7 +33,7 @@ const (
 // genres and ratings). The settings window lists them with a switch each.
 type SourceInfo struct {
 	ID    string `json:"id"`
-	Label string `json:"label"` // the window's name ("MyAnimeList (via Jikan)")
+	Label string `json:"label"` // the window's name
 	Used  string `json:"used"`  // what it is used for
 	Host  string `json:"host"`  // where requests go (for display)
 	// Name is the match name (Name* above).
@@ -61,8 +59,6 @@ var Sources = []SourceInfo{
 		Name: NameAniList, Base: func(c *Config) string { return c.AnilistURL }},
 	{ID: SrcKitsu, Label: "Kitsu", Used: "Anime titles, covers and episode names.", Host: "kitsu.io",
 		Name: NameKitsu, Base: func(c *Config) string { return c.KitsuBase }},
-	{ID: SrcJikan, Label: "MyAnimeList (via Jikan)", Used: "Anime titles, covers and episode names. Only used if you add your own Jikan server (the public one closed).", Host: "api.jikan.moe",
-		Name: NameJikan, Base: func(c *Config) string { return c.JikanBase }},
 	{ID: SrcWikipedia, Label: "Wikipedia", Used: "A last-resort cover image from the article.", Host: "wikipedia.org",
 		Name: NameWikipedia, Base: func(c *Config) string { return c.WikipediaBase }}, // "{lang}" stands for every edition
 	{ID: SrcBulbapedia, Label: "Bulbapedia", Used: "Episode names for files named with a production code.", Host: "bulbapedia.bulbagarden.net",

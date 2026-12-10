@@ -4,7 +4,7 @@ import "github.com/CptPakundo/MPRP/internal/core"
 
 // Limits inside the providers' requests shared by more than one catalog.
 const (
-	// animeSearchLimit is how many entries a Kitsu or Jikan anime search asks for.
+	// animeSearchLimit is how many entries a Kitsu anime search asks for.
 	animeSearchLimit = 15
 	// minutesPerHour turns the hours of a runtime into minutes.
 	minutesPerHour = 60

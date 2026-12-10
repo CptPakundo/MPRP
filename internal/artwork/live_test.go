@@ -14,7 +14,7 @@ import (
 // The weekly run (.github/workflows/weekly.yml) asks every keyless catalog about one long-known title, through the
 // same search and episode code the program uses, and fails when a service stops answering or changes the shape of
 // its answer: no match, a wrong year, no link, no cover, no episode names. It contacts the real services, so it is
-// opt-in (MPRP_LIVE_CATALOGS=1). TMDB needs a key and the public Jikan closed, so neither is asked.
+// opt-in (MPRP_LIVE_CATALOGS=1). TMDB needs a key, so it is not asked.
 //
 // A catalog check needs real titles: these are chosen because they are old, listed by every catalog, and unlikely to
 // be renamed.

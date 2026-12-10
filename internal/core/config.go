@@ -181,8 +181,7 @@ type Secrets struct {
 	JellyfinToken string `json:"jellyfinToken" reach:"players"` // this install's sign-in on the Jellyfin or Emby server
 }
 
-// Hooks are where the catalog services are asked. Tests point them at fakes; a Jikan of the user's own is the only
-// other use.
+// Hooks are where the catalog services are asked. Tests point them at fakes.
 type Hooks struct {
 	CinemetaBase    string `json:"cinemetaBase" reach:"lookups"`
 	ImdbSuggestBase string `json:"imdbSuggestBase" reach:"lookups"`
@@ -190,7 +189,6 @@ type Hooks struct {
 	AnilistURL      string `json:"anilistUrl" reach:"lookups"`
 	KitsuBase       string `json:"kitsuBase" reach:"lookups"`
 	BulbapediaBase  string `json:"bulbapediaBase" reach:"lookups"`
-	JikanBase       string `json:"jikanBase" reach:"lookups"`
 	WikipediaBase   string `json:"wikipediaBase" reach:"lookups"`
 	LetterboxdBase  string `json:"letterboxdBase" reach:"lookups"`
 }
@@ -243,7 +241,7 @@ func DefaultConfig() Config {
 			ArtworkOverrides: map[string]string{},
 			ArtworkWaitMs:    1500,
 			AnimeSources:     []string{SrcAniList, SrcKitsu},
-			RequestGapMs:     map[string]int{"graphql.anilist.co": 250, "api.jikan.moe": 400},
+			RequestGapMs:     map[string]int{"graphql.anilist.co": 250},
 
 			EpisodeInDetails:     false,
 			FolderEpisodeNumbers: false,
@@ -253,7 +251,7 @@ func DefaultConfig() Config {
 			LinkButton:           true,
 			UseFolderName:        true,
 			EpisodeTitles:        true,
-			EpisodeSources:       []string{SrcBulbapedia, SrcTMDB, SrcTVmaze, SrcCinemeta, SrcKitsu}, // "jikan" (a self-hosted Jikan in jikanBase) would go first for anime
+			EpisodeSources:       []string{SrcBulbapedia, SrcTMDB, SrcTVmaze, SrcCinemeta, SrcKitsu},
 
 			LargeImageKey: "mpc-hc",
 			SmallImageKey: "mpc-hc",
@@ -266,7 +264,6 @@ func DefaultConfig() Config {
 			AnilistURL:      "https://graphql.anilist.co",
 			KitsuBase:       "https://kitsu.io/api/edge",
 			BulbapediaBase:  "https://bulbapedia.bulbagarden.net",
-			JikanBase:       "https://api.jikan.moe/v4", // the public Jikan API closed on 2026-10-01: Jikan is in no source list by default
 			WikipediaBase:   "https://{lang}.wikipedia.org",
 			LetterboxdBase:  "https://letterboxd.com",
 		},

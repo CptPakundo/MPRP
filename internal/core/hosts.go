@@ -13,7 +13,7 @@ const (
 )
 
 // HostInfo is one fixed address outside this computer that the program, its window or Discord may reach because of
-// it. Not listed: addresses you type in yourself (a Plex, Jellyfin, Emby or Kodi server, a Jikan server), and the
+// it. Not listed: addresses you type in yourself (a Plex, Jellyfin, Emby or Kodi server), and the
 // image hosts a catalog's answer names for its covers.
 type HostInfo struct {
 	Host    string `json:"host"` // also covers its subdomains ("wikipedia.org": "en.wikipedia.org")

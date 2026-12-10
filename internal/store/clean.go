@@ -154,16 +154,14 @@ func lineItems(f Field, v any) ([]string, error) {
 	return items, nil
 }
 
-// cleanSources is the list of services that are OFF, from the window (an array of ids); unknown ids are refused.
+// cleanSources is the list of services that are OFF, from the window (an array of ids); unknown ids (a service this version no
+// longer has) are skipped, so the window can still save a file that holds one.
 func cleanSources(f Field, v any) (any, error) {
 	out := []any{}
 	seen := map[string]bool{}
 	if arr, ok := v.([]any); ok {
 		for _, x := range arr {
 			id, _ := x.(string)
-			if !core.IsSourceID(id) {
-				return nil, &ValidationError{f.Label + ": unknown service " + jsString(x)}
-			}
 			seen[id] = true
 		}
 	} else if v != nil {
