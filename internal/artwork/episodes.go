@@ -29,8 +29,8 @@ func (c epCtx) yearFor(media *core.Media) int {
 	return c.year
 }
 
-// seasonFor is the season the entry-numbered providers (Bulbapedia, Kitsu) report: the file's own, unless
-// the entry is split off from the show, and 1 without one.
+// seasonFor is the season the entry-numbered providers (Bulbapedia, Kitsu) report: the file's own, unless the entry is
+// split off from the show, and 1 without one.
 func (c epCtx) seasonFor(media *core.Media) int {
 	if !c.split && media.Season != core.NA {
 		return media.Season

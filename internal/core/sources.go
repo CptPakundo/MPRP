@@ -91,9 +91,3 @@ func (c *Config) SourceOn(id string) bool {
 	}
 	return true
 }
-
-// IsSourceID reports whether id names one of Sources.
-func IsSourceID(id string) bool {
-	_, ok := SourceOf(id)
-	return ok
-}

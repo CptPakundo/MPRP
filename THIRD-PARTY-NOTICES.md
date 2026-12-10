@@ -11,7 +11,8 @@
   - **TMDB**: This product uses the TMDB API but is not endorsed or certified by TMDB. The TMDB logo in the window is
     TMDB's own ("Primary short (blue)", https://www.themoviedb.org/about/logos-attribution) and belongs to TMDB.
   - **TVmaze**: TV data from https://www.tvmaze.com, licensed under CC BY-SA 4.0.
-  - Also asked: IMDb's title search, Cinemeta (Stremio), AniList, Kitsu, Wikipedia and Bulbapedia. Their data belongs to them and is shown as found.
+  - Also asked: IMDb's title search, Cinemeta (Stremio), AniList, Kitsu, Wikipedia and Bulbapedia. Their data
+    belongs to them and is shown as found.
 - Player logos in `docs/players/` are shown as the small icon on a Discord status, to name the player in use. They
   belong to their projects (some are trademarks) and are not covered by this project's license. Sources:
   - `mpc-hc.png`: https://github.com/clsid2/mpc-hc (`src/mpc-hc/res/icon.ico`, its 256 px image at 128 px; GPL-3.0).

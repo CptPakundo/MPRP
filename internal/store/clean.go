@@ -154,8 +154,8 @@ func lineItems(f Field, v any) ([]string, error) {
 	return items, nil
 }
 
-// cleanSources is the list of services that are OFF, from the window (an array of ids); unknown ids (a service this version no
-// longer has) are skipped, so the window can still save a file that holds one.
+// cleanSources is the list of services that are OFF, from the window (an array of ids). An unknown id is skipped: an
+// older version's file may name a service that is gone, and the window must still be able to save.
 func cleanSources(f Field, v any) (any, error) {
 	out := []any{}
 	seen := map[string]bool{}
