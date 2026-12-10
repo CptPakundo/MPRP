@@ -16,7 +16,6 @@ The status line at the top of the window says what is going on.
 **"Waiting for Discord"**
 - Use the Discord desktop app, not the browser.
 - Check that "Share my activity" is on ([where](../README.md#-getting-started)).
-- "Discord on standby" is normal until something plays.
 
 **"Discord refused the connection"**
 - Close Discord and start it normally, not with "Run as administrator".
@@ -35,7 +34,7 @@ The status line at the top of the window says what is going on.
 
 **VLC**
 - The window says when VLC refuses the password, or when another program uses port 8080. Change the port in VLC and in
-  **Players > VLC web interface port**.
+  **Players > Connection details > VLC web interface port**.
 
 **Another player**
 - mpv-based players such as mpv.net: add `input-ipc-server=mpvsocket` to the player's own `mpv.conf`. This was not tested

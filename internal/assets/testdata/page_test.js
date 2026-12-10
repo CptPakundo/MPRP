@@ -292,6 +292,20 @@ const change = (el, v) => { if (el.type === 'checkbox') el.checked = v; else el.
   state.status.hideTitle = false;
   await until(() => !field('input[data-key="hideTitle"]').checked, 2500);
 
+  // Players: the connection details sit in a closed fold; Kodi, which needs typing, stays in the open
+  const fold = field('input[data-key="port"]').closest('details');
+  check(!!fold && !fold.open && fold.querySelector('summary').textContent === 'Connection details' && !!fold.querySelector('input[data-key="vlcPort"]') && !field('input[data-key="kodiAddress"]').closest('details'), 'the connection details are in a closed fold, Kodi\'s fields are not');
+
+  // the headline says whether something is on Discord: ready while the program waits, showing while a status is up;
+  // the Discord part of the second line is left out on standby
+  check($('stMain').textContent === 'Ready to show on Discord' && $('pDiscord').textContent === 'Discord connected', 'the headline is ready while no status is up', $('stMain').textContent);
+  state.status.preview = { name: 'Sample Show', watching: true, details: 'Sample Episode' };
+  state.status.discord = 'standby';
+  check(await until(() => $('stMain').textContent === 'Showing on Discord', 2500), 'the headline says showing while the preview is there');
+  check($('pDiscord').textContent === '' && $('pSep').classList.contains('hidden'), 'on standby the second line leaves Discord out, with its separator');
+  state.status.preview = null; state.status.discord = 'connected';
+  await until(() => $('stMain').textContent === 'Ready to show on Discord', 2500);
+
   // 5. Text lines: Custom shows its lines, filled from the choice before, with a sample; a line saves after a pause
   const choice = field('select[data-key="textLines"]'), custom = field('.tl-custom');
   const epRow = field('input[data-key="episodeInDetails"]').closest('.field');

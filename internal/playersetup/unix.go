@@ -234,7 +234,7 @@ func enableIINA(home, name string) iinaResult {
 		return iinaResult{}
 	}
 	if name == "" {
-		return iinaResult{Message: "IINA is skipped: its connection name (Players tab) is empty."}
+		return iinaResult{Message: "IINA is skipped: its connection name (Players > Connection details) is empty."}
 	}
 	s := readIINA([]byte(export.Stdout))
 	options, using := planIINA(s, name)

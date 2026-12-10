@@ -103,11 +103,11 @@ const MPRP_LINES = (() => {
   const OS_TEXT = {
     darwin: {
       players: 'IINA, mpv, VLC, MPC-QT or Kodi', here: 'this Mac', autoStart: 'Start at login', copyKey: 'Cmd+C',
-      help: '<b>No player is answering.</b> Open your player and play something. IINA, mpv and VLC need setting up first: the button does it.',
+      help: '<b>No player found.</b> Open your player and play something. IINA, mpv and VLC need this button once.',
     },
     linux: {
       players: 'VLC, mpv, Celluloid, Haruna, SMPlayer, MPC-QT, Kodi or another video player', here: 'this computer', autoStart: 'Start at login', copyKey: 'Ctrl+C',
-      help: '<b>No player is answering.</b> Open VLC, Celluloid, Haruna or another video player and play something; they need no setup. mpv needs a line in mpv.conf: the button adds it.',
+      help: '<b>No player found.</b> Open your video player and play something. VLC, Celluloid and Haruna need no setup; mpv needs this button once.',
     },
   };
   const osText = () => (model && model.os !== 'windows' ? OS_TEXT[model.os === 'darwin' ? 'darwin' : 'linux'] : null);
@@ -189,10 +189,10 @@ const MPRP_LINES = (() => {
     $('autoStartLabel').textContent = t.autoStart;
     if (model.tray) { // the macOS app has a menu bar icon
       $('autoStartHelp').textContent = 'Starts in the menu bar, without a window.';
-      $('openWindowHelp').textContent = 'Turn off to go straight to the menu bar. Reopen the window from its icon.';
+      $('openWindowHelp').textContent = 'Off: it goes straight to the menu bar. Open it again from its icon.';
     } else {
       $('autoStartHelp').textContent = 'Starts in the background, without a window.';
-      $('openWindowHelp').textContent = 'Turn off to start in the background. Open the app again to show this window.';
+      $('openWindowHelp').textContent = 'Off: it starts in the background. Open the app again to show this window.';
     }
   }
 
@@ -244,7 +244,7 @@ const MPRP_LINES = (() => {
     if (f.type === 'sources') {
       const off = new Set(v || []);
       const boxes = f.sources.map((s) => { const cb = el('input', { type: 'checkbox', checked: !off.has(s.id) }); cb.dataset.id = s.id; return cb; });
-      const list = el('div', { className: 'sources' }, ...f.sources.map((s, i) => switchRow(s.label, boxes[i], s.used + ' (' + s.host + ')', 'src')));
+      const list = el('div', { className: 'sources' }, ...f.sources.map((s, i) => switchRow(s.label, boxes[i], s.used, 'src')));
       const name = el('div', { textContent: f.label, id: 'fl-' + f.key });
       list.setAttribute('role', 'group'); list.setAttribute('aria-labelledby', name.id);
       wrap.append(name, ...h, list);
@@ -299,6 +299,7 @@ const MPRP_LINES = (() => {
       // a group that starts closed: reading, not settings
       const newFold = (title) => { group = el('details', { className: 'group fold' }, el('summary', { textContent: title })); d.append(group); };
       for (const f of sec.fields) {
+        if (f.type === 'fold') { newFold(f.label); continue; }
         if (f.type === 'heading') {
           newGroup(f.label);
           const extra = EXTRAS[sec.id + '/' + f.label];
@@ -776,7 +777,7 @@ const MPRP_LINES = (() => {
     const btn = el('button', { textContent: 'Set up the player connection' });
     btn.onclick = () => setUpPlayers(btn, msg);
     return el('div', { className: 'field' }, el('div', { className: 'row' }, btn, msg),
-      help('Switches on what each player needs. MPC-HC, MPC-BE and VLC are restarted after you confirm.'));
+      help('Switches on what each player needs. It asks before it restarts a player.'));
   }
 
   // the bottom of Advanced: the folder with the settings, and Restore defaults
@@ -798,33 +799,30 @@ const MPRP_LINES = (() => {
       btn.disabled = false;
     });
     return el('div', { className: 'field' }, el('div', { textContent: 'Cover cache' }),
-      help('Remembers what was found for titles you watched, so they show up faster next time. Clearing it makes the next lookups ask the services again.'),
+      help('Remembers what was found, so titles show up faster next time.'),
       el('div', { className: 'row actions' }, btn, msg));
   }
   function leavesBox() {
-    const all = el('li', {}, document.createTextNode('Every address the program reaches is listed in '),
+    const all = el('li', {}, document.createTextNode('No analytics, and file paths are never sent. Every address is listed in '),
       el('a', { href: 'https://github.com/CptPakundo/MPRP/blob/master/SECURITY.md#where-it-connects', target: '_blank', rel: 'noopener', textContent: 'SECURITY.md' }),
       document.createTextNode('.'));
     // MPC-HC is Windows-only; its web interface answers every web page (no password, any origin)
-    const mpc = osText() ? [] : ["MPC-HC's web interface has no password, and web pages you open can read it and control the player while it is on. Switch it off in MPC-HC when you stop using this program."];
+    const mpc = osText() ? [] : [help("MPC-HC's web interface has no password, and web pages you open can read it and control the player while it is on. Switch it off in MPC-HC when you stop using this program.")];
     return el('div', { className: 'field' }, el('ul', { className: 'help leaves' }, ...[
-      'Discord: your status. That is the point of the program.',
-      'GitHub: asked about new versions while Check for updates is on.',
-      'Plex: only while you are signed in. plex.tv is asked for your servers, and your server tells this program what you play.',
-      'Stremio: only while you are signed in. It is asked every 20 seconds which library entries changed.',
-      'Jellyfin or Emby: only while you are signed in. Your own server is asked every 5 seconds what plays.',
-      'Kodi: only once its password is set (Players tab). It is asked at the address there, this computer unless you change it, and listened to on port 9090 there for its pause and play notifications.',
-      "The preview at the top loads the cover image from the service that hosts it, or the player's logo from GitHub. Discord loads them the same way for your status.",
-      'A file that is just an episode number uses its folder\'s name as the title when "Use the folder name" is on; that name is looked up like any title.',
-      'The player (' + players() + ') and Discord are only reached on this computer. No analytics, your stats stay here, and file paths are never sent.',
-      ...mpc,
-    ].map((t) => el('li', { textContent: t })), all));
+      'GitHub: new versions, while Check for updates automatically is on.',
+      "Cover images load from the service that hosts them, and the player's logo from GitHub. Discord loads them the same way for your status.",
+      'Plex: only while you are signed in. plex.tv lists your servers; your server says what you play.',
+      'Stremio: only while you are signed in. It is asked every 20 seconds what changed.',
+      'Jellyfin and Emby: only while you are signed in. Your server is asked every 5 seconds what plays.',
+      'Kodi: only once its password is set. It is asked at its address, and listened to on port 9090 there.',
+      'A file that is just an episode number is looked up by its folder\'s name, if "Use the folder name" is on.',
+    ].map((t) => el('li', { textContent: t })), all), ...mpc);
   }
 
   // every computer outside this one the program asked since it started: host, how often, when last (never what for)
   function connsBox() {
     return el('div', { className: 'field' },
-      help('Since the program started: every address outside this computer it sent a request to, how often and when last. Never what it asked.'),
+      help('Every address outside this computer that was asked since the program started. Never what it asked.'),
       el('ul', { className: 'help leaves', id: 'conns' }, el('li', { textContent: 'None yet.' })));
   }
   function ago(ms) {
@@ -1098,14 +1096,16 @@ const MPRP_LINES = (() => {
       const sel = document.querySelector('select[data-key="streamTitle"]');
       if (sel && [...sel.options].some((o) => o.value === s.streamTitle)) sel.value = s.streamTitle;
     }
-    // One line says whether the status is on; while it is, a second says how Discord and the player answer (a word as
-    // well as a dot), and a third what plays when the preview does not already show it.
+    // One line says whether something is on Discord (the preview is there exactly while a status is up); while the
+    // program runs, a second says how Discord and the player answer (a word as well as a dot; Discord only when it
+    // has news: on standby it is left out), and a third what plays when the preview does not already show it.
     running = !!s.running;
-    $('stMain').textContent = s.running ? 'Showing on Discord' : 'Not showing on Discord';
+    $('stMain').textContent = !s.running ? 'Not showing on Discord' : s.preview ? 'Showing on Discord' : 'Ready to show on Discord';
     $('stSub').classList.toggle('hidden', !s.running);
     const d = $('pDiscord'), p = $('pMpc');
-    d.textContent = s.discord === 'connected' ? 'Discord connected' : s.discord === 'waiting' ? 'Waiting for Discord' : s.discord === 'standby' ? 'Discord on standby' : 'Discord idle';
-    d.title = s.discord === 'standby' ? 'Discord is contacted as soon as something plays.' : s.discord === 'waiting' ? 'Discord was not found yet. Is the desktop app running?' : '';
+    d.textContent = s.discord === 'connected' ? 'Discord connected' : s.discord === 'waiting' ? 'Waiting for Discord' : '';
+    $('pSep').classList.toggle('hidden', !d.textContent);
+    d.title = s.discord === 'waiting' ? 'Discord was not found yet. Is the desktop app running?' : '';
     d.className = s.discord === 'waiting' ? 'warn' : '';
     p.textContent = s.playerAnswers ? (s.player || 'Player') + ' detected' : 'No player found';
     p.className = s.playerAnswers ? '' : 'warn';
@@ -1124,7 +1124,7 @@ const MPRP_LINES = (() => {
     now.classList.toggle('hidden', !line);
     const t = $('toggle'); t.textContent = s.running ? 'Stop showing' : 'Show on Discord'; t.className = s.running ? '' : 'primary';
     // a short line for screen readers, changed only when the state changes (the status itself changes every second)
-    const live = s.running ? d.textContent + '. ' + p.textContent + '.' : 'Not showing on Discord.';
+    const live = [$('stMain').textContent, ...(s.running ? [d.textContent, p.textContent] : [])].filter(Boolean).join('. ') + '.';
     if ($('liveStatus').textContent !== live) $('liveStatus').textContent = live;
     const dp = $('discordProblem'); dp.textContent = s.discordProblem || ''; dp.classList.toggle('hidden', !s.discordProblem);
     $('playerHelp').classList.toggle('hidden', !(s.running && !s.playerAnswers));
@@ -1348,7 +1348,7 @@ const MPRP_LINES = (() => {
       box.value = text; box.classList.remove('hidden');
       let ok = false;
       try { await navigator.clipboard.writeText(text); ok = true; } catch (_) { box.focus(); box.select(); try { ok = document.execCommand('copy'); } catch (_) {} }
-      msg.textContent = ok ? 'Copied. Look it over before you post it: it names what you played (folder paths, sign-ins and keys are left out).' : 'Select the text below and copy it (' + (osText() ? osText().copyKey : 'Ctrl+C') + ').';
+      msg.textContent = ok ? 'Copied. It holds your titles and file names, but no folder paths, sign-ins or keys. Look through it before you post it.' : 'Select the text below and copy it (' + (osText() ? osText().copyKey : 'Ctrl+C') + ').';
     } catch (e) { msg.textContent = 'Could not build it: ' + e.message; }
   };
   $('reportBtn').onclick = () => window.open('https://github.com/CptPakundo/MPRP/issues/new/choose', '_blank', 'noopener');
