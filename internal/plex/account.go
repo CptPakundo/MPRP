@@ -151,20 +151,22 @@ func (c *Client) AuthURL(p *Pin) string {
 
 // CheckPin returns the token once the user has approved the sign-in, "" while they have not yet.
 func (c *Client) CheckPin(ctx context.Context, p *Pin) (string, error) {
+	return c.pinToken(ctx, fmt.Sprintf("%s/api/v2/pins/%d", c.tv(), p.ID))
+}
+
+// pinToken reads the token from the code's page u ("" while nobody has signed in with it).
+func (c *Client) pinToken(ctx context.Context, u string) (string, error) {
 	var r struct {
-		AuthToken *string `json:"authToken"`
+		AuthToken string `json:"authToken"` // null until then, which reads as ""
 	}
-	status, err := c.getJSON(ctx, "GET", fmt.Sprintf("%s/api/v2/pins/%d", c.tv(), p.ID), "", &r)
+	status, err := c.getJSON(ctx, "GET", u, "", &r)
 	if status == http.StatusNotFound {
 		return "", ErrPinExpired
 	}
 	if err != nil {
 		return "", err
 	}
-	if r.AuthToken == nil {
-		return "", nil
-	}
-	return *r.AuthToken, nil
+	return r.AuthToken, nil
 }
 
 // SignOut ends this sign-in at plex.tv, so the token stops working. It is DELETE /api/v2/users/signout with the token, the call python-plexapi makes for
