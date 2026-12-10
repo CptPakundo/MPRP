@@ -270,7 +270,7 @@ func writeState(w lineWriter, st engine.Status) {
 	}
 	w("  Something playing: %s (paused: %s, hidden: %s, cleared while paused: %s)", yn(st.NowPlaying != nil), yn(st.Paused), yn(st.Hidden), yn(st.PauseCleared))
 	if st.NowPlaying != nil {
-		w("  Now playing: %s", *st.NowPlaying)
+		w("  Now playing: %s", Redact(*st.NowPlaying))
 	}
 	if st.LastError != nil && *st.LastError != "" {
 		w("  Last error: %s", Redact(*st.LastError))

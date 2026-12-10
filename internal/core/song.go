@@ -35,9 +35,16 @@ func songText(s string) string {
 	if !utf8.ValidString(s) {
 		return ""
 	}
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool {
-		return unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError
-	}), " ")
+	words := strings.FieldsFunc(s, func(r rune) bool {
+		// direction marks and the byte order mark are no text: they only turn a title around or hide in it
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError || r == 0xFEFF || unicode.Is(unicode.Bidi_Control, r)
+	})
+	for i, w := range words {
+		if strings.Contains(w, "://") {
+			words[i] = StreamAddress(w) // no sign-in or key of an address goes out
+		}
+	}
+	s = strings.Join(words, " ")
 	if len(s) > maxSongText {
 		cut := maxSongText
 		for !utf8.RuneStart(s[cut]) {
@@ -57,7 +64,7 @@ func (i *Info) IsSong() bool { return i.Song != nil || isAudioFile(i.File) }
 var audioExt = map[string]bool{
 	".mp3": true, ".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".wav": true, ".m4a": true, ".aac": true,
 	".wma": true, ".ape": true, ".alac": true, ".aiff": true, ".aif": true, ".mka": true, ".wv": true, ".dsf": true,
-	".dff": true, ".mid": true, ".midi": true, ".mpc": true, ".tta": true,
+	".dff": true, ".mid": true, ".midi": true, ".mpc": true, ".tta": true, ".m4b": true, ".mp2": true,
 }
 
 // isAudioFile reports whether a file name (or path or URL) ends like a music file.
@@ -106,11 +113,9 @@ func SongActivity(info *Info, cfg *Config, now int64) (*Activity, string) {
 		song = *info.Song
 	}
 	media := MusicMedia(info.File)
-	if song.Title != "" {
-		media.Title, media.Display = song.Title, song.Title
-	}
 	display := media.Display // the file name, when the tags have no title: no artist in front of that
 	if song.Title != "" {
+		media.Title, media.Display = song.Title, song.Title
 		display = joinNonEmpty(" - ", song.Artist, song.Title)
 	}
 	c := *cfg

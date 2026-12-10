@@ -103,6 +103,8 @@ func TestIsSong(t *testing.T) {
 	}{
 		{&Info{File: "01 Track.flac"}, true},
 		{&Info{File: "Sample Movie (2020).mkv"}, false},
+		{&Info{File: "Sample Book.m4b"}, true},
+		{&Info{File: "Sample Track.mp2"}, true},
 		{&Info{File: "Sample Radio", Song: &Song{}}, true}, // Kodi's radio has no music ending
 		{&Info{File: "Sample Movie.mkv", Song: &Song{}}, true},
 	} {
@@ -127,5 +129,25 @@ func TestNeedsUpdateSeesANewSong(t *testing.T) {
 	_, prev = NeedsUpdate(nil, at(nil), 0)
 	if changed, _ := NeedsUpdate(prev, at(&Song{}), 1000); changed {
 		t.Error("an empty song is none")
+	}
+}
+
+// Ordinary titles come out as they went in; direction marks and a key in an address do not.
+func TestSongTextCleaning(t *testing.T) {
+	for _, same := range []string{"Why?", "Is This It? (Sample)", "#1 Sample", "Song #2", "will.i.sample", "R.E.S.", "AC/DC", "Sample: Part 1 / 2"} {
+		if got := NewSong(same, []string{same}, same); got.Title != same || got.Artist != same || got.Album != same {
+			t.Errorf("%q came out as %+v", same, got)
+		}
+	}
+	for in, want := range map[string]string{
+		"Sample\u202eSong":   "Sample Song",
+		"\ufeffSample Song":  "Sample Song",
+		"\u2066Sample\u2069": "Sample",
+		"Live at https://me:SECRET@radio.example/live?token=SECRET now": "Live at https://radio.example/live now",
+		"smb://me:SECRET@nas/music":                                     "smb://nas/music",
+	} {
+		if got := NewSong(in, nil, "").Title; got != want {
+			t.Errorf("%q came out as %q, want %q", in, got, want)
+		}
 	}
 }

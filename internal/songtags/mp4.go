@@ -54,10 +54,10 @@ func mp4(r *io.SectionReader) core.Song {
 	return core.NewSong(title, []string{artist}, album)
 }
 
-// mp4Text is the text in an item's "data" atom: four bytes of type (1 is UTF-8) and four of language, then the text.
+// mp4Text is the text in an item's "data" atom (its first child): four bytes of type (1 is UTF-8) and four of language, then the text.
 func mp4Text(r *io.SectionReader, item atom) string {
-	d, ok := findAtom(r, item.start, item.end, "data")
-	if !ok || d.end-d.start < 8 || d.end-d.start > maxField+8 {
+	d, ok := readAtom(r, item.start, item.end) // the first child: a crafted file has thousands of others to search
+	if !ok || d.name != "data" || d.end-d.start < 8 || d.end-d.start > maxField+8 {
 		return ""
 	}
 	b := make([]byte, d.end-d.start)

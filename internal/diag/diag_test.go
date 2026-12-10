@@ -15,6 +15,8 @@ func TestRedact(t *testing.T) {
 		// titles and file names stay: a wrong title can only be traced back to the name it came from
 		`[2026-01-01T00:00:00.000Z] INFO Playing: Sample Show · S01E02 [artwork] (MPC-HC: "Sample.Show.S01E02.1080p.mkv")`: `[2026-01-01T00:00:00.000Z] INFO Playing: Sample Show · S01E02 [artwork] (MPC-HC: "Sample.Show.S01E02.1080p.mkv")`,
 		`[2026-01-01T00:00:00.000Z] INFO Artwork for "Sample Show" S01E02: Sample Name (1999) via tvmaze.`:                 `[2026-01-01T00:00:00.000Z] INFO Artwork for "Sample Show" S01E02: Sample Name (1999) via tvmaze.`,
+		// a song's artist and title (a slash is not a folder)
+		`AC/DC - Sample Song`: `AC/DC - Sample Song`,
 		// web addresses keep only their server, folder paths go
 		`[2026-01-01T00:00:00.000Z] WARN Update check failed: Get "https://api.example.com/repos/x/y?q=Secret": timeout`: `[2026-01-01T00:00:00.000Z] WARN Update check failed: Get "https://api.example.com/…": timeout`,
 		`[2026-01-01T00:00:00.000Z] ERROR Update failed: open C:\Users\Someone\AppData\x.exe: denied`:                    `[2026-01-01T00:00:00.000Z] ERROR Update failed: open <path>: denied`,
@@ -99,7 +101,7 @@ func TestReportHidesCustomPaths(t *testing.T) {
 	cfg.TvmazeBase = "file:///home/someone/fake"
 	cfg.JikanBase = "http://127.0.0.1:9000/secret/path?q=Secret"
 	got := Report(Input{Version: "9.9.9", System: "Test OS 1.0", Config: cfg})
-	for _, leak := range []string{"Someone", "someone", "sockets", "Secret", "secret", `C:\`} {
+	for _, leak := range []string{"Someone", "someone", "sockets", "Secret", "secret", "SECRET123", `C:\`} {
 		if strings.Contains(got, leak) {
 			t.Errorf("report leaks %q:\n%s", leak, got)
 		}
@@ -124,7 +126,7 @@ func TestReportKeepsTitlesLeavesOutPrivateThings(t *testing.T) {
 	cfg.ArtworkAliases = map[string]string{"sample show": "Sample Show (2020)"}
 	cfg.ArtworkOverrides = map[string]string{"sample movie": "https://img.example/secret/poster.jpg"}
 	cfg.PauseClearMinutes = 5
-	np, le := "Sample Show · S01E02", `failed for "Sample Show" at C:\Users\Someone\x`
+	np, le := "Sample Show · S01E02 https://radio.example/live?token=SECRET123", `failed for "Sample Show" at C:\Users\Someone\x`
 	in := Input{
 		Version: "9.9.9", System: "Test OS 1.0", Players: []string{"MPC-BE"},
 		Config: cfg, App: store.App{UpdateRepo: "someone/secret-fork"},
@@ -143,7 +145,7 @@ func TestReportKeepsTitlesLeavesOutPrivateThings(t *testing.T) {
 	}
 	for _, want := range []string{"Version: 9.9.9", "Test OS 1.0", "MPC-BE", "tmdbApiKey = (set)", "clientId = (custom)", "hideFiles = (1 entries)",
 		`artworkAliases = {"sample show":"Sample Show (2020)"}`, `artworkOverrides = {"sample movie":"https://img.example/…"}`, "pauseClearMinutes = 5",
-		"update source: (custom)", "Discord: connected", "Now playing: Sample Show · S01E02", `(MPC-BE: "Sample.Show.S01E02.mkv")`,
+		"update source: (custom)", "Discord: connected", "Now playing: Sample Show · S01E02 https://radio.example/…", `(MPC-BE: "Sample.Show.S01E02.mkv")`,
 		`Artwork for "Sample Show": found via imdb.`, `Last error: failed for "Sample Show" at <path>`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("report is missing %q:\n%s", want, got)

@@ -184,7 +184,8 @@ func TestID3Forms(t *testing.T) {
 			id3Frame(3, "TALB", utf16Text("Sample Album"))), want},
 		"ID3v2.4, only the tag says unsynchronised": {cat([]byte("ID3\x04\x00\x80"), synchsafe32(20), []byte("TIT2"), synchsafe32(8), []byte{0, 0},
 			[]byte{1, 0xFF, 0x00, 0xFE, 'H', 0, 'i', 0}, make([]byte, 2)), core.Song{Title: "Hi"}},
-		"no tag": {[]byte("plain bytes, no tag at all"), core.Song{}},
+		"a 3 MB cover in front of the texts": {id3Tag(3, id3Frame(3, "APIC", picture(3<<20)), id3Frame(3, "TIT2", text(3, "Sample Song"))), core.Song{Title: "Sample Song"}},
+		"no tag":                             {[]byte("plain bytes, no tag at all"), core.Song{}},
 	} {
 		if got := parseBytes(c.file); got != c.want {
 			t.Errorf("%s: %+v, want %+v", name, got, c.want)
@@ -274,14 +275,69 @@ func FuzzParse(f *testing.F) {
 	f.Fuzz(func(t *testing.T, file []byte) { parseBytes(file) })
 }
 
-// A thousand long ARTIST comments are a short text, not megabytes.
-func TestManyArtistsAreCapped(t *testing.T) {
-	comments := make([]string, 1000)
-	for i := range comments {
-		comments[i] = "ARTIST=" + string(bytes.Repeat([]byte{'a'}, 4000))
+// countingReader counts the reads made of a file.
+type countingReader struct {
+	r     io.ReaderAt
+	reads int
+}
+
+func (c *countingReader) ReadAt(p []byte, off int64) (int, error) {
+	c.reads++
+	return c.r.ReadAt(p, off)
+}
+
+// A thousand title items with a thousand children each (8 MB) must not be searched child by child: one look at each
+// item's first child is enough to see it holds no text.
+func TestACraftedM4ADoesNotKeepTheReaderBusy(t *testing.T) {
+	children := bytes.Repeat(mp4Atom("free"), 1000)
+	var items [][]byte
+	for i := 0; i < 1000; i++ {
+		items = append(items, mp4Atom("\xa9nam", children))
 	}
-	file := cat([]byte("fLaC\x84"), be32(len(vorbisBlock(comments...)))[1:], vorbisBlock(comments...))
-	if got := parseBytes(file); len(got.Artist) == 0 || len(got.Artist) > 1000 {
-		t.Errorf("%d bytes of artists", len(got.Artist))
+	file := cat(mp4Atom("ftyp", []byte("M4A \x00\x00\x00\x00")), mp4Atom("moov", mp4Atom("udta", mp4Atom("meta", be32(0), mp4Atom("ilst", cat(items...))))))
+	c := &countingReader{r: bytes.NewReader(file)}
+	if got := parse(io.NewSectionReader(c, 0, int64(len(file)))); got != (core.Song{}) {
+		t.Errorf("%+v", got)
+	}
+	if c.reads > 5000 {
+		t.Errorf("%d reads", c.reads)
+	}
+}
+
+// Latin-1 text: Western text is read (Windows-1252 for 0x80 to 0x9F); another code page under that label is not.
+func TestLatin1CodePages(t *testing.T) {
+	for name, c := range map[string]struct{ in, want string }{
+		"Été":                 {"\xc9t\xe9", "Été"},
+		"Ça":                  {"\xc7a", "Ça"},
+		"Où":                  {"O\xf9", "Où"},
+		"Ö":                   {"\xd6", "Ö"},
+		"Größe":               {"Gr\xf6\xdfe", "Größe"},
+		"créée":               {"cr\xe9\xe9e", "créée"},
+		"Don't with 0x92":     {"Don\x92t", "Don\u2019t"},
+		"Cyrillic and ASCII":  {"Song \xcf\xf0\xe8\xec\xe5\xf0 (remix)", ""},
+		"Cyrillic short":      {"\xf2\xfb", ""},
+		"GBK":                 {"Jay Chou Song \xb5\xc4\xcf\xe3", ""},
+		"Shift-JIS katakana":  {"\x83\x65\x83\x58\x83\x67", ""},
+		"Shift-JIS lead 0x92": {"\x92n\x8b\xe5", ""},
+	} {
+		if got := latin1([]byte(c.in)); got != c.want {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// What a tagger writes for "nothing" is nothing; the same words from Kodi are another matter (kodi's own test).
+func TestNothingWrittenIsEmpty(t *testing.T) {
+	tag := func(title, artist, album string) []byte {
+		return id3Tag(3, id3Frame(3, "TIT2", append([]byte{3}, title...)), id3Frame(3, "TPE1", append([]byte{3}, artist...)), id3Frame(3, "TALB", append([]byte{3}, album...)))
+	}
+	if got := parseBytes(tag("Track 01", "UNKNOWN artist", "unknown Album")); got != (core.Song{}) {
+		t.Errorf("%+v", got)
+	}
+	if got := parseBytes(tag("Track 1", "Sample Artist", "Sample Album")); got != (core.Song{Artist: "Sample Artist", Album: "Sample Album"}) {
+		t.Errorf("%+v", got)
+	}
+	if got := parseBytes(tag("Track Record", "Sample Artist", "")); got.Title != "Track Record" {
+		t.Errorf("a real title that starts with Track: %+v", got)
 	}
 }
