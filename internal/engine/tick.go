@@ -104,9 +104,13 @@ func (e *Engine) observe(ctx context.Context, cfg core.Config) observation {
 	o.active = o.info != nil && o.info.File != "" && (o.info.State == core.StatePaused || o.info.State == core.StatePlaying) && !o.ended
 	// a song with "Show songs" off is kept off like a listed file: no status, no lookup, and it is not opened
 	o.hidden = o.active && (!cfg.ShowSongs && o.info.IsSong() || listed(o.info, cfg.HideFiles))
-	if o.active && !o.hidden { // a file that is listed by its name is never opened; its tags may be listed too
-		o.info = e.withSong(ctx, o.info)
-		o.hidden = listed(o.info, cfg.HideFiles)
+	if !o.active {
+		e.songs.forget()
+	} else if !o.hidden { // a file that is listed by its name is never opened; its tags may be listed too
+		var ready bool
+		o.info, ready = e.withSong(ctx, o.info)
+		// with a list to check, nothing is shown before the tags are there
+		o.hidden = !ready && len(cfg.HideFiles) > 0 || listed(o.info, cfg.HideFiles)
 	}
 	// "auto": the stream form of the status while Discord shares the screen, the usual one otherwise
 	if cfg.StreamTitle == core.StreamAuto {

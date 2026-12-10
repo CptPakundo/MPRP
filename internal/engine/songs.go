@@ -19,6 +19,7 @@ const songWait = time.Second
 // for a file that no longer plays is dropped. A file with no tags is an answer too (an empty Song), not read again.
 type songReader struct {
 	read func(path string) core.Song // nil: songtags.Read; tests replace it
+	late func()                      // called when a read ends that its check no longer waits for
 
 	mu   sync.Mutex
 	path string     // the file that plays; song is its words, nil while they are not read
@@ -27,7 +28,7 @@ type songReader struct {
 }
 
 // get is the words of the song at path: at once when they are read; else the read is started and waited for up to
-// songWait (or the end of ctx). Not ready: nil, and a later check finds them.
+// songWait (or the end of ctx). Not ready: nil; s.late is called once the read ends, and that check finds them.
 func (s *songReader) get(ctx context.Context, path string) *core.Song {
 	s.mu.Lock()
 	if path != s.path {
@@ -57,6 +58,7 @@ func (s *songReader) get(ctx context.Context, path string) *core.Song {
 	select {
 	case <-done:
 	case <-time.After(songWait):
+		go func() { <-done; s.late() }()
 	case <-ctx.Done():
 	}
 	s.mu.Lock()
@@ -65,6 +67,13 @@ func (s *songReader) get(ctx context.Context, path string) *core.Song {
 		return nil
 	}
 	return s.song
+}
+
+// forget drops the words kept: no song plays any more, and the file may have new tags when it plays again.
+func (s *songReader) forget() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.path, s.song = "", nil
 }
 
 // readSafely reads the tags of one file. A file that makes the reader panic has no tags: off the check loop nothing else
@@ -88,23 +97,24 @@ func songPath(info *core.Info) string {
 	return path
 }
 
-// withSong gives info the words of its song file when the player gave none. The check goes on with info itself when the
-// words are not ready.
-func (e *Engine) withSong(ctx context.Context, info *core.Info) *core.Info {
-	if info.Song != nil || !info.IsSong() {
-		return info
+// withSong gives info the words of its song file when the player gave none. ready is false while they are still being
+// read: info is then as it was.
+func (e *Engine) withSong(ctx context.Context, info *core.Info) (with *core.Info, ready bool) {
+	if !info.IsSong() {
+		e.songs.forget()
+		return info, true
 	}
 	path := songPath(info)
-	if path == "" {
-		return info
+	if info.Song != nil || path == "" {
+		return info, true
 	}
 	song := e.songs.get(ctx, path)
 	if song == nil {
-		return info
+		return info, false
 	}
-	with := *info
-	with.Song = song
-	return &with
+	copied := *info
+	copied.Song = song
+	return &copied, true
 }
 
 // listed reports whether the Never show list holds what plays: its path, where a server keeps it, or what a song says

@@ -193,7 +193,7 @@ The first player that plays a video wins, then music, then paused, then the firs
 ([users' view](how-it-works.md#players-in-detail)). A new player is asked after the existing ones, so MPC-HC behaves as
 before ([decision](decisions.md#behaviour)).
 
-- **Songs** (`core.Info.IsSong`: Kodi says so, or the file ends like music) show as "Listening to" with their own tags
+- **Songs** (`core.Info.IsSong`: Kodi plays it as music, or the file ends like music) show as "Listening to" with their own tags
   (`Info.Song`: Kodi's words, or the file's, read beside the check loop in `engine/songs.go`), else the file name. They are
   never looked up or counted.
 - **A path counts only when the player is on this computer.** A Kodi on another device gives no `Info.FullDir`, so nothing it

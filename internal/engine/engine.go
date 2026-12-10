@@ -246,7 +246,7 @@ func New(cfg core.Config, opts Options) *Engine {
 	}
 	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery},
 		webs: newWebStates(opts.HTTPClient), wake: make(chan struct{}, 1)}
-	e.songs.read = opts.SongTags
+	e.songs.read, e.songs.late = opts.SongTags, e.Wake
 	if e.pace.minPoll <= 0 {
 		e.pace.minPoll = minPoll
 	}

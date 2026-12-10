@@ -49,7 +49,8 @@ opens [Fix this match](#fixing-a-match).
 ### Music
 A song played in a video player shows as "Listening to", with its title, artist and album from the file's tags (MP3, FLAC,
 Ogg Vorbis, Opus and M4A). Without useful tags, or in another format, it shows the file name; on a slow drive it may do so
-for a moment first. Kodi's songs and radio show what Kodi says is playing.
+for a moment first. If you have entries under **Never show these files**, nothing shows until the tags are read. Kodi's songs
+and radio show what Kodi says is playing.
 
 Nothing is looked up online, so a song has no cover. With the title hidden it reads "Listening to music". A video playing
 in another player comes first. To keep songs off Discord, switch off **Show songs** (Privacy tab).
@@ -135,7 +136,7 @@ Wrong title or cover? While it plays, choose **Wrong title or cover?** under the
 it was read as, your fix and the version. You copy it and post it yourself. The program sends nothing.
 
 **Titles & art > Fix a match** lists every fix with **Edit** and **Remove**. **Add a fix** makes one for a title that is
-not playing. Type it as the log shows it after `Playing:`.
+not playing. Type only the title the log shows after `Playing:`, without year, season or episode: `Sample Show`.
 
 ## On your streams
 
@@ -153,7 +154,7 @@ If a stream still has no name: [Troubleshooting](troubleshooting.md#my-stream-do
 
 ## Privacy
 
-- **Hide what I'm watching** shows only "Watching a video" with the progress bar. No title, cover or button, and nothing
+- **Hide what I'm watching** shows only "Watching a video" or "Listening to music" with the progress bar. No title, cover or button, and nothing
   is looked up.
 - **Never show these files** takes folders, names, artists or wildcards, such as `Private` or `*.xyz`. A listed file shows no
   status and is never looked up. [How entries match](config.md#privacy).

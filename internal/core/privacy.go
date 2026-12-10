@@ -12,15 +12,22 @@ func MatchesHideList(file, fullDir string, entries []string) bool {
 	if file == "" || len(entries) == 0 {
 		return false
 	}
-	name := normHidePath(file)
-	full := name
-	if dir := normHidePath(fullDir); dir != "" {
-		full = strings.TrimRight(dir, "/") + "/" + name
-	}
+	plain := strings.NewReplacer(`\`, "/")
+	// names are written "Sample.Show.S01E02" as often as "Sample Show S01E02", and the entry "Sample Show" must hide both
+	spaced := strings.NewReplacer(`\`, "/", ".", " ", "_", " ")
 	for _, e := range entries {
-		p := normHidePath(strings.TrimSpace(e))
-		if p == "" {
+		e = strings.ToLower(strings.TrimSpace(e))
+		if e == "" {
 			continue
+		}
+		norm := spaced
+		if e[0] == '.' { // an ending keeps its dot: ".avi" as " avi" would be in "Sample Aviary" too
+			norm = plain
+		}
+		p, name := norm.Replace(e), norm.Replace(strings.ToLower(file))
+		full := name
+		if dir := norm.Replace(strings.ToLower(fullDir)); dir != "" {
+			full = strings.TrimRight(dir, "/") + "/" + name
 		}
 		if strings.ContainsAny(p, "*?") {
 			if wildMatch(p, name) || wildMatch(p, full) {
@@ -33,13 +40,6 @@ func MatchesHideList(file, fullDir string, entries []string) bool {
 		}
 	}
 	return false
-}
-
-// normHidePath makes a path and an entry comparable: lower case, "/" for "\", and a space for "." and "_" (names are written
-// "Sample.Show.S01E02" as often as "Sample Show S01E02", and the entry "Sample Show" must hide both). Both sides go through it,
-// so whatever matched before still does.
-func normHidePath(s string) string {
-	return strings.NewReplacer(`\`, "/", ".", " ", "_", " ").Replace(strings.ToLower(s))
 }
 
 // wildMatch matches pattern against s where * is any run of characters (including none) and ? any single character.

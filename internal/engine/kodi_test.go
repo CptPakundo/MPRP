@@ -121,16 +121,21 @@ func TestKodiListedArtistShowsNothing(t *testing.T) {
 	})
 }
 
-// With "Show songs" off, a song Kodi plays shows nothing.
-func TestKodiSongShowsNothingWhenSongsAreOff(t *testing.T) {
+// With "Show songs" off, a song or a radio channel Kodi plays shows nothing.
+func TestKodiMusicShowsNothingWhenSongsAreOff(t *testing.T) {
 	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		k := newFakeKodi(t, kodiAudioPlayer, 1, fixed(`{"type":"song","label":"x","title":"Sample Song","artist":["Sample Artist"],"file":"smb://nas/music/01 - Track.mp3"}`))
-		e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"), func(c *core.Config, _ *engine.Options) { c.ShowSongs = false })
-		e.Start()
-		eventually(t, "hidden", func() bool { return e.Status().Hidden })
-		if lastActivity(d) != nil {
-			t.Error("a status was sent")
-		}
-	})
+	for _, item := range []string{
+		`{"type":"song","label":"x","title":"Sample Song","artist":["Sample Artist"],"file":"smb://nas/music/01 - Track.mp3"}`,
+		`{"type":"channel","label":"Sample Radio","title":"Sample Radio","file":"pvr://channels/radio/All channels/pvr.sample_1.pvr"}`,
+	} {
+		inBubble(t, func(t *testing.T) {
+			k := newFakeKodi(t, kodiAudioPlayer, 1, fixed(item))
+			e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"), func(c *core.Config, _ *engine.Options) { c.ShowSongs = false })
+			e.Start()
+			eventually(t, "hidden", func() bool { return e.Status().Hidden })
+			if lastActivity(d) != nil {
+				t.Error("a status was sent")
+			}
+		})
+	}
 }
