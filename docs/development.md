@@ -135,21 +135,22 @@ logged too, and the program still exits.
 
 ### Packages: `internal/`
 Imports run one way: `core` imports only `jsre`; the readers (`vlchttp`, `kodi`, `mpvipc`, `mpris`, `potplayer`, `plex`,
-`stremio`, `jellyfin`), `artwork`, `store` and `server` import `core`; `engine` imports the readers, `artwork` and
-`discord`; `diag` imports `engine` and `store`; `cmd/mprp` imports them all. Nothing imports `cmd/mprp`, and `core` imports
-no reader.
+`stremio`, `jellyfin`), `songtags`, `artwork`, `store` and `server` import `core`; `engine` imports the readers,
+`songtags`, `artwork` and `discord`; `diag` imports `engine` and `store`; `cmd/mprp` imports them all. Nothing imports
+`cmd/mprp`, and `core` imports no reader.
 
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the activity, pause clearing, hide rules, preview, settings changes without a restart (`apply.go`), status for the window |
 | | `engine.go` types, Start/Stop, Status · `readers.go` the table of player readers, in the order they are asked, with VLC's and Kodi's queries · `web.go` what the web players' rows share (their asker and their problem) · `players.go` `fetchPlayer`, its `picker` and the other players' queries · `probe.go` Run a check · `tick.go` the check and loop · `decide.go` what a check does, as a pure function (`decide`) · `build.go` the activity · `clear.go` the clears · `send.go` the send and its booking · `discord.go` · `events.go` player events · `remote.go` the Plex, Stremio and Jellyfin watchers, resting · `folder.go` the folder listing for `folderEpisodeNumbers` (read once per file, again when the folder changed) · `disc.go` a disc's own name at a drive's root (`bdmt_*.xml`, the volume label) · `stats.go` `stats.json`, counts only (taken under `e.mu`, written after it is released) |
-| `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state, images and links; `activity_text.go` for its text parts), preview, privacy rules, catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
+| `core` | settings and defaults (`config.go`), the player's page and what it reports (`info.go`), file-name parsing (`parse.go` for the entry point, the folder-name and disc rules; `parse_clean.go` for the release-name cleanup; `parse_episode.go` for finding the episode), the activity (`activity.go` for the wire format, building it, state, images and links; `activity_text.go` for its text parts), preview, privacy rules, songs (`song.go`), catalog services with their ids, match names, addresses and key rule (`sources.go`), every other outside address (`hosts.go`), the player table: every player's ID, name, logo, site, Discord name, systems, process names and MPRIS parts (`icons.go`), titles written like file names and shared helpers (`util.go`) |
 | `mpvipc`, `pipe` | mpv JSON IPC (mpv, MPC-QT, IINA); named pipes on Windows, Unix sockets elsewhere (shared with `discord`); `pipe/pipetest` is the fake Discord end (a named pipe or a Unix socket) that the `discord` and `engine` tests use |
 | `mpris`, `dbus` | Linux players through MPRIS (an allowlist of video players) and their signals (`watch.go`); a minimal D-Bus client (`Receive` reads a connection in the background, for calls and signals at once) |
 | `notify` | Linux: the update notices through the desktop's notification service (`org.freedesktop.Notifications` on the session bus), with the logo as pixels (the `image-data` hint); a click calls back to open the window |
 | `vlchttp` | VLC's web interface, read-only |
 | `potplayer` | PotPlayer (Windows): window messages from its control header `InternalSimpleCmd.h`, read-only |
 | `kodi` | Kodi's JSON-RPC and its notifications on TCP 9090 (`watch.go`), read-only |
+| `songtags` | a song file's own title, artist and album (`Read`): ID3v2 in `id3.go`, Vorbis comments of FLAC, Ogg Vorbis and Opus in `vorbis.go`, MP4 atoms in `mp4.go`; read-only, every size checked, pictures stepped over |
 | `plex` | PIN sign-in and servers (`account.go`), the 7-day key sign-in (`jwt.go`, off by default), play notifications (`watcher.go`; the server and an address that answers in `server.go`, the event stream in `events.go`), metadata to a file-like name (`meta.go`) |
 | `stremio` | link-code sign-in and sign-out (`account.go`), the library as Stremio's player updates it (`watcher.go`) |
 | `jellyfin` | Jellyfin and Emby: server lookup, Quick Connect and password sign-in, sign-out (`account.go`), sessions (`watcher.go`), item to a file-like name (`meta.go`) |
@@ -238,7 +239,8 @@ too:
 The first player that plays a video wins, then the first that plays music, then the first that is paused, then the
 first that answers ([users' view](how-it-works.md#players-in-detail)). A new player is asked after the existing ones,
 and MPC-HC behaves as before ([decision](decisions.md#behaviour)). A song (`core.IsAudioFile`: `.mp3`, `.flac`, ...) is
-shown as "Listening to" (`core.Listening`) with its file name (`core.MusicMedia`), never looked up and not counted in
+shown as "Listening to" (`core.SongActivity`) with the title, artist and album from its tags (`songtags.Read` on the
+file; Kodi's own, `core.Info.Song`), else its file name (`core.MusicMedia`), never looked up and not counted in
 the stats. MPRIS only reads players on the allowlist in `internal/mpris`: music players and browsers offer MPRIS too and
 must never show as "Watching". MPC-QT's pipe is only asked, never watched.
 

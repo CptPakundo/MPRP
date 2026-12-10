@@ -35,48 +35,6 @@ func MatchesHideList(file, fullDir string, entries []string) bool {
 	return false
 }
 
-// audioExt lists the endings of music files, which video players open too.
-var audioExt = map[string]bool{
-	".mp3": true, ".flac": true, ".ogg": true, ".oga": true, ".opus": true, ".wav": true, ".m4a": true, ".aac": true,
-	".wma": true, ".ape": true, ".alac": true, ".aiff": true, ".aif": true, ".mka": true, ".wv": true, ".dsf": true,
-	".dff": true, ".mid": true, ".midi": true, ".mpc": true, ".tta": true,
-}
-
-// IsAudioFile reports whether a file name (or path or URL) ends like a music file: a song in a video player is shown
-// as "Listening to", and is not looked up in the movie and TV catalogs.
-func IsAudioFile(file string) bool {
-	file = StreamAddress(file)
-	dot := strings.LastIndexByte(file, '.')
-	if dot < 0 || strings.ContainsAny(file[dot:], `/\`) {
-		return false
-	}
-	return audioExt[strings.ToLower(file[dot:])]
-}
-
-// MusicMedia is a song's title: its file name without folder and ending, as it is. The file-name rules for videos are
-// not used ("01 Sample Song" is a track number, not an episode).
-func MusicMedia(file string) *Media {
-	name := StreamAddress(file)
-	name = name[strings.LastIndexAny(name, `/\`)+1:]
-	if dot := strings.LastIndexByte(name, '.'); dot > 0 {
-		name = name[:dot]
-	}
-	name = strings.TrimSpace(strings.ReplaceAll(name, "_", " "))
-	if name == "" {
-		name = "Music"
-	}
-	m := newMedia()
-	m.Title, m.Display = name, name
-	return m
-}
-
-// Listening turns a Watching activity into a Listening one (for music).
-func Listening(a *Activity) {
-	if a != nil && a.Type == activityWatching {
-		a.Type = activityListening
-	}
-}
-
 func normHidePath(s string) string {
 	return strings.ToLower(strings.ReplaceAll(s, `\`, "/"))
 }

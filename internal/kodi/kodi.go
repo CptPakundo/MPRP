@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -92,6 +93,10 @@ type item struct {
 	Episode   int    `json:"episode"`
 	Year      int    `json:"year"`
 	File      string `json:"file"`
+	// Kodi lists a song's artists (an array) and its album (a text). They are kept raw: a field of another shape must
+	// cost the song its words, not the whole answer.
+	Artist json.RawMessage `json:"artist"`
+	Album  json.RawMessage `json:"album"`
 }
 
 type kodiTime struct {
@@ -130,7 +135,7 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	var it struct {
 		Item item `json:"item"`
 	}
-	props := []string{"title", "showtitle", "season", "episode", "year", "file"}
+	props := []string{"title", "showtitle", "season", "episode", "year", "file", "artist", "album"}
 	if err := r.call(ctx, base, user, password, "Player.GetItem", map[string]any{"playerid": id, "properties": props}, &it); err != nil {
 		return nil, err
 	}
@@ -186,8 +191,28 @@ func info(it item, state, pos, dur int, rate float64) *core.Info {
 		name = core.StreamTitle(core.CleanTitle(it.Label), addr)
 	}
 	in := core.NewInfo(name, path, "", state, pos, dur, rate)
+	if it.Type == "song" {
+		in.Song = &core.Song{Title: strings.TrimSpace(it.Title), Artist: words(it.Artist), Album: words(it.Album)}
+	}
 	if file != "" {
 		in.Where = []string{file}
 	}
 	return in
+}
+
+// words reads a field Kodi gives as a text or as a list of texts (several artists), the list joined with ", ";
+// anything else is "".
+func words(raw json.RawMessage) string {
+	var one string
+	if json.Unmarshal(raw, &one) == nil {
+		return strings.TrimSpace(one)
+	}
+	var list []string
+	if json.Unmarshal(raw, &list) != nil {
+		return ""
+	}
+	for i := range list {
+		list[i] = strings.TrimSpace(list[i])
+	}
+	return strings.Join(slices.DeleteFunc(list, func(s string) bool { return s == "" }), ", ")
 }

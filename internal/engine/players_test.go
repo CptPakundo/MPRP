@@ -2,9 +2,12 @@ package engine_test
 
 import (
 	"bufio"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
+	"os"
+	"path/filepath"
 
 	"sync"
 	"testing"
@@ -213,4 +216,57 @@ func TestMusicIsListening(t *testing.T) {
 		return act != nil && act["type"] == float64(2) && act["name"] == "01 Sample Artist - Sample Song"
 	})
 	eventually(t, "the window's preview says Listening to", func() bool { p := e.Status().Preview; return p != nil && p.Listening })
+}
+
+// taggedSong writes a small MP3 whose ID3v2.3 tag names a sample song, artist and album, and gives its path.
+func taggedSong(t *testing.T) string {
+	var frames []byte
+	for id, text := range map[string]string{"TIT2": "Sample Song", "TPE1": "Sample Artist", "TALB": "Sample Album"} {
+		body := append([]byte{3}, text...) // 3: UTF-8
+		frames = append(frames, id...)
+		frames = binary.BigEndian.AppendUint32(frames, uint32(len(body)))
+		frames = append(append(frames, 0, 0), body...)
+	}
+	n := len(frames)
+	file := append([]byte{'I', 'D', '3', 3, 0, 0, byte(n >> 21 & 0x7F), byte(n >> 14 & 0x7F), byte(n >> 7 & 0x7F), byte(n & 0x7F)}, frames...)
+	path := filepath.Join(t.TempDir(), "01 - Track.mp3")
+	if err := os.WriteFile(path, file, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// A song file's own tags are shown: title as the name, artist and album under it; with the title hidden nothing of the
+// song is shown.
+func TestSongShowsItsTags(t *testing.T) {
+	t.Parallel()
+	for _, hide := range []bool{false, true} {
+		song := newFakeMpv(t, map[string]any{"path": taggedSong(t), "pause": false, "time-pos": 5.0, "duration": 200.0, "speed": 1.0, "idle-active": false})
+		hideTitle := func(c *core.Config, _ *engine.Options) { c.HideTitle = hide }
+		e, d, _ := newTestEngine(t, withPort(deadPort(t)), withPipes([]engine.PlayerPipe{{ID: core.Mpv, Path: song.path, Events: true}}), shortPause, hideTitle)
+		e.Start()
+		wantName, wantShown := "Sample Song", "Sample Artist - Sample Song"
+		if hide {
+			wantName, wantShown = "", "Music (title hidden)"
+		}
+		eventually(t, "the song shown", func() bool {
+			l := d.list()
+			if len(l) == 0 {
+				return false
+			}
+			act, _ := l[len(l)-1]["activity"].(map[string]any)
+			if act == nil || act["type"] != float64(2) {
+				return false
+			}
+			name, _ := act["name"].(string)
+			if hide {
+				return name != "Sample Song" && act["details"] == "Listening to music"
+			}
+			return name == wantName && act["details"] == "Sample Artist" && act["state"] == "Sample Album"
+		})
+		eventually(t, "the window says the same", func() bool {
+			s := e.Status()
+			return s.NowPlaying != nil && *s.NowPlaying == wantShown && s.Preview != nil && s.Preview.Listening
+		})
+	}
 }

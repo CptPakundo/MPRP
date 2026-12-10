@@ -60,9 +60,12 @@ tray.
   lines, the cover with the player's logo, the progress bar and the link buttons, built from what was actually sent
   (so it also shows the basic fallback). The second line is underlined (dotted) when it is a link. **Wrong title or
   cover?** below it opens [Fix this match](#fixing-a-match) for what plays.
-- **Music.** A song played in a video player (`.mp3`, `.flac` and the like) shows as "Listening to <file name>" (with
-  the title hidden: "Listening to music"). It is never looked up in the catalogs and is not counted in the stats. A
-  video playing in another player comes first.
+- **Music.** A song played in a video player (`.mp3`, `.flac` and the like) shows as "Listening to" with its own title
+  as the name, its artist under it and its album below (a single's album, equal to the title, is left out; with *Title as
+  the name* off: "Artist - Title" on one line). The tags are read from the file: MP3 (ID3v2), FLAC, Ogg Vorbis, Opus and
+  M4A; a song without them, or in another format, shows its file name. Kodi gives its own tags. Nothing is looked up
+  online, and a song is not counted in the stats. With the title hidden: "Listening to music", and the file is not
+  opened. A video playing in another player comes first.
 - **Clearing and reconnecting.** The status clears itself when you stop or close the player. A player that misses one
   answer (busy for a moment) is asked again a second later before the status goes. If Discord restarts, the program
   reconnects by itself; a status that was cleared after a long pause stays cleared then, and only the player brings it

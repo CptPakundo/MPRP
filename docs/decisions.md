@@ -23,8 +23,10 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   players without it would do nothing; a switch for it would be meaningless.
 - **The status clears itself after 30 minutes of pause** by default (adjustable, 0 = never). *Why:* a forgotten paused
   video should not show for hours, while a short break should not make it vanish.
-- **Music is shown as "Listening to"** with its file name, never looked up and not counted. *Why:* the catalogs are for
-  films and shows; sending song names to them would be wrong answers and needless data.
+- **Music is shown as "Listening to"** with its title, artist and album from the file's own tags, else its file name; still
+  never looked up and not counted (2026-12-10). *Why:* the catalogs are for films and shows, and sending song names to
+  them would be wrong answers and needless data; the file's own tags are already on this computer, so they cost nothing
+  and need no lookup.
 - **Many catalogs, on purpose.** Titles are looked up in several services (TMDB with your key, IMDb, Cinemeta,
   TVmaze, AniList, Kitsu, Wikipedia, Bulbapedia), each with its own switch. *Why:* every show, film, special or the
   like should be found, and no single catalog has them all; a slow or closed service must not leave a title without
