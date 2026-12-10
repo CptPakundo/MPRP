@@ -52,7 +52,7 @@
     </section>
 
     <section class="card notice warn hidden" id="playerHelp">
-      <p id="playerHelpText"><b>No player is answering.</b> Open your player and play something. MPC-HC, MPC-BE, VLC and mpv need setting up first: the button does it. PotPlayer needs nothing; Kodi needs its web server and password (Players tab).</p>
+      <p id="playerHelpText"><b>No player found.</b> Open your player and play something. MPC-HC, MPC-BE, VLC and mpv need this button once. For Kodi, see the Players tab.</p>
       <p class="hidden" id="playerHint"></p>
       <div class="row"><button id="enableWeb">Set up the player connection</button><span class="help" id="webMsg"></span></div>
     </section>
@@ -64,10 +64,10 @@
     <section class="panel" id="p-general" role="tabpanel">
       <h3 class="grp">Startup</h3>
       <div class="group">
-        <div class="field"><label class="line"><span><span id="autoStartLabel">Start with Windows</span><div class="help" id="autoStartHelp">Starts in the tray, without a window.</div></span><span class="sw"><input type="checkbox" id="autoStart"><span></span></span></label></div>
-        <div class="field"><label class="line"><span>Show this window when I open the app<div class="help" id="openWindowHelp">Turn off to go straight to the tray. Reopen the window from the tray icon.</div></span><span class="sw"><input type="checkbox" id="openWindow"><span></span></span></label></div>
-        <div class="field" id="minimizeRow"><label class="line"><span>Minimize to the tray<div class="help">Off: the window minimizes to the taskbar. Closing the window quits the app.</div></span><span class="sw"><input type="checkbox" id="minimizeToTray"><span></span></span></label></div>
-        <div class="field"><label class="line"><span>Show on Discord when the app opens<div class="help">Otherwise it waits until you press Show on Discord.</div></span><span class="sw"><input type="checkbox" id="startPresence"><span></span></span></label></div>
+        <div class="field"><label class="line"><span class="lbl"><span id="autoStartLabel">Start with Windows</span><div class="help" id="autoStartHelp">Starts in the tray, without a window.</div></span><span class="sw"><input type="checkbox" id="autoStart"><span></span></span></label></div>
+        <div class="field"><label class="line"><span class="lbl">Show this window when I open the app<div class="help" id="openWindowHelp">Off: it goes straight to the tray. Open it again from the tray icon.</div></span><span class="sw"><input type="checkbox" id="openWindow"><span></span></span></label></div>
+        <div class="field" id="minimizeRow"><label class="line"><span class="lbl">Minimize to the tray<div class="help">Off: the window minimizes to the taskbar. Closing the window quits the app.</div></span><span class="sw"><input type="checkbox" id="minimizeToTray"><span></span></span></label></div>
+        <div class="field"><label class="line"><span class="lbl">Show on Discord when the app opens<div class="help">Otherwise it waits until you press Show on Discord.</div></span><span class="sw"><input type="checkbox" id="startPresence"><span></span></span></label></div>
       </div>
       <h3 class="grp" id="updates">Updates</h3>
       <div class="group">
@@ -75,25 +75,25 @@
           <div class="row"><span class="grow" id="updText"></span><button id="checkUpd">Check now</button><button id="installUpd" class="primary hidden">Install</button><button id="pageUpd" class="primary hidden">Open the download page</button></div>
           <div class="help" id="updNotes"></div>
         </div>
-        <div class="field"><label class="line"><span>Check for updates automatically</span><span class="sw"><input type="checkbox" id="checkUpdates"><span></span></span></label></div>
-        <div class="field" id="autoUpdateRow"><label class="line"><span>Install updates automatically<div class="help">While this window is open it asks first. Otherwise it installs once nothing is playing, while the app runs without this window.</div></span><span class="sw"><input type="checkbox" id="autoUpdate"><span></span></span></label></div>
+        <div class="field"><label class="line"><span class="lbl">Check for updates automatically</span><span class="sw"><input type="checkbox" id="checkUpdates"><span></span></span></label></div>
+        <div class="field" id="autoUpdateRow"><label class="line"><span class="lbl">Install updates automatically<div class="help">Installs when nothing is playing. While this window is open, it asks first.</div></span><span class="sw"><input type="checkbox" id="autoUpdate"><span></span></span></label></div>
       </div>
     </section>
 
     <section class="panel" id="p-help" role="tabpanel">
       <div class="group">
-        <div class="row"><button id="runCheck">Run a check</button><span class="help grow" id="checkMsg">Finds out what works: Discord, your players, the covers and updates. It never shows a title.</span></div>
+        <div class="row"><button id="runCheck">Run a check</button><span class="help grow" id="checkMsg">Checks Discord, your players, the covers and updates. It never shows a title.</span></div>
         <ul class="checks hidden" id="checkList" aria-label="Result of the check"></ul>
       </div>
       <div class="group">
         <div class="row"><button id="copyDiag">Copy diagnostics</button><button id="reportBtn">Report a problem</button></div>
-        <div class="help" id="diagMsg">For bug reports: version, settings that differ from the defaults, how the current title was found and the recent log. Titles and file names are included, so a wrong title can be traced; folder paths, sign-ins and keys are left out.</div>
+        <div class="help" id="diagMsg">For bug reports. It holds your titles, file names and the recent log, but no folder paths, sign-ins or keys. Look through it before you post it.</div>
         <textarea id="diagText" class="hidden" readonly aria-label="Diagnostics text"></textarea>
       </div>
       <details class="group fold" id="logFold"><summary>Log</summary><div id="log" tabindex="0" role="region" aria-label="Log"></div></details>
       <h3 class="grp">Your stats</h3>
       <div class="group">
-        <div class="field"><div id="statsText"></div><div class="help">Counted on this computer only: numbers, never titles. Nothing is sent anywhere.</div><div class="row actions"><button id="statsReset">Reset stats</button></div></div>
+        <div class="field"><div id="statsText"></div><div class="help">Counted on this computer only: numbers, never titles.</div><div class="row actions"><button id="statsReset">Reset stats</button></div></div>
       </div>
       <h3 class="grp">About</h3>
       <div class="group about" role="region" aria-label="About MPRP">

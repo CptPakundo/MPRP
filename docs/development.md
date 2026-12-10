@@ -314,7 +314,9 @@ Model it on VLC or Kodi (a port and a password). The tests named catch a missed 
    `StreamTail`), because its address may hold a key.
 2. **Its settings** ([A new setting](#a-new-setting)):
    - fields in `core.Config` with `reach:"players"` and defaults in `DefaultConfig()`
-   - their `Field`s in `store/schema.go` under Players > On this computer; an empty password means "don't look for it"
+   - their `Field`s in `store/schema.go` under Players: a player that is set up by the button goes in the "Connection
+     details" fold (`KindFold`), one that needs typing gets a heading of its own, as Kodi has; an empty password means
+     "don't look for it"
    - rows in `docs/config.md` (`TestEverySettingIsDocumented`)
    - a password or address in `diag.privateKeys` (`TestPrivateKeysCoverEverySignIn`)
 3. **Its row in the engine** (`engine/readers.go`), after the existing players.
@@ -332,7 +334,7 @@ Model it on VLC or Kodi (a port and a password). The tests named catch a missed 
    (`MPRISOnly`, its bus-name parts), the same parts in `mpris.videoPlayers` (`TestAllowlistIsTheTable`) and the texts in
    step 6, but no logo.
 6. **The texts that name players:**
-   - `ui.html` ("No player is answering") and `ui.js` (`players()`, `OS_TEXT`)
+   - `ui.html` ("No player found") and `ui.js` (`players()`, `OS_TEXT`)
    - `noPlayerHint` in `cmd/mprp/selfcheck.go` (`TestPlayerLines`)
    - the README's Players table, `docs/how-it-works.md` (Players in detail) and the list in this page
    - the Privacy list "What else leaves this PC" in `ui.js`, if it can reach another device

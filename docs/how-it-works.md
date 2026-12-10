@@ -214,7 +214,7 @@ from applications on other systems".
 - **With the button:** it switches the web interface on, sets a password and fills it in. It keeps a password and port you
   already set. If something has to change, a running VLC is closed and reopened.
 - **By hand:** Tools > Preferences > All > Interface > Main interfaces: tick Web. Under Lua > Lua HTTP, set a password.
-  Copy it to **Players > VLC web interface password**.
+  Copy it to **Players > Connection details > VLC web interface password**.
 
 ### Plex
 1. Press **Players > Sign in to Plex**. Plex opens in your browser, and you approve the sign-in there. MPRP never sees

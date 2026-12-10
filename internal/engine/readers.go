@@ -161,7 +161,7 @@ func queryVLC(ctx context.Context, r *vlchttp.Reader, cfg core.Config) (in *core
 		long = "VLC's web interface has no password, so VLC keeps it closed. Press Set up the player connection, then restart VLC."
 	case errors.Is(err, vlchttp.ErrNotVLC):
 		short = fmt.Sprintf("Port %d answers, but not as VLC.", cfg.VlcPort)
-		long = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > VLC web interface port).", cfg.VlcPort)
+		long = fmt.Sprintf("Port %d answers, but not as VLC. Another program may be using it (Players > Connection details > VLC web interface port).", cfg.VlcPort)
 	}
 	if err != nil {
 		return nil, short, long

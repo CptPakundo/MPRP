@@ -289,7 +289,7 @@ func (s *Store) Values() map[string]any {
 	out := map[string]any{}
 	asMap := core.ConfigAsMap(&cfg)
 	for _, f := range AllFields() {
-		if f.Type == KindHeading {
+		if f.Key == "" { // a heading or a fold
 			continue
 		}
 		if f.Type == KindFixes {
