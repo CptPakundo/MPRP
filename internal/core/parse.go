@@ -211,11 +211,6 @@ func withFolder(base string, dirs []string) (string, bool) {
 }
 
 var (
-	// A web address in brackets in front of the name, then its dashes and white space, up to the first real character:
-	// "[site.com] - Title" yes (the title is not removed), "[Group] Title" no.
-	pmBannerA = re(`^\s*\[\s*(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)\s*\]\s*[-–—:]*\s*(?=\S)`, "i")
-	// The same without brackets, then a dash: "www.site.com - Title" yes, "www.site.com Title" no.
-	pmBannerB = re(`^\s*(?:https?:\/\/)?www\.[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\s*[-–—:]+\s*(?=\S)`, "i")
 	// A list number in front of a name; the first letter of the name is only looked at, not removed.
 	// "02 - Name" (lead1), "02. Name" and "02) Name" (lead2), "02_Name" (lead3, a leading 0) yes; "02 - 5 Name" no.
 	pmLead1     = re(`^\s*(\d{1,3})\s+[-–]\s+(?=\p{L})`, "u")
@@ -249,8 +244,7 @@ func ParseMedia(file string, cfg *Config, dirs []string) *Media {
 		}
 	}
 
-	// A release-site banner in front of the name: "www.Site.com - Title", "[ www.Site.com ] - Title".
-	base = pmBannerB.ReplaceStr(pmBannerA.ReplaceStr(base, ""), "")
+	base = stripAds(base)
 
 	index, base := stripListNumber(base)
 

@@ -182,3 +182,48 @@ func TestDiscTitle(t *testing.T) {
 		t.Errorf("useFolderName off: %+v", m)
 	}
 }
+
+// An edition word in front of a year or an episode does not end the name; advertising around a name is taken off, but a
+// name that is only a web address or a channel stays.
+func TestParseEditionsAndAdvertising(t *testing.T) {
+	cfg := DefaultConfig()
+	for file, display := range map[string]string{
+		"Sample.Movie.EXTENDED.2020.1080p.BluRay.mkv":      "Sample Movie (2020)",
+		"Sample Movie Extended (2020) 1080p.mkv":           "Sample Movie (2020)",
+		"Sample Movie Unrated (2020).mkv":                  "Sample Movie (2020)",
+		"Sample.Show.UNCUT.S01E02.1080p.mkv":               "Sample Show - S01E02",
+		"Sample.Show.REMASTERED.S01E02.mkv":                "Sample Show - S01E02",
+		"Sample Show Dubbed - 05 [1080p].mkv":              "Sample Show - E05",
+		"Sample.Show.UNCUT.2020.S01E02.1080p.mkv":          "Sample Show (2020) - S01E02",
+		"Sample.Movie.2020.IMAX.1080p.BluRay.mkv":          "Sample Movie (2020)",
+		"(Example.net) Sample Movie 2020 1080p.mkv":        "Sample Movie (2020)",
+		"Example.com - Sample Movie 2020 1080p.mkv":        "Sample Movie (2020)",
+		"Example.com - Sample Show S01E02 720p.mkv":        "Sample Show - S01E02",
+		"Sample Movie - Example.com.mkv":                   "Sample Movie",
+		"@SampleChannel - Sample Movie 2020 1080p.mkv":     "Sample Movie (2020)",
+		"@SampleChannel Sample.Show.S01E02.720p.mkv":       "Sample Show - S01E02",
+		"Sample Movie Full Movie Download.mp4":             "Sample Movie",
+		"Sample Movie full movie online free.mp4":          "Sample Movie",
+		"Sample Movie Full Movie HD.mp4":                   "Sample Movie",
+		"Sample Movie VOSTFR.mkv":                          "Sample Movie",
+		"Sample.Show.VOSTFR.S01E02.1080p.mkv":              "Sample Show - S01E02",
+		"Sample.Movie.IMAX.REMASTERED.2020.1080p.mkv":      "Sample Movie (2020)",
+		"Sample.Movie.UNRATED.EXTENDED.CUT.2020.1080p.mkv": "Sample Movie (2020)",
+		"Sample Movie Extended 2020.mkv":                   "Sample Movie (2020)",
+		"Sample.Movie.Extended.Cut.2020.mkv":               "Sample Movie (2020)",
+		"Sample Movie 2020.mkv":                            "Sample Movie 2020",
+		"The Full Movie.mkv":                               "The Full Movie",
+		"Sample.Show.S01E02.VOSTFR.1080p.mkv":              "Sample Show - S01E02",
+		"www.Example.com - Sample Movie 2020 1080p.mkv":    "Sample Movie (2020)",
+		"[Example.com] - Sample Movie 2020 1080p.mkv":      "Sample Movie (2020)",
+		"Sample.com (2001).mkv":                            "Sample com (2001)",
+		"Sample.com.2001.1080p.mkv":                        "Sample com (2001)",
+		"@sample S01E02.mkv":                               "@sample - S01E02",
+		"@sample - S01E02.mkv":                             "@sample - S01E02",
+		"Sample.com - S01E02.mkv":                          "Sample com - S01E02",
+	} {
+		if m := ParseMedia(file, &cfg, nil); m.Display != display {
+			t.Errorf("%s: %q, want %q", file, m.Display, display)
+		}
+	}
+}
