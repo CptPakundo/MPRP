@@ -23,7 +23,20 @@ var ambiguousRe = re(`^(?:web|dvd|bd|hd|dv|amzn|nf|dsnp|hulu|hmax|atvp|pcok|cr|[
 // Scene tags that are real words, so only junk right after the year or right before a technical marker.
 var sceneRe = re(`^(?:internal|limited|retail|festival|final\.?cut)$`, "i")
 
-var mediaExtRe = re(`\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}$`, "")
+// mediaExtRe finds the end of a file name that looks like an extension: a dot and one to five letters or digits, and
+// at least one of them a letter (mediaExt checks that): "Show.S01E02.mkv" and "Movie.mp4" yes, "Movie.2020" no.
+var (
+	mediaExtRe     = re(`\.[A-Za-z0-9]{1,5}$`, "")
+	mediaExtLetter = re(`[A-Za-z]`, "")
+)
+
+// mediaExt is base's extension with its dot ("" when it has none).
+func mediaExt(base string) string {
+	if m := mediaExtRe.Exec(base); m != nil && mediaExtLetter.Test(m.Str(0)) {
+		return m.Str(0)
+	}
+	return ""
+}
 
 var smallWords = map[string]bool{"a": true, "an": true, "and": true, "as": true, "at": true, "but": true, "by": true, "for": true, "in": true, "nor": true, "of": true, "on": true, "or": true, "the": true, "to": true, "vs": true}
 
@@ -63,16 +76,21 @@ var (
 		{re(`\bbd[ .-]?rip\b`, "gi"), "BDRip"},
 		{re(`\bbr[ .-]?rip\b`, "gi"), "BRRip"},
 	}
-	rpDaily         = re(`(?<!\d)((?:19|20)\d\d)[.-](0[1-9]|1[0-2])[.-](0[1-9]|[12]\d|3[01])(?!\d)`, "g")
+	// A date. Not part of a longer number: "2024.05.01" yes, "12024.05.01" and "2024.05.011" no.
+	rpDaily         = re(`(?<!\d)((?:19|20)\d\d)[.-](0[1-9]|1[0-2])[.-](0[1-9]|[12]\d|3[01])(?=\D|$)`, "g")
 	rpDts           = re(`\bdts[ .-]?(hd|x|es)\b`, "gi")
 	rpAudioSpelling = []fixedRule{
 		{re(`\bdolby[ .-]?vision\b`, "gi"), "DoVi"},
 		{re(`\bdual[ .-]?audio\b`, "gi"), "DualAudio"},
 	}
-	rpH26x     = re(`\b([hx])[ .]?(26[45])\b`, "gi")
-	rpDigitDot = re(`(?<!\d)(\d)\.(\d)(?!\d)`, "g")
-	rpAcronym  = re(`(?<![A-Za-z])((?:[A-Za-z]\.)+[A-Za-z])(\.|(?![A-Za-z0-9]))`, "g")
-	rpDot      = re(`\.(?!\s)`, "g")
+	rpH26x = re(`\b([hx])[ .]?(26[45])\b`, "gi")
+	// A single digit, a dot, a single digit: "5.1" yes, "25.1" and "5.12" no.
+	rpDigitDot = re(`(?<!\d)(\d)\.(\d)(?=\D|$)`, "g")
+	// An acronym: single letters each followed by a dot, not followed by more letters. "A.B.C." and "A.B.C" yes;
+	// "A.B.CD" stops at "A.B.". Group 2 is the final dot, if there is one.
+	rpAcronym = re(`(?<![A-Za-z])((?:[A-Za-z]\.)+[A-Za-z])(?:(\.)|(?=[^A-Za-z0-9]|$))`, "g")
+	// A dot that is not followed by white space (the end counts): "a.b" and "a." yes, "a. b" no.
+	rpDot = re(`\.(?=\S|$)`, "g")
 )
 
 func applyFixed(s string, rules []fixedRule) string {
@@ -119,7 +137,9 @@ func titleCase(str string) string {
 }
 
 var (
-	tdWS     = re(`\s+`, "g")
+	tdWS = re(`\s+`, "g")
+	// A hyphen and white space between a letter and a capital: "Show- Subtitle" yes, "Show - Subtitle" (a space before
+	// the hyphen) and "Show- subtitle" (no capital after) no. Both neighbours are only looked at.
 	tdHyphen = re(`(?<=\p{L})-\s+(?=\p{Lu})`, "gu")
 	tdSpaceQ = re(`\s+([?!])`, "g")
 	tdEdges  = re(`^[\s\-–_.]+|[\s\-–_.]+$`, "g")
@@ -139,6 +159,8 @@ func cleanTitle(tokens []string) string { return titleCase(tidy(strings.Join(tok
 // Scene names without spaces or dots ("h-mongol1080-x264", "title-1080p-x264-grp"): hyphens separate words, and a
 // resolution glued to the title ("mongol1080") is split off. A 1-2 letter first word is then a group tag.
 var (
+	// A name, a resolution, then a hyphen or the end: "mongol1080" and "mongol1080-x264" yes, "mongol1080p" and "ab1080"
+	// (fewer than three letters) no. What follows the resolution is only looked at.
 	glued      = re(`^(.*[A-Za-z]{3,})(480|576|720|1080|1440|2160)(?=-|$)`, "")
 	sceneSpace = re(`[\s._]`, "")
 	sceneShort = re(`^[A-Za-z]{1,2}$`, "")

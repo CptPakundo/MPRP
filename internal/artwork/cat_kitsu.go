@@ -64,7 +64,7 @@ func kitsuEpisodes(r *Resolver, media *core.Media, ids core.ArtIDs, ctx epCtx) (
 		raw := str(firstTruthy(get(t, "en_us"), get(t, "en"), get(x, "canonicalTitle"), get(t, "en_jp"), ""))
 		name := raw
 		if m := reBang.Exec(raw); m != nil && m.Index() > 0 {
-			name = string([]rune(raw)[:m.Index()+1])
+			name = raw[:m.Index()+1]
 		}
 		out = append(out, EpItem{Season: float64(season), Number: epNumF(get(x, "number")), Name: name, Entry: true})
 	}

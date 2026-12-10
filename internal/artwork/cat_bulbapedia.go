@@ -47,7 +47,9 @@ var (
 	reWS      = re(`\s+`, "g")
 	rePokemon = re(`^pok[eé]mon$`, "i")
 	reNonAZ   = re(`[^A-Za-z]`, "g")
-	reBang    = re(`[!?](?=[A-Z])`, "")
+	// A "!" or "?" with a capital right behind it: "Go!Title" yes, "Wow!" and "Go! Title" no. The capital is only
+	// looked at, not part of the match.
+	reBang = re(`[!?](?=[A-Z])`, "")
 )
 
 func cleanWiki(s string) string {
