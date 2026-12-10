@@ -3,7 +3,9 @@ package jsonx
 import (
 	"compress/gzip"
 	"encoding/json"
+	"math"
 	"os"
+	"strings"
 	"testing"
 )
 
@@ -40,6 +42,38 @@ func TestRoundTripAgainstNode(t *testing.T) {
 	t.Logf("%d cases, %d bad", len(cases), bad)
 }
 
+// Odd input: text in, the compact text it is written as ("" where Parse must refuse it).
+func TestOddInput(t *testing.T) {
+	deep := func(n int) string { return strings.Repeat("[", n) + strings.Repeat("]", n) }
+	for in, want := range map[string]string{
+		`{"a":1,"b":2,"a":3}`: `{"a":3,"b":2}`, // a repeated key: first position, last value
+		"\"a\xffb\"":          "\"a�b\"",       // a broken byte
+		`[-0, 1e21, 0.10]`:    `[0,1e+21,0.1]`,
+		deep(200):             deep(200),
+		deep(202):             "",
+		`{"a":1} x`:           "",
+		`[1,]`:                "",
+		`[01]`:                "",
+		`[1e999]`:             "",
+		``:                    "",
+	} {
+		v, err := Parse(in)
+		if got := Stringify(v, 0); (err != nil) != (want == "") || err == nil && got != want {
+			t.Errorf("%.40q: got %.40q, error %v, want %.40q", in, got, err, want)
+		}
+	}
+	twins := NewObj() // two broken keys that become the same text
+	twins.Set("\xff", "x")
+	twins.Set("\xfe", "y")
+	twins.Set("z", "z")
+	if got := Stringify(twins, 0); got != "{\"�\":\"x\",\"�\":\"y\",\"z\":\"z\"}" {
+		t.Errorf("two broken keys are written as %s", got)
+	}
+	if got := Stringify([]any{math.NaN(), math.Inf(1), "\xff"}, 0); got != "[null,null,\"�\"]" {
+		t.Errorf("not a number, infinity and a broken byte are written as %s", got)
+	}
+}
+
 // A named string or bool type is written as the plain value it holds, not as null: a typed setting value (a stream
 // mode, say) that reaches the writer in an object or a list must read back as the string it always was.
 func TestNamedStringAndBoolTypesAreWrittenPlain(t *testing.T) {
@@ -52,8 +86,9 @@ func TestNamedStringAndBoolTypesAreWrittenPlain(t *testing.T) {
 	o.Set("off", flag(false))
 	o.Set("list", []any{mode("x"), flag(true), 3.5})
 	o.Set("map", map[string]any{"k": mode("v")})
-	o.Set("other", struct{}{}) // any other type stays null
-	want := `{"mode":"auto","quoted":"a \"b\"\n","on":true,"off":false,"list":["x",true,3.5],"map":{"k":"v"},"other":null}`
+	o.Set("names", []string{"a<b", "c"})
+	o.Set("never", func() {}) // what JSON cannot hold
+	want := `{"mode":"auto","quoted":"a \"b\"\n","on":true,"off":false,"list":["x",true,3.5],"map":{"k":"v"},"names":["a<b","c"],"never":null}`
 	if got := Stringify(o, 0); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}

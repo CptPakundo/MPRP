@@ -44,7 +44,9 @@ func wikiSearch(a *Artwork, typ core.MediaKind, query string, media *core.Media)
 		}
 		var pages []any
 		if o := asObj(get(j, "query", "pages")); o != nil {
-			pages = o.Values()
+			for _, k := range o.Keys {
+				pages = append(pages, o.M[k])
+			}
 		}
 		sort.SliceStable(pages, func(x, y int) bool { return num0(get(pages[x], "index")) < num0(get(pages[y], "index")) })
 		for _, p := range pages {
