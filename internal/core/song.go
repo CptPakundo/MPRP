@@ -1,11 +1,57 @@
 package core
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
 
 // ---- songs: music played in a video player ------------------------------------------------------------------
 
 // Song is what a song's own tags say; a part is "" when they do not say it.
 type Song struct{ Title, Artist, Album string }
+
+// maxSongText is the most bytes of one tag text kept; a status line shows 128 characters of it anyway.
+const maxSongText = 256
+
+// NewSong is the one way to make a Song, from what a file or a player says: line breaks, other control characters and
+// runs of spaces become one space, a text that is not UTF-8 is dropped, every text is capped, and the artists are
+// joined with ", ".
+func NewSong(title string, artists []string, album string) Song {
+	var names []string
+	size := 0
+	for _, a := range artists {
+		if size > maxSongText {
+			break
+		}
+		if a = songText(a); a != "" {
+			names, size = append(names, a), size+len(a)
+		}
+	}
+	return Song{Title: songText(title), Artist: songText(strings.Join(names, ", ")), Album: songText(album)}
+}
+
+func songText(s string) string {
+	if !utf8.ValidString(s) {
+		return ""
+	}
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r) || r == utf8.RuneError
+	}), " ")
+	if len(s) > maxSongText {
+		cut := maxSongText
+		for !utf8.RuneStart(s[cut]) {
+			cut--
+		}
+		s = s[:cut]
+	}
+	return strings.TrimSpace(s)
+}
+
+// IsSong reports whether what plays is a song: the player said so (Kodi, which also plays radio and discs that have no
+// music ending), or the file ends like a music file. A song in a video player is shown as "Listening to" and is not
+// looked up in the movie and TV catalogs.
+func (i *Info) IsSong() bool { return i.Song != nil || isAudioFile(i.File) }
 
 // audioExt lists the endings of music files, which video players open too.
 var audioExt = map[string]bool{
@@ -14,9 +60,8 @@ var audioExt = map[string]bool{
 	".dff": true, ".mid": true, ".midi": true, ".mpc": true, ".tta": true,
 }
 
-// IsAudioFile reports whether a file name (or path or URL) ends like a music file: a song in a video player is shown
-// as "Listening to", and is not looked up in the movie and TV catalogs.
-func IsAudioFile(file string) bool {
+// isAudioFile reports whether a file name (or path or URL) ends like a music file.
+func isAudioFile(file string) bool {
 	file = StreamAddress(file)
 	dot := strings.LastIndexByte(file, '.')
 	if dot < 0 || strings.ContainsAny(file[dot:], `/\`) {
@@ -53,13 +98,17 @@ func Listening(a *Activity) {
 // title as the name the title is the name, the artist the first line and the album the second (while it plays; a
 // pause shows its usual line); without it one line holds "Artist - Title". The album is left out when it is the
 // title (a single), and a missing artist or album lets the other move up. Without a title tag the file name is the
-// title. A song is shown as it is: no stream form and no custom text lines, as these are for videos.
+// title, shown alone (no artist in front of it). A song is shown as it is: no stream form and no custom text lines, as
+// these are for videos.
 func SongActivity(info *Info, cfg *Config, now int64, song Song) (*Activity, string) {
 	media := MusicMedia(info.File)
 	if song.Title != "" {
 		media.Title, media.Display = song.Title, song.Title
 	}
-	display := joinNonEmpty(" - ", song.Artist, media.Display)
+	display := media.Display // the file name, when the tags have no title: no artist in front of that
+	if song.Title != "" {
+		display = joinNonEmpty(" - ", song.Artist, song.Title)
+	}
 	c := *cfg
 	c.StreamTitle = StreamOff
 	c.TextLines = TextLinesStandard

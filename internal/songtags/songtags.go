@@ -7,9 +7,6 @@ package songtags
 import (
 	"io"
 	"os"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 )
@@ -48,29 +45,4 @@ func parse(r *io.SectionReader) core.Song {
 		return mp4(r)
 	}
 	return core.Song{}
-}
-
-// tidy is text for a status line: control characters out, spaces trimmed. Text that is not UTF-8 is not text.
-func tidy(s string) string {
-	if !utf8.ValidString(s) {
-		return ""
-	}
-	s = strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) || r == utf8.RuneError {
-			return -1
-		}
-		return r
-	}, s)
-	return strings.TrimSpace(s)
-}
-
-// names joins several values (artists) the way the status shows them.
-func names(parts []string) string {
-	var out []string
-	for _, p := range parts {
-		if p != "" {
-			out = append(out, p)
-		}
-	}
-	return strings.Join(out, ", ")
 }

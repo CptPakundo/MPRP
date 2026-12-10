@@ -11,7 +11,6 @@ import (
 	"io"
 	"net/http"
 	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -192,7 +191,9 @@ func info(it item, state, pos, dur int, rate float64) *core.Info {
 	}
 	in := core.NewInfo(name, path, "", state, pos, dur, rate)
 	if it.Type == "song" {
-		in.Song = &core.Song{Title: strings.TrimSpace(it.Title), Artist: words(it.Artist), Album: words(it.Album)}
+		// the title goes through the same cleaning as a video's name: a stream's address may stand in for it
+		song := core.NewSong(core.StreamTitle(strings.TrimSpace(it.Title), addr), texts(it.Artist), strings.Join(texts(it.Album), ", "))
+		in.Song = &song
 	}
 	if file != "" {
 		in.Where = []string{file}
@@ -200,19 +201,15 @@ func info(it item, state, pos, dur int, rate float64) *core.Info {
 	return in
 }
 
-// words reads a field Kodi gives as a text or as a list of texts (several artists), the list joined with ", ";
-// anything else is "".
-func words(raw json.RawMessage) string {
+// texts reads a field Kodi gives as a text or as a list of texts (several artists); anything else is none.
+func texts(raw json.RawMessage) []string {
 	var one string
 	if json.Unmarshal(raw, &one) == nil {
-		return strings.TrimSpace(one)
+		return []string{one}
 	}
 	var list []string
 	if json.Unmarshal(raw, &list) != nil {
-		return ""
+		return nil
 	}
-	for i := range list {
-		list[i] = strings.TrimSpace(list[i])
-	}
-	return strings.Join(slices.DeleteFunc(list, func(s string) bool { return s == "" }), ", ")
+	return list
 }

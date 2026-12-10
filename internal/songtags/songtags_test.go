@@ -168,9 +168,12 @@ func TestID3Forms(t *testing.T) {
 			core.Song{Title: "Title", Artist: "Artis"}},
 		"ID3v2.4, two artists": {id3Tag(4, id3Frame(4, "TPE1", append([]byte{3}, "Artist One\x00Artist Two"...)), id3Frame(4, "TIT2", text(3, "Sample Song"))),
 			core.Song{Title: "Sample Song", Artist: "Artist One, Artist Two"}},
-		"UTF-16 without a mark":       {id3Tag(3, id3Frame(3, "TIT2", []byte{2, 0, 'H', 0, 'i'})), core.Song{Title: "Hi"}},
-		"Latin-1 accents":             {id3Tag(3, id3Frame(3, "TIT2", []byte{0, 'C', 'a', 'f', 0xE9})), core.Song{Title: "Café"}},
-		"UTF-8 under a Latin-1 label": {id3Tag(3, id3Frame(3, "TIT2", text(0, "Café"))), core.Song{Title: "Café"}},
+		"UTF-16 without a mark": {id3Tag(3, id3Frame(3, "TIT2", []byte{2, 0, 'H', 0, 'i'})), core.Song{Title: "Hi"}},
+		"Latin-1 accents":       {id3Tag(3, id3Frame(3, "TIT2", []byte{0, 'C', 'a', 'f', 0xE9})), core.Song{Title: "Café"}},
+		"Windows-1252 under a Latin-1 label": {id3Tag(3, id3Frame(3, "TIT2", []byte{0, 'D', 'o', 'n', 0x92, 't'}), id3Frame(3, "TPE1", []byte{0, 'C', 0x9C, 'u', 'r'})),
+			core.Song{Title: "Don’t", Artist: "Cœur"}},
+		"Shift-JIS under a Latin-1 label": {id3Tag(3, id3Frame(3, "TIT2", []byte{0, 0x83, 0x65, 0x83, 0x58, 0x83, 0x67})), core.Song{}},
+		"UTF-8 under a Latin-1 label":     {id3Tag(3, id3Frame(3, "TIT2", text(0, "Café"))), core.Song{Title: "Café"}},
 		"another alphabet's code page": {id3Tag(3, id3Frame(3, "TIT2", []byte{0, 0xCF, 0xF0, 0xE8, 0xE2, 0xE5, 0xF2}), id3Frame(3, "TPE1", text(0, "Sample Artist"))),
 			core.Song{Artist: "Sample Artist"}},
 		"control characters and spaces": {id3Tag(3, id3Frame(3, "TIT2", text(3, "  Sample\r\n Song\x00\x00"))), core.Song{Title: "Sample Song"}},
@@ -269,4 +272,16 @@ func FuzzParse(f *testing.F) {
 		f.Add(file)
 	}
 	f.Fuzz(func(t *testing.T, file []byte) { parseBytes(file) })
+}
+
+// A thousand long ARTIST comments are a short text, not megabytes.
+func TestManyArtistsAreCapped(t *testing.T) {
+	comments := make([]string, 1000)
+	for i := range comments {
+		comments[i] = "ARTIST=" + string(bytes.Repeat([]byte{'a'}, 4000))
+	}
+	file := cat([]byte("fLaC\x84"), be32(len(vorbisBlock(comments...)))[1:], vorbisBlock(comments...))
+	if got := parseBytes(file); len(got.Artist) == 0 || len(got.Artist) > 1000 {
+		t.Errorf("%d bytes of artists", len(got.Artist))
+	}
 }

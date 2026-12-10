@@ -20,12 +20,12 @@ type atom struct {
 // each with a "data" atom inside. Every atom starts with its size and name; the size is checked against its
 // parent, so a wrong one ends the search. The audio (mdat) and the picture (covr) are stepped over by their sizes.
 func mp4(r *io.SectionReader) core.Song {
-	var song core.Song
+	var title, artist, album string
 	from, to := int64(0), r.Size()
 	for _, name := range []string{"moov", "udta", "meta", "ilst"} {
 		a, ok := findAtom(r, from, to, name)
 		if !ok {
-			return song
+			return core.Song{}
 		}
 		from, to = a.start, a.end
 		if name == "meta" {
@@ -41,17 +41,17 @@ func mp4(r *io.SectionReader) core.Song {
 		var dst *string
 		switch a.name {
 		case "\xa9nam":
-			dst = &song.Title
+			dst = &title
 		case "\xa9ART":
-			dst = &song.Artist
+			dst = &artist
 		case "\xa9alb":
-			dst = &song.Album
+			dst = &album
 		}
 		if dst != nil && *dst == "" {
 			*dst = mp4Text(r, a)
 		}
 	}
-	return song
+	return core.NewSong(title, []string{artist}, album)
 }
 
 // mp4Text is the text in an item's "data" atom: four bytes of type (1 is UTF-8) and four of language, then the text.
@@ -64,7 +64,7 @@ func mp4Text(r *io.SectionReader, item atom) string {
 	if _, err := r.ReadAt(b, d.start); err != nil || b[3] != 1 {
 		return ""
 	}
-	return tidy(string(b[8:]))
+	return string(b[8:])
 }
 
 // findAtom is the first atom called name between from and to.

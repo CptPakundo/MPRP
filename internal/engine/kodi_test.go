@@ -4,7 +4,9 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"testing"
 
@@ -14,7 +16,7 @@ import (
 )
 
 // newFakeKodi is Kodi's JSON-RPC web server (user kodi, password secret) with one active player and the item it plays.
-func newFakeKodi(t *testing.T, players, item string) *httptest.Server {
+func newFakeKodi(t *testing.T, players string, speed int, item func() string) *httptest.Server {
 	s := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if u, p, ok := r.BasicAuth(); !ok || u != "kodi" || p != "secret" {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -26,14 +28,17 @@ func newFakeKodi(t *testing.T, players, item string) *httptest.Server {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 		result := map[string]string{
 			"Player.GetActivePlayers": players,
-			"Player.GetItem":          `{"item":` + item + `}`,
-			"Player.GetProperties":    `{"speed":1,"time":{"hours":0,"minutes":10,"seconds":0,"milliseconds":0},"totaltime":{"hours":0,"minutes":24,"seconds":0,"milliseconds":0}}`,
+			"Player.GetItem":          `{"item":` + item() + `}`,
+			"Player.GetProperties":    `{"speed":` + strconv.Itoa(speed) + `,"time":{"hours":0,"minutes":10,"seconds":0,"milliseconds":0},"totaltime":{"hours":0,"minutes":24,"seconds":0,"milliseconds":0}}`,
 		}[req.Method]
 		w.Write([]byte(`{"id":1,"jsonrpc":"2.0","result":` + result + `}`))
 	}))
 	t.Cleanup(s.Close)
 	return s
 }
+
+// fixed is an item that never changes.
+func fixed(item string) func() string { return func() string { return item } }
 
 const (
 	kodiVideoPlayer = `[{"playerid":1,"playertype":"internal","type":"video"}]`
@@ -47,7 +52,7 @@ func withKodi(address, password string) testMod {
 func TestKodiPlayback(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
-		k := newFakeKodi(t, kodiVideoPlayer, kodiEpisode)
+		k := newFakeKodi(t, kodiVideoPlayer, 1, fixed(kodiEpisode))
 		e, d, l := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"))
 		e.Start()
 		eventually(t, "Kodi shown", func() bool { s := e.Status(); return s.Player == "Kodi" && s.NowPlaying != nil })
@@ -64,18 +69,40 @@ func TestKodiPlayback(t *testing.T) {
 	})
 }
 
+const kodiAudioPlayer = `[{"playerid":0,"playertype":"internal","type":"audio"}]`
+
 // A song on a share this computer cannot open is shown with the words Kodi gives: title as the name, the artists
-// and the album under it.
+// and the album under it. A song with no music ending (radio, an add-on) is a song all the same: "Listening to", not
+// looked up as a video.
 func TestKodiSongUsesKodisWords(t *testing.T) {
 	t.Parallel()
+	for _, file := range []string{"smb://nas/music/01 - Track.mp3", "https://radio.example/stream"} {
+		inBubble(t, func(t *testing.T) {
+			k := newFakeKodi(t, kodiAudioPlayer, 1, fixed(`{"type":"song","label":"x","title":"Sample Song","artist":["Artist One","Artist Two"],"album":"Sample Album","file":"`+file+`"}`))
+			e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"))
+			e.Start()
+			eventually(t, file+" shown with Kodi's words", func() bool {
+				a := lastActivity(d)
+				return a != nil && a["type"] == float64(2) && a["name"] == "Sample Song" && a["details"] == "Artist One, Artist Two" && a["state"] == "Sample Album"
+			})
+		})
+	}
+}
+
+// Radio: the address stays, the song changes, and the status follows. (Paused, so that nothing but the song can be what
+// makes the status due again.)
+func TestKodiRadioShowsTheNextSong(t *testing.T) {
+	t.Parallel()
 	inBubble(t, func(t *testing.T) {
-		k := newFakeKodi(t, `[{"playerid":0,"playertype":"internal","type":"audio"}]`,
-			`{"type":"song","label":"x","title":"Sample Song","artist":["Artist One","Artist Two"],"album":"Sample Album","file":"smb://nas/music/01 - Track.mp3"}`)
+		var song atomic.Value
+		song.Store("One")
+		k := newFakeKodi(t, kodiAudioPlayer, 0, func() string {
+			return `{"type":"song","label":"x","title":"Sample Song ` + song.Load().(string) + `","artist":["Sample Artist"],"file":"https://radio.example/stream"}`
+		})
 		e, d, _ := newTestEngine(t, withPort(deadPort(t)), withKodi(k.URL, "secret"))
 		e.Start()
-		eventually(t, "the song shown with Kodi's words", func() bool {
-			a := lastActivity(d)
-			return a != nil && a["type"] == float64(2) && a["name"] == "Sample Song" && a["details"] == "Artist One, Artist Two" && a["state"] == "Sample Album"
-		})
+		eventually(t, "the first song", func() bool { a := lastActivity(d); return a != nil && a["name"] == "Sample Song One" })
+		song.Store("Two")
+		eventually(t, "the next song", func() bool { a := lastActivity(d); return a != nil && a["name"] == "Sample Song Two" })
 	})
 }

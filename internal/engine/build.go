@@ -46,11 +46,12 @@ type built struct {
 }
 
 // buildActivity makes the activity for what plays: titles are parsed and looked up (art may be nil) unless the title
-// is hidden; songs are shown as they are named. at is when the player reported its position: the progress bar is
-// counted from it, not from the moment the lookup is done (a first lookup can take seconds). It touches no engine
-// state but folders, the folder listing kept for folderEpisodeNumbers (nil: none is kept).
+// is hidden; a song is shown with its own tags, else its file name, and is not looked up. at is when the player
+// reported its position: the progress bar is counted from it, not from the moment the lookup is done (a first lookup
+// can take seconds). It touches no engine state but folders, the folder listing kept for folderEpisodeNumbers (nil:
+// none is kept).
 func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, folders *folderNames, at time.Time) built {
-	b := built{music: core.IsAudioFile(info.File)}
+	b := built{music: info.IsSong()}
 	switch {
 	case cfg.HideTitle:
 		// nothing about the file is used: no parsing, no lookups, and no title in the status, the window or the log
@@ -116,7 +117,7 @@ func songOf(info *core.Info) core.Song {
 // streamBar is the stream form's progress text as it is now ("" when the status is not in that form): when it
 // differs from what was sent (barShown), the status is sent again.
 func streamBar(info *core.Info, cfg *core.Config) string {
-	if cfg.StreamTitle != core.StreamAlways || cfg.HideTitle || core.IsAudioFile(info.File) {
+	if cfg.StreamTitle != core.StreamAlways || cfg.HideTitle || info.IsSong() {
 		return ""
 	}
 	return core.StreamProgress(info, cfg)

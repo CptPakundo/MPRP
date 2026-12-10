@@ -121,7 +121,7 @@ func (p *picker) offer(in *core.Info) (wins bool) {
 	if in.File == "" || (in.State != core.StatePlaying && in.State != core.StateSeeking) {
 		return false
 	}
-	if core.IsAudioFile(in.File) {
+	if in.IsSong() {
 		if p.music == nil {
 			p.music = in
 		}
