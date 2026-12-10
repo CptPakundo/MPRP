@@ -43,9 +43,8 @@ version and the maintainer's go-ahead.
      [CONTRIBUTING](../CONTRIBUTING.md#ground-rules)), and check that the commits and the tag name no personal email.
    - Push, `gh pr create --base master`, wait for CI (`gh run watch`) and read the logs to confirm the expected steps
      ran.
-   - **Run `weekly.yml` by hand on the release branch** (`gh workflow run weekly.yml --ref <branch>`) and wait until it is
-     green: only there do macOS, the real players and the real servers run before the tag. Run it again if a later
-     commit touches the program.
+   - **Name the branch `release-X.Y.Z`:** every push to it starts `weekly.yml` by itself, and only there do macOS, the real
+     players and the real servers run before the tag. Wait until it is green.
 3. **Merge, tag and publish** (with the maintainer's go-ahead).
    1. **Wait for the pull request's CI and for `weekly.yml`.** The repository does not require passing checks, so
       `gh pr merge --auto` would merge at once.
@@ -87,28 +86,22 @@ version and the maintainer's go-ahead.
      install it until its next check (up to six hours). Deleting the bad release takes the download away as well. The fix
      ships as the next version number; copies that already updated keep what they have. Both steps are
      outward-facing: only with the maintainer's word.
-   - **`verify` failed after the release was public:** read which check failed. A fault of the check itself (network,
-     rate limit, runner) is followed by `gh run rerun <id> --failed` with the maintainer's word: the re-run starts
-     the `verify` job again, its draft checks only read the release, and its publish step sets the same release
-     public and latest again (not tried yet on an immutable release), so do not re-run after the latest flag was moved
-     away. (`release` is not re-run unless
-     it failed, and it refuses a public release.) A real fault in the release is the case above.
+   - **A failed release run repairs itself where it can:** `retry.yml` starts its failed jobs again, up to five times
+     ([CI workflows](#ci-workflows)). Every job can run twice: `release` puts its files into the draft that is there and
+     refuses a public release, and `verify` only reads, and leaves a release alone that is already public. What is still
+     red after that is a real fault: the case above.
 5. **Repository details.** A release with new features also updates the repository description and topics
    (`gh repo edit --description ... --add-topic ...`) so they name every player and system the program supports.
 
 ### Pitfalls
 - The default branch is `master`, not `main`. Never name a branch like a tag (`v0.9.20`): `git push origin v0.9.20`
   becomes ambiguous; use `release-X.Y.Z`.
-- **A rerun keeps the earlier attempts' logs.** After `gh run rerun`, read the failed attempt with
-  `gh run view <id> --attempt 1 --log` (or `--log-failed`).
-- A release run whose macOS job is cancelled with "not acquired by Runner" built nothing and left no draft:
-  `gh run rerun <id> --failed` is the remedy (with the maintainer's word).
 - GitHub lists each release file's sha256 as `digest` (`gh api repos/OWNER/REPO/releases/tags/vX.Y.Z`), so a file can be
   checked without downloading it. How users check a download: [SECURITY.md](../SECURITY.md#checking-a-download).
 - **The public `verify` stage's update check.** When GitHub's API refuses the previous release's check (rate limit),
   that release falls back to the website, and a release of the former name does not follow the website's redirect
-  after a rename, so it is offered nothing. `verify-release.ps1` tries the check four times, 30 seconds apart; if it
-  still fails, re-run the job later (a release run: with the maintainer's word).
+  after a rename, so it is offered nothing. `verify-release.ps1` tries the check four times, 30 seconds apart, and
+  `retry.yml` runs the job again later.
 - Versions stay `0.9.x`, three-part: the updater compares three numbers.
 
 ## CI workflows
@@ -117,15 +110,18 @@ The workflows are in `.github/workflows/`. Each says at its top when it runs, an
 | Workflow | When | What it does |
 |---|---|---|
 | `ci.yml` | every pull request and each push to it; by hand on any branch | on Linux (with the race detector) and Windows: `go vet`, the tests, the program built as a release is and started for real; `lint`: gofmt, `govulncheck`, `staticcheck` |
-| `weekly.yml` | Mondays; by hand [before every release](#releasing) | all of `ci.yml`; the same on macOS; real players (mpv, VLC, mpv-mpris and Celluloid on Linux, mpv and IINA on macOS); the official Plex, Jellyfin and Emby server images; one known title in every catalog service that needs no key |
+| `weekly.yml` | Mondays; every push to a `release-*` branch; by hand on any other | all of `ci.yml`; the same on macOS; real players (mpv, VLC, mpv-mpris and Celluloid on Linux, mpv and IINA on macOS); the official Plex, Jellyfin and Emby server images; one known title in every catalog service that needs no key |
 | `release.yml` | a version tag | [Releasing](#releasing) |
+| `retry.yml` | a run of one of the others failed | waits (1, 10, 60, 180, then 300 minutes) and starts the failed jobs again |
 
 Their scripts are in `tools/ci`; each says at its top what it does. CI is the only place macOS and Linux run for real,
 so read the logs of `weekly.yml` after a change that touches them.
 
-**When a run fails**, open the failed step's log.
-- A runner or a download failed, not a test (most often a macOS job that never got a machine): press "Re-run failed
-  jobs". A release run publishes, so re-running one needs the maintainer's word.
+**When a run fails**, `retry.yml` starts its failed jobs again by itself, so a machine that never came (most often a Mac) or a
+download that failed needs nobody. If a job fails twice in the same step, open that step's log:
+- A test or the build fails: fix it and push. The new commit ends the retries of the old one. A run that passed only at a
+  later attempt says so on its page; the log of the first one is still there (`gh run view <id> --attempt 1 --log-failed`).
+- A pull request shows no run at all: it conflicts with `master`. Rebase it.
 - `weekly.yml` fails and nothing changed here: a player, a server or a catalog service changed. Treat it like a bug
   report. (IINA's pause check once timed out and passed on a re-run.)
 - `govulncheck` names a fixed Go version: raise the `go` line in `go.mod`. Every workflow reads the version there.

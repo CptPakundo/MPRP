@@ -243,7 +243,12 @@ jobs:
         run: ./tools/ci/verify-release.ps1 -Version $env:VERSION -Stage draft
       - name: Make the release public
         shell: bash
-        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        run: |
+          if [ "$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ]; then
+            echo "an earlier attempt of this job made it public already"
+          else
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
       - name: Check the public release
         shell: pwsh
         run: ./tools/ci/verify-release.ps1 -Version $env:VERSION -Stage public

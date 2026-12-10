@@ -166,9 +166,12 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   the same facts were written twice, in two wordings, for every release, and nothing checked that the second text was
   for the right version.
 - **Live tests and macOS weekly and before a release** (2026-12-10): a pull request runs the tests, the builds and the
-  smoke tests on Linux and Windows; macOS, the real players and the real media servers run every Monday and by hand on
-  the release branch before the tag (`weekly.yml`). *Why:* they are slow, fail most often because a machine or a
-  download did not come, and need only be true when something is released.
+  smoke tests on Linux and Windows; macOS, the real players and the real media servers run every Monday and for every
+  push to a release branch (`weekly.yml`). *Why:* they are slow, fail most often because a machine or a download did
+  not come, and need only be true when something is released.
+- **Building and releasing never wait for a person to press a button** (2026-12-10): `retry.yml` starts the failed jobs
+  of every run again, up to five times over about ten hours, a release run's too. The maintainer's go-ahead for a
+  release covers that. *Why:* GitHub has run out of Macs for hours at a time, and each time somebody had to notice.
 - **A release stays a draft until it checks out**: its files, checksums, build records, a rebuild from the tag that
   must match byte for byte, and then a real self-update from the release before. *Why:* nobody's updater should ever
   see a broken release.
