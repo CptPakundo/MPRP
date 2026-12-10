@@ -112,7 +112,7 @@ What the program leaves out is under [Not goals](roadmap.md#not-goals). Open que
 - **The program is called MPRP, "Media Player Rich Presence"** (2026-11-25), renamed from MPCvibedRPC, everywhere: program,
   repository, release files, data folder, run-at-login entry and `MPRP_*` variables.
   - An install from before moves its data folder and run-at-login entry at its first normal start.
-  - Releases also publish files under the former names, so old copies find them, until `tools/ci/former-names.txt` drops them.
+  - Releases also publish files under the former names, so old copies find them. Releases from 2027-06-01 on no longer do (six months after the rename; [roadmap](roadmap.md#next-up)).
   - Such a copy then renames its own program file to the new name. Shortcuts to the old name need making again.
   - Going back to a version from before the rename starts with default settings and signed out.
 
