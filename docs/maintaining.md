@@ -74,8 +74,8 @@ version and the maintainer's go-ahead.
       the release made public (and latest). Then come the checks that need it public: that it is the latest release,
       and a real self-update from the previous release (from one of the former name: that the updated copy renames its
       file to `MPRP.exe`, about a minute after it started).
-   8. **A draft that fails** stays a draft (nobody's updater sees it): fix, then delete the draft and the tag, or
-      publish it by hand once checked.
+   8. **A draft that fails** stays a draft (nobody's updater sees it). To give it up: cancel a `retry` run that still waits
+      (Actions > retry), delete the tag, then the draft, and fix. (Without its tag no later try can publish anything.)
       Releases are immutable: once public, a release and its tag can no longer be deleted and retagged, so a defect
       found after that means a new version ([why](decisions.md#releases)).
 4. **Read the `verify` job's log** (`gh run view --log`) and report. Nothing needs re-running locally after a release.
@@ -117,8 +117,8 @@ The workflows are in `.github/workflows/`. Each says at its top when it runs, an
 Their scripts are in `tools/ci`; each says at its top what it does. CI is the only place macOS and Linux run for real,
 so read the logs of `weekly.yml` after a change that touches them.
 
-**When a run fails**, `retry.yml` starts its failed jobs again by itself, so a machine that never came (most often a Mac) or a
-download that failed needs nobody. If a job fails twice in the same step, open that step's log:
+**When a run fails**, `retry.yml` starts its failed jobs again by itself, so a machine that never came (most often a Mac), a
+download that failed or a job that hung needs nobody. If a job fails twice in the same step, open that step's log:
 - A test or the build fails: fix it and push. The new commit ends the retries of the old one. A run that passed only at a
   later attempt says so on its page; the log of the first one is still there (`gh run view <id> --attempt 1 --log-failed`).
 - A pull request shows no run at all: it conflicts with `master`. Rebase it.

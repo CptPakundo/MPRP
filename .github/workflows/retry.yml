@@ -1,7 +1,7 @@
 # Nobody has to press "Re-run failed jobs". When a run of another workflow fails, this one waits and starts its failed jobs
-# again: GitHub had no machine (it has run out of Macs for hours), a download failed, a test was unlucky. If they fail
-# again, it waits longer, five times at most, over about ten hours. A real fault fails every time, and the run stays
-# red. A run that somebody cancelled, or whose branch has a newer commit, is left alone.
+# again: GitHub had no machine (it has run out of Macs for hours), a download failed, a job hung, a test was unlucky. If
+# they fail again, it waits longer, five times at most, over about ten hours. A real fault fails every time, and the run
+# stays red. A run that somebody cancelled, or whose branch has a newer commit, is left alone.
 name: retry
 on:
   workflow_run:
@@ -11,20 +11,33 @@ permissions:
   contents: read
 jobs:
   retry:
-    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt <= 5
+    if: contains(fromJSON('["failure", "cancelled"]'), github.event.workflow_run.conclusion) && github.event.workflow_run.run_attempt <= 5
     runs-on: ubuntu-latest
     timeout-minutes: 350
     permissions:
       contents: read
+      checks: read # why a job was cancelled
       actions: write # to start the jobs again
-    steps:
-      - name: Wait, then start the failed jobs again
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+    defaults:
+      run:
         shell: bash
+    steps:
+      - name: Was it cancelled, or did a job hang? # a job that reaches its time limit counts as cancelled too
+        if: github.event.workflow_run.conclusion == 'cancelled'
+        run: |
+          jobs="$(gh api "repos/$GH_REPO/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "cancelled") | .id')"
+          for job in $jobs; do
+            why="$(gh api "repos/$GH_REPO/check-runs/$job/annotations" --jq '.[].message')"
+            if [[ "$why" == *"exceeded the maximum execution time"* ]]; then echo "HUNG=yes" >> "$GITHUB_ENV"; fi
+          done
+      - name: Wait, then start the failed jobs again
+        if: github.event.workflow_run.conclusion == 'failure' || env.HUNG == 'yes'
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          RUN: ${{ github.event.workflow_run.id }}
-          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT: ${{ github.event.workflow_run.event }}
           COMMIT: ${{ github.event.workflow_run.head_sha }}
           FROM: ${{ github.event.workflow_run.head_repository.full_name }} # another one for a fork's pull request
@@ -32,13 +45,14 @@ jobs:
         run: |
           minutes=(1 10 60 180 300)
           sleep "${minutes[ATTEMPT - 1]}m"
-          for try in 1 2 3 4 5; do
-            newest="$(gh api "repos/$FROM/commits/$BRANCH" --jq .sha)" || newest=""
-            # a newer commit has a run of its own, which this one would cancel; a Monday run has no newer one
-            if [ "$EVENT" != schedule ] && [ -n "$newest" ] && [ "$newest" != "$COMMIT" ]; then
-              echo "$BRANCH has a newer commit: not started again"; exit 0
+          for try in 1 2 3 4 5; do # GitHub may not answer at once
+            if attempt="$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .run_attempt)" &&
+              newest="$(gh api "repos/$FROM/commits/$BRANCH" --jq .sha)"; then
+              if [ "$attempt" != "$ATTEMPT" ]; then echo "somebody started it again already"; exit 0; fi
+              # a newer commit has a run of its own, which this one would cancel; a Monday run has no newer one
+              if [ "$EVENT" != schedule ] && [ "$newest" != "$COMMIT" ]; then echo "$BRANCH has a newer commit"; exit 0; fi
+              if gh run rerun "$RUN" --failed; then exit 0; fi
             fi
-            gh run rerun "$RUN" --failed && exit 0
             sleep 60
           done
-          exit 1
+          echo "could not start run $RUN again (was $BRANCH deleted?)"; exit 1

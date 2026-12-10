@@ -48,6 +48,7 @@ jobs:
         with:
           name: unix-${{ matrix.os }}
           path: dist/*
+          overwrite: true # the files of an attempt that failed
 
   release:
     needs: unix
@@ -244,7 +245,8 @@ jobs:
       - name: Make the release public
         shell: bash
         run: |
-          if [ "$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false ]; then
+          draft="$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" = false ]; then
             echo "an earlier attempt of this job made it public already"
           else
             gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
