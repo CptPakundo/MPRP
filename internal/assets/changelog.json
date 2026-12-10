@@ -1,9 +1,10 @@
 [
   {"version": "0.9.70", "date": "2026-12-10", "items": [
-    "🎬 Words like EXTENDED or UNCUT no longer hide a year or an episode.",
-    "🧹 Website names and ads are cleaned out of titles.",
-    "🎵 Songs show their title, artist and album.",
+    "🎬 Cleaner titles: ads go, and EXTENDED or UNCUT no longer hides the year.",
+    "🎵 Songs show their title, artist and album. You can turn songs off.",
     "🙈 Never show these files now also checks a song's title, artist and album.",
+    "🪟 The settings window is shorter and says when nothing is shown yet.",
+    "🗑️ Jikan is gone, because its public service closed.",
     "🔒 Fixed: a Kodi on another device could make MPRP open a folder on this PC."
   ]},
   {"version": "0.9.61", "date": "2026-12-10", "items": [

@@ -103,11 +103,11 @@ const MPRP_LINES = (() => {
   const OS_TEXT = {
     darwin: {
       players: 'IINA, mpv, VLC, MPC-QT or Kodi', here: 'this Mac', autoStart: 'Start at login', copyKey: 'Cmd+C',
-      help: '<b>No player found.</b> Open your player and play something. IINA, mpv and VLC need this button once.',
+      help: '<b>No player found.</b> Open your player and play something. IINA, mpv and VLC need this button once. For Kodi, see the Players tab.',
     },
     linux: {
       players: 'VLC, mpv, Celluloid, Haruna, SMPlayer, MPC-QT, Kodi or another video player', here: 'this computer', autoStart: 'Start at login', copyKey: 'Ctrl+C',
-      help: '<b>No player found.</b> Open your video player and play something. VLC, Celluloid and Haruna need no setup; mpv needs this button once.',
+      help: '<b>No player found.</b> Open your video player and play something. VLC, Celluloid and Haruna need no setup; mpv needs this button once. For Kodi, see the Players tab.',
     },
   };
   const osText = () => (model && model.os !== 'windows' ? OS_TEXT[model.os === 'darwin' ? 'darwin' : 'linux'] : null);
@@ -296,7 +296,7 @@ const MPRP_LINES = (() => {
       const d = el('section', { className: 'panel dyn', id: 'p-' + sec.id });
       let group = null;
       const newGroup = (title) => { if (title) d.append(el('h3', { className: 'grp', textContent: title })); group = el('div', { className: 'group' }); d.append(group); };
-      // a group that starts closed: reading, not settings
+      // a group that starts closed
       const newFold = (title) => { group = el('details', { className: 'group fold' }, el('summary', { textContent: title })); d.append(group); };
       for (const f of sec.fields) {
         if (f.type === 'fold') { newFold(f.label); continue; }
@@ -822,7 +822,7 @@ const MPRP_LINES = (() => {
   // every computer outside this one the program asked since it started: host, how often, when last (never what for)
   function connsBox() {
     return el('div', { className: 'field' },
-      help('Every address outside this computer that was asked since the program started. Never what it asked.'),
+      help('Every address outside this computer that was asked since the program started, but not what was asked.'),
       el('ul', { className: 'help leaves', id: 'conns' }, el('li', { textContent: 'None yet.' })));
   }
   function ago(ms) {
