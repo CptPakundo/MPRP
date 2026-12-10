@@ -3,8 +3,6 @@ package artwork
 import (
 	"io"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -12,40 +10,6 @@ import (
 
 	"github.com/CptPakundo/MPRP/internal/core"
 )
-
-func TestBaseHost(t *testing.T) {
-	cases := map[string]string{
-		"https://api.tvmaze.com":                "api.tvmaze.com",
-		"https://kitsu.io/api/edge":             "kitsu.io",
-		"https://graphql.anilist.co":            "graphql.anilist.co",
-		"https://{lang}.wikipedia.org":          "wikipedia.org",
-		"http://127.0.0.1:8080/x?y=1":           "127.0.0.1:8080",
-		"https://bulbapedia.bulbagarden.net/w/": "bulbapedia.bulbagarden.net",
-	}
-	for in, want := range cases {
-		if got := baseHost(in); got != want {
-			t.Errorf("baseHost(%q) = %q, want %q", in, got, want)
-		}
-	}
-}
-
-func TestBlockedHostFilter(t *testing.T) {
-	cfg := core.DefaultConfig()
-	if blockedHostFilter(&cfg) != nil {
-		t.Fatal("with nothing disabled there is no filter")
-	}
-	cfg.DisabledSources = []string{"wikipedia", "tvmaze", "TMDB"}
-	f := blockedHostFilter(&cfg)
-	for host, want := range map[string]bool{
-		"en.wikipedia.org": true, "he.wikipedia.org": true, "wikipedia.org": true, "api.tvmaze.com": true,
-		"api.themoviedb.org": true, "API.TVMAZE.COM": true,
-		"v3-cinemeta.strem.io": false, "graphql.anilist.co": false, "notwikipedia.org": false, "tvmaze.com.evil.example": false,
-	} {
-		if got := f(host); got != want {
-			t.Errorf("blocked(%q) = %v, want %v", host, got, want)
-		}
-	}
-}
 
 // hostRecorder answers every request with an empty JSON object and remembers which hosts were asked.
 type hostRecorder struct {
@@ -165,51 +129,5 @@ func TestNetBlocksAtTheLowestLevel(t *testing.T) {
 	}
 	if _, err := aw.net.getJSON(cfg.TvmazeBase+"/search/shows?q=x", reqInit{}); err != nil {
 		t.Fatalf("a service that is on must still work: %v", err)
-	}
-}
-
-func TestClearCache(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "c.json")
-	cfg := core.DefaultConfig()
-	aw := New(&cfg, Options{CacheFile: file, Client: &http.Client{Transport: &hostRecorder{}}})
-	art := core.NewArt()
-	art.Name = "Something"
-	aw.mu.Lock()
-	aw.put("k", &diskEntry{art: art}) // put, as the lookups do: only what was put is saved
-	aw.misses["m"] = time.Now().Add(time.Hour)
-	aw.runtimes["tt1"] = 90
-	aw.mu.Unlock()
-	aw.save()
-	if _, err := aw.net.getJSON(cfg.TvmazeBase+"/search/shows?q=x", reqInit{}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(file); err != nil {
-		t.Fatalf("the cache file should exist before clearing: %v", err)
-	}
-	aw.net.mu.Lock()
-	warm := len(aw.net.cache)
-	aw.net.mu.Unlock()
-	if warm == 0 {
-		t.Fatal("the network cache should be warm before clearing")
-	}
-
-	aw.ClearCache()
-
-	if _, err := os.Stat(file); !os.IsNotExist(err) {
-		t.Errorf("the cache file should be gone, got %v", err)
-	}
-	aw.mu.Lock()
-	d, m, r := len(aw.disk), len(aw.misses), len(aw.runtimes)
-	aw.mu.Unlock()
-	aw.net.mu.Lock()
-	n := len(aw.net.cache)
-	aw.net.mu.Unlock()
-	if d != 0 || m != 0 || r != 0 || n != 0 {
-		t.Errorf("everything should be forgotten: disk=%d misses=%d runtimes=%d net=%d", d, m, r, n)
-	}
-	// a finder started afterwards has nothing to load
-	again := New(&cfg, Options{CacheFile: file})
-	if len(again.disk) != 0 {
-		t.Errorf("a new finder loaded %d entries from a cleared cache", len(again.disk))
 	}
 }

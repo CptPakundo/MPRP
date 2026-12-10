@@ -56,7 +56,7 @@ func socketPaths(address string) []string {
 		}
 		for _, kv := range strings.Split(params, ",") {
 			k, v, _ := strings.Cut(kv, "=")
-			if plain, err := url.PathUnescape(v); err == nil {
+			if plain, err := url.PathUnescape(v); err == nil { // a broken %xx: the value stays as it is
 				v = plain
 			}
 			switch k {

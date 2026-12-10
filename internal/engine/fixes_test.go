@@ -48,6 +48,10 @@ func TestBuildWithAFix(t *testing.T) {
 	if b = buildActivity(info, &cfg, art, nil, time.Now()); b.match != nil {
 		t.Errorf("a hidden title has nothing to fix: %+v", b.match)
 	}
+	info.File = "sample song.mp3"
+	if b = buildActivity(info, &cfg, art, nil, time.Now()); b.activity.Details != "Listening to music" || b.display != "Music (title hidden)" {
+		t.Errorf("a hidden song is named: %+v, %q", b.activity, b.display)
+	}
 }
 
 func TestDiscNamesItself(t *testing.T) {

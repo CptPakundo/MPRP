@@ -138,7 +138,7 @@ func (c *fixCount) add(now time.Time) bool {
 }
 
 // iconKeeper gives the program's identity and icon to every taskbar window of a browser process that uses the
-// window profile, and keeps the icon on it. Its functions are Windows' (tests give fakes): visible and inspect read a
+// window profile, and keeps the icon on it. Its functions are Windows': visible and inspect read a
 // window, ours tells whether a process uses the profile, name gives a window the identity and icons (false: the
 // identity was refused), check sets the icons again where the window has others, iconsLoaded tells whether the
 // program's icons could be read, hook and unhook follow one process's WinEvents, listen and unlisten register and

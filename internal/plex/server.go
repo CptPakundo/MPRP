@@ -37,11 +37,7 @@ func (w *Watcher) server(ctx context.Context) (Server, string, error) {
 
 // find looks up the server on plex.tv: its addresses, whether the user owns it, and the token for it.
 func (w *Watcher) find(ctx context.Context) (Server, error) {
-	wait := lookupTimeout
-	if w.limits.lookup > 0 {
-		wait = w.limits.lookup
-	}
-	lctx, cancel := context.WithTimeout(ctx, wait)
+	lctx, cancel := context.WithTimeout(ctx, lookupTimeout)
 	defer cancel()
 	list, err := w.Client.Servers(lctx, w.Token)
 	if err != nil {

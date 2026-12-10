@@ -15,7 +15,6 @@ type folderNames struct {
 	dir, file string
 	mod       time.Time
 	names     []string
-	reads     int // how often a folder was read (tests)
 
 	// the name of a disc played from a drive's root (disc.go), with its root and when it was read
 	discRoot, disc string
@@ -31,7 +30,6 @@ func (f *folderNames) list(dir, file string) []string {
 	defer f.mu.Unlock()
 	st, err := os.Stat(dir)
 	if err != nil {
-		f.reads++
 		f.dir, f.file, f.names = "", "", nil // without the folder's change time nothing is kept
 		return readNames(dir)
 	}
@@ -39,7 +37,6 @@ func (f *folderNames) list(dir, file string) []string {
 		return f.names
 	}
 	// the change time was read first: a folder that changes while it is read is read again the next time
-	f.reads++
 	f.dir, f.file, f.mod, f.names = dir, file, st.ModTime(), readNames(dir)
 	return f.names
 }

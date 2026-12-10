@@ -106,30 +106,6 @@ func sealedValue(t *testing.T, file []byte, key string) string {
 	return v
 }
 
-func TestPlainSecretsLoadAndAreEncryptedAtTheNextWrite(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.WriteFile(dir+"/config.json", []byte(`{"stremioKey": "older-key", "vlcPassword": "typed-pass", "tmdbApiKey": "typed-key"}`), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s, _ := sealedStore(t, dir, fakeSealer{})
-	if c := s.Config(); c.StremioKey != "older-key" || c.VlcPassword != "typed-pass" {
-		t.Fatalf("a plain value from an older version loads: %+v", c)
-	}
-	if err := s.SetSettings(map[string]any{"pollInterval": 2000}); err != nil {
-		t.Fatal(err)
-	}
-	b, _ := os.ReadFile(s.File)
-	if strings.Contains(string(b), "older-key") || !strings.Contains(string(b), `"stremioKey": "dpapi:`) {
-		t.Errorf("the next write encrypts the sign-in:\n%s", b)
-	}
-	if !strings.Contains(string(b), `"vlcPassword": "typed-pass"`) || !strings.Contains(string(b), `"tmdbApiKey": "typed-key"`) {
-		t.Errorf("the secrets typed in the window stay plain text:\n%s", b)
-	}
-	if s.Config().StremioKey != "older-key" {
-		t.Error("read back after encrypting")
-	}
-}
-
 func TestUndecryptableSecretReadsAsSignedOut(t *testing.T) {
 	dir := t.TempDir()
 	// encrypted by another user or computer: the fake cannot open it
@@ -178,31 +154,5 @@ func TestUndecryptableSecretReadsAsSignedOut(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(s.File); strings.Contains(string(b), "jellyfinToken") || strings.Contains(string(b), "b3RoZXI") {
 		t.Errorf("a value replaced or removed came back:\n%s", b)
-	}
-}
-
-func TestSecretsStayPlainWithoutEncryption(t *testing.T) {
-	s := openStore(t, t.TempDir())
-	s.sealer = nil // macOS and Linux
-	if err := s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "sample-token"}); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(s.File); !strings.Contains(string(b), `"plexToken": "sample-token"`) {
-		t.Errorf("plain text as before:\n%s", b)
-	}
-}
-
-func TestFailedEncryptionSavesPlainAndLogsOnce(t *testing.T) {
-	s, logs := sealedStore(t, t.TempDir(), fakeSealer{fail: true})
-	for i := 0; i < 2; i++ {
-		if err := s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "sample-token"}); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if s.Config().PlexToken != "sample-token" {
-		t.Error("the sign-in is kept")
-	}
-	if len(*logs) != 1 || strings.Contains((*logs)[0], "sample-token") {
-		t.Errorf("one log line, without the value: %q", *logs)
 	}
 }

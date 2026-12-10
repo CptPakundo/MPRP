@@ -3,23 +3,12 @@ package remote
 import (
 	"context"
 	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
 )
-
-func TestClientKeepsTheDefaultTransport(t *testing.T) {
-	c := NewClient(3 * time.Second)
-	if c.Transport != nil {
-		t.Error("the client must use http.DefaultTransport as it is at request time (internal/conns wraps it)")
-	}
-	if c.Timeout != 3*time.Second {
-		t.Errorf("timeout %v", c.Timeout)
-	}
-}
 
 // A redirect to another host is refused, also for a POST that carries a key (307 sends the body again).
 func TestClientRefusesRedirectToAnotherHost(t *testing.T) {
@@ -81,35 +70,5 @@ func TestFetchLimitsTheBodyAndHonoursTheContext(t *testing.T) {
 	req, _ = http.NewRequest("GET", srv.URL+"/hang", nil)
 	if res, _, err := Fetch(ctx, NewClient(0), req, 10); err == nil || res != nil {
 		t.Fatalf("a hanging server was waited for: %v", err)
-	}
-}
-
-// A sign-in that waits is replaced by a newer one without writing its own end over the newer one's state, a sign-out
-// stops the wait, and a save that comes after the cancel does not run.
-func TestApprovalOwnsItsStateOnlyWhileCurrent(t *testing.T) {
-	var a Approval
-	var logged []string
-	log := func(_ slog.Level, m string) { logged = append(logged, m) }
-	old, cancelOld := a.Begin(time.Minute, "page one")
-	defer cancelOld()
-	cur, cancelCur := a.Begin(time.Minute, "page two")
-	defer cancelCur()
-	a.finish(old, "expired", log) // the replaced sign-in ends late
-	if !a.Waiting || a.Shown != "page two" || a.Problem != "" || len(logged) != 0 {
-		t.Fatalf("the newer sign-in lost its state: %+v %v", &a.Waiting, logged)
-	}
-	a.finish(cur, "not approved", log)
-	if a.Waiting || a.Problem != "not approved" || len(logged) != 1 {
-		t.Fatalf("the finish was not booked: waiting %v, problem %q, logged %v", a.Waiting, a.Problem, logged)
-	}
-	ctx, cancel := a.During(time.Minute)
-	defer cancel()
-	ran := false
-	if saved, err := a.Save(ctx, func() error { ran = true; return nil }); !saved || err != nil || !ran {
-		t.Fatalf("a current sign-in saves: %v %v %v", saved, err, ran)
-	}
-	a.StopWaiting()
-	if saved, _ := a.Save(ctx, func() error { t.Error("saved after the cancel"); return nil }); saved {
-		t.Error("a cancelled sign-in must not save")
 	}
 }

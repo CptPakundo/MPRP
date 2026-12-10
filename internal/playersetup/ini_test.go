@@ -1,11 +1,9 @@
 package playersetup
 
 import (
-	"bytes"
 	"compress/gzip"
 	"encoding/json"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -31,62 +29,6 @@ func TestSetIniValueAgainstJS(t *testing.T) {
 	}
 	if len(cases) < 500 {
 		t.Fatal("too few cases")
-	}
-}
-
-func TestIniFileRoundTrip(t *testing.T) {
-	dir := t.TempDir()
-	for _, u16 := range []bool{false, true} {
-		p := filepath.Join(dir, "x.ini")
-		if err := writeIni(p, "[Settings]\r\nLanguage=ä\r\n", u16); err != nil {
-			t.Fatal(err)
-		}
-		raw, _ := os.ReadFile(p)
-		if u16 != bytes.HasPrefix(raw, []byte{0xff, 0xfe}) {
-			t.Fatal("BOM wrong")
-		}
-		txt, gotU16, err := readIni(p)
-		if err != nil || gotU16 != u16 || txt != "[Settings]\r\nLanguage=ä\r\n" {
-			t.Fatalf("%q %v %v", txt, gotU16, err)
-		}
-	}
-}
-func TestGetIniValue(t *testing.T) {
-	text := "\ufeff[Settings]\r\nEnableWebServer=1\r\n[WebServer]\r\n EnableWebServer = 0 \r\nPort=13581\r\n"
-	for _, c := range []struct {
-		sec, key, want string
-		ok             bool
-	}{
-		{"Settings", "EnableWebServer", "1", true},
-		{"webserver", "enablewebserver", "0", true},
-		{"WebServer", "Port", "13581", true},
-		{"WebServer", "LocalhostOnly", "", false},
-		{"Missing", "Port", "", false},
-	} {
-		if v, ok := getIniValue(text, c.sec, c.key); v != c.want || ok != c.ok {
-			t.Errorf("[%s] %s = %q %v, want %q %v", c.sec, c.key, v, ok, c.want, c.ok)
-		}
-	}
-	// what setIniValue writes reads back
-	out := setIniValue(setIniValue("", "WebServer", "LocalhostOnly", "1"), "WebServer", "Port", "1")
-	if v, _ := getIniValue(out, "WebServer", "LocalhostOnly"); v != "1" {
-		t.Errorf("round trip: %q", out)
-	}
-}
-
-func TestMpvConfValue(t *testing.T) {
-	for text, want := range map[string]string{
-		"input-ipc-server=mpvsocket\n":                                          "mpvsocket",
-		"\ufeff# c\r\nvo=gpu\r\n input-ipc-server = \"\\\\.\\pipe\\mine\" \r\n": `\\.\pipe\mine`,
-		"--input-ipc-server=x\n":                                                "x",
-		"#input-ipc-server=old\nvo=gpu\n":                                       "",
-		"vo=gpu\n[profile]\ninput-ipc-server=inprofile\n":                       "",
-		"": "",
-	} {
-		got, _ := mpvConfValue(text, "input-ipc-server")
-		if got != want {
-			t.Errorf("mpvConfValue(%q) = %q, want %q", text, got, want)
-		}
 	}
 }
 

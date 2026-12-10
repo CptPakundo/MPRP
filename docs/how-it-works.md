@@ -386,7 +386,7 @@ Everything below has only run against fakes, or not at all. Anyone with the setu
   display scaling.
 - The **update notices on Linux and macOS**: a real desktop's notification service (GNOME, KDE Plasma, dunst), its
   click and how it shows the logo, and the macOS notification centre for the ad-hoc signed app (its permission prompt and click). The D-Bus
-  messages are tested against a fake bus; the macOS code is only compiled on CI.
+  messages are tested only for their encoding; the macOS code is only compiled on CI.
 - **Copy diagnostics** in a normal browser window (not the `--app=` window).
 - **Start with Windows** after it was switched off in Task Manager's Startup list.
 - **An install from before the rename** on a real system: its data folder moved (or copied while a file is held),

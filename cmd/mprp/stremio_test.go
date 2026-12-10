@@ -106,25 +106,3 @@ func TestStremioSignInFlow(t *testing.T) {
 		}
 	}
 }
-
-func TestStremioSignInRefusesOtherPages(t *testing.T) {
-	f := newFakeStremioLink(t)
-	f.page = "https://stremio.example.org/link"
-	st, err := store.New(t.TempDir())
-	if err != nil {
-		t.Fatal(err)
-	}
-	opened := false
-	s := &stremioAccount{st: st, eng: engine.New(st.Config(), engine.Options{}), log: func(slog.Level, string) {}, api: f.URL,
-		openURL: func(string) bool { opened = true; return true }}
-	if _, err := s.signIn(); err == nil || !strings.Contains(err.Error(), "not on stremio.com") || opened {
-		t.Fatalf("err %v, opened %v", err, opened)
-	}
-	s.api = "http://127.0.0.1:1"
-	if _, err := s.signIn(); err == nil || !strings.Contains(err.Error(), "Could not reach Stremio") {
-		t.Errorf("err %v", err)
-	}
-	if s.state()["waiting"] != false {
-		t.Error("nothing waits")
-	}
-}

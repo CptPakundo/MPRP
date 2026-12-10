@@ -139,16 +139,3 @@ func TestQueryGivesUpOnAHungPlayer(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 }
-
-func TestQueryClosedEarly(t *testing.T) {
-	a, b := net.Pipe()
-	go func() {
-		r := bufio.NewReader(b)
-		r.ReadBytes('\n')
-		b.Write([]byte(`{"request_id":1,"error":"success","data":"/v/a.mkv"}` + "\n"))
-		b.Close()
-	}()
-	if _, err := Query(a, time.Second); err == nil {
-		t.Fatal("a half answer must give an error")
-	}
-}

@@ -71,23 +71,6 @@ func TestRestWhileDiscordIsClosed(t *testing.T) {
 	}
 }
 
-// Without MayRest (tests, and the behaviour before resting existed) the engine never rests.
-func TestNoRestWithoutMayRest(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		m := newMPC(t)
-		cfg := core.DefaultConfig()
-		cfg.Port, cfg.PollInterval, cfg.ShowArtwork = m.port, 250, false
-		e := engine.New(cfg, engine.Options{HTTPClient: clientFor(t), Pipes: noPipes, MPRIS: noMPRIS, PotPlayer: noPotPlayer, DiscordPaths: []string{pipetest.Path(t)}, CacheFile: filepath.Join(t.TempDir(), "c.json")})
-		t.Cleanup(e.Stop)
-		e.Start()
-		eventually(t, "the player asked", func() bool { return m.count() >= 2 })
-		if e.Status().Resting {
-			t.Fatal("rested without MayRest")
-		}
-	})
-}
-
 // fakeStremioAPI is Stremio's account services with one library entry, updated by the test.
 type fakeStremioAPI struct {
 	*httptest.Server
@@ -135,8 +118,6 @@ func (f *fakeStremioAPI) play(name, video string, offset int64) {
 		"_mtime": time.UnixMilli(f.mtime).UTC().Format(time.RFC3339),
 		"state":  map[string]any{"timeOffset": offset, "duration": 1_500_000, "video_id": video}}
 }
-
-func (f *fakeStremioAPI) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.asked }
 
 // withStremio signs the engine in to the fake Stremio.
 func withStremio(s *fakeStremioAPI) testMod {

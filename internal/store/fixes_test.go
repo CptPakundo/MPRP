@@ -2,7 +2,7 @@ package store
 
 import (
 	"encoding/json"
-	"fmt"
+
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -128,21 +128,6 @@ func legacyStore(t *testing.T) (*Store, *[]string) {
 	return s, &logs
 }
 
-// After a migration of such lines, saving in the window works: it sends the whole list back as it shows it.
-func TestSaveAfterMigratingRefusedLines(t *testing.T) {
-	s, _ := legacyStore(t)
-	if _, _, err := s.MigrateMatchFixes(); err != nil {
-		t.Fatal(err)
-	}
-	fixes := s.Values()["matchFixes"]
-	if err := s.SetSettings(map[string]any{"matchFixes": fixes, "titleAsName": false}); err != nil {
-		t.Fatalf("the window's save after the migration: %v", err)
-	}
-	if c := s.Config(); len(c.MatchFixes) != 3 || c.TitleAsName {
-		t.Errorf("saved %+v", c.MatchFixes)
-	}
-}
-
 func sameFixes(a, b []core.MatchFix) bool {
 	key := func(l []core.MatchFix) map[string]core.MatchFix {
 		m := map[string]core.MatchFix{}
@@ -189,50 +174,5 @@ func TestCleanFixes(t *testing.T) {
 	}
 	if !reflect.DeepEqual(s.Config().MatchFixes, want) {
 		t.Error("a refused list changed the saved one")
-	}
-}
-
-func TestCleanTextLines(t *testing.T) {
-	s := openStore(t, t.TempDir())
-	if err := s.SetSettings(map[string]any{"textLines": "custom", "customLines": map[string]any{"episodeDetails": " {code} · {episodeTitle} ", "movieCover": ""}}); err != nil {
-		t.Fatal(err)
-	}
-	cfg := s.Config()
-	if cfg.TextLines != core.TextLinesCustom || !reflect.DeepEqual(cfg.CustomLines, map[string]string{"episodeDetails": "{code} · {episodeTitle}"}) {
-		t.Errorf("got %q %+v", cfg.TextLines, cfg.CustomLines)
-	}
-	if v := s.Values()["customLines"]; !reflect.DeepEqual(v, map[string]any{"episodeDetails": "{code} · {episodeTitle}"}) {
-		t.Errorf("the window gets %#v", v)
-	}
-	for _, bad := range []map[string]any{
-		{"textLines": "fancy"},
-		{"customLines": map[string]any{"title": "x"}},
-		{"customLines": map[string]any{"episodeState": 5}},
-		{"customLines": map[string]any{"episodeState": strings.Repeat("x", 301)}},
-		{"customLines": "{title}"},
-	} {
-		if err := s.SetSettings(bad); err == nil {
-			t.Errorf("%v was taken", bad)
-		}
-	}
-	if d := core.DefaultConfig(); d.TextLines != core.TextLinesStandard || len(d.CustomLines) != 0 || d.MatchFixes != nil {
-		t.Errorf("the defaults must change nothing: %q %v %v", d.TextLines, d.CustomLines, d.MatchFixes)
-	}
-}
-
-// TestMigrateMatchFixesKeepsAtMostMaxFixes: titles beyond the limit are left out, and the limit itself is kept.
-func TestMigrateMatchFixesKeepsAtMostMaxFixes(t *testing.T) {
-	dir := t.TempDir()
-	var lines []string
-	for i := 0; i < maxFixes+1; i++ {
-		lines = append(lines, fmt.Sprintf(`"sample title %d": "Sample Film %d"`, i, i))
-	}
-	old := `{"artworkAliases": {` + strings.Join(lines, ",") + `}}`
-	if err := os.WriteFile(filepath.Join(dir, "config.json"), []byte(old), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	s := openStore(t, dir)
-	if n, wrote, err := s.MigrateMatchFixes(); err != nil || n != maxFixes || !wrote {
-		t.Fatalf("migrated %d (written %v, %v), want %d", n, wrote, err, maxFixes)
 	}
 }

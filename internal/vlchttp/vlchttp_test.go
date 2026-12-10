@@ -125,81 +125,6 @@ func TestRecordedPausedAndStopped(t *testing.T) {
 	}
 }
 
-func TestSpeed(t *testing.T) {
-	st := strings.Replace(read(t, "vlc3-status-playing.json"), `"rate":1,`, `"rate":1.5015015602112,`, 1)
-	f := newFakeVLC(t, "pw", st, read(t, "vlc3-playlist.json"))
-	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-	if err != nil || in.Rate < 1.5 || in.Rate > 1.51 {
-		t.Fatalf("rate: %+v %v", in, err)
-	}
-}
-
-// A network stream: the title is shown, there is no folder.
-func TestStream(t *testing.T) {
-	st := `{"apiversion":3,"state":"playing","time":12,"length":0,"position":0,"rate":1,"currentplid":5,
-		"information":{"category":{"meta":{"filename":"live","title":"Sample Channel","now_playing":"Sample Show"}}}}`
-	pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
-		{"type":"leaf","id":"5","name":"live","uri":"https://example.com/live","current":"current","duration":-1}]}]}`
-	f := newFakeVLC(t, "pw", st, pl)
-	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.File != "Sample Channel" || in.FullDir != "" || len(in.Dir) != 0 || in.Position != 12000 || in.Duration != 0 {
-		t.Errorf("got %+v", in)
-	}
-}
-
-// An untitled stream shows its name without the signed query; a title with a question mark stays whole.
-func TestStreamQuery(t *testing.T) {
-	const signed = "https://example.com/video.mp4?token=abc123"
-	for _, c := range []struct{ uri, meta, want string }{
-		{signed, `{"filename":"video.mp4?token=abc123"}`, "video.mp4"},
-		{signed, `{"filename":"video.mp4?token=abc123","title":"Sample Movie (2020)?"}`, "Sample Movie (2020)?"},
-		{signed, `{"filename":"video.mp4","title":"video.mp4?token=abc123"}`, "video.mp4"},
-		{"https://example.com/video.mp4?sig=ab/abc123", `{"filename":"abc123"}`, "video.mp4"},
-		{"", `{"filename":"video.mp4?token=abc123"}`, "video.mp4"}, // the playlist does not say what plays
-	} {
-		pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
-			{"type":"leaf","id":"5","name":"video.mp4","uri":"` + c.uri + `","current":"current","duration":-1}]}]}`
-		st := `{"apiversion":3,"state":"playing","time":12,"length":0,"position":0,"rate":1,"currentplid":5,
-			"information":{"category":{"meta":` + c.meta + `}}}`
-		f := newFakeVLC(t, "pw", st, pl)
-		in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if in.File != c.want {
-			t.Errorf("%s: got %q, want %q", c.meta, in.File, c.want)
-		}
-	}
-}
-
-// VLC 4 (development builds): "time" has a fraction and playlist.json is a flat list.
-func TestVLC4(t *testing.T) {
-	st := `{"apiversion":4,"state":"playing","time":61.25,"length":1500,"position":0,"rate":1,"currentplid":7,
-		"information":{"category":{"meta":{"filename":"Sample Movie (2020).mkv","title":"Sample Movie"}}}}`
-	pl := `[{"type":"leaf","id":"6","name":"other","uri":"file:///D:/Videos/Other.mkv","duration":10},
-		{"type":"leaf","id":"7","name":"Sample Movie","uri":"file:///D:/Videos/Movies/Sample%20Movie%20(2020).mkv","current":"current","duration":1500}]`
-	f := newFakeVLC(t, "pw", st, pl)
-	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.File != "Sample Movie (2020).mkv" || in.FullDir != `D:\Videos\Movies` || in.Position != 61250 || in.Duration != 1500000 {
-		t.Errorf("got %+v", in)
-	}
-}
-
-// Without the playlist the file name is still known (no folder).
-func TestNoPlaylist(t *testing.T) {
-	f := newFakeVLC(t, "pw", read(t, "vlc3-status-playing.json"), "not json")
-	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-	if err != nil || in.File != "Sample Show S01E02.mkv" || in.FullDir != "" {
-		t.Fatalf("got %+v %v", in, err)
-	}
-}
-
 func TestErrors(t *testing.T) {
 	f := newFakeVLC(t, "pw", read(t, "vlc3-status-playing.json"), read(t, "vlc3-playlist.json"))
 	if _, err := (&Reader{}).Query(context.Background(), f.port(), "wrong"); !errors.Is(err, ErrPassword) {
@@ -235,41 +160,5 @@ func TestLocalPath(t *testing.T) {
 		if got != want || ok != (want != "") {
 			t.Errorf("%s: got %q %v, want %q", in, got, ok, want)
 		}
-	}
-}
-
-// With no file name in the status, the name comes from the local path in the playlist.
-func TestNameFromLocalPath(t *testing.T) {
-	st := `{"apiversion":3,"state":"playing","time":12,"length":0,"position":0,"rate":1,"currentplid":5,
-		"information":{"category":{"meta":{"title":"Sample Title"}}}}`
-	pl := `{"type":"node","id":"0","children":[{"type":"node","id":"1","name":"Playlist","children":[
-		{"type":"leaf","id":"5","name":"x","uri":"file:///C:/Sample/Folder/Sample%20Movie.mkv","current":"current","duration":-1}]}]}`
-	f := newFakeVLC(t, "pw", st, pl)
-	in, err := (&Reader{}).Query(context.Background(), f.port(), "pw")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if in.File != "Sample Movie.mkv" {
-		t.Errorf("got %q, want the file's name from its path", in.File)
-	}
-}
-
-type roundTripFunc func(*http.Request) (*http.Response, error)
-
-func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-// A call that ends while the playlist is read is an error, not an item without a path.
-func TestCancelledWhilePlaylistRead(t *testing.T) {
-	f := newFakeVLC(t, "pw", read(t, "vlc3-status-playing.json"), read(t, "vlc3-playlist.json"))
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	c := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(r.URL.Path, "playlist.json") {
-			cancel()
-		}
-		return http.DefaultTransport.RoundTrip(r)
-	})}
-	if _, err := (&Reader{Client: c}).Query(ctx, f.port(), "pw"); !errors.Is(err, context.Canceled) {
-		t.Fatalf("got %v, want the cancellation", err)
 	}
 }

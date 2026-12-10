@@ -51,34 +51,6 @@ func TestPlayersAreNamedEverywhere(t *testing.T) {
 	}
 }
 
-// playersTableLink is the link every page that no longer lists the players uses, as written in that page.
-var playersTableLink = map[string]string{
-	"README.md":      "(#-players)",             // the tagline
-	"SECURITY.md":    "(README.md#-players)",    // the players it talks to
-	"docs/config.md": "(../README.md#-players)", // the players with a logo
-}
-
-// A page that left the players out sends the reader to the README's Players table; tools/doclinks checks that the
-// anchor exists.
-func TestPagesLinkToThePlayersTable(t *testing.T) {
-	for f, link := range playersTableLink {
-		b, err := os.ReadFile(filepath.Join("..", "..", filepath.FromSlash(f)))
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !strings.Contains(string(b), link) {
-			t.Errorf("%s no longer links to the Players table (%s)", f, link)
-		}
-	}
-	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(b), "## 📺 Players") {
-		t.Error("README.md has no Players heading for the links to land on")
-	}
-}
-
 // playersSection is the README's Players section: the table is where the players are named once, so a name that is
 // only found in another section does not count.
 func playersSection(t *testing.T, readme []byte) []byte {

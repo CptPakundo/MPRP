@@ -81,7 +81,7 @@ func ToLower(s string) string {
 }
 
 // Compose puts back together what StripAccents took apart besides accents: Korean syllables, Japanese letters with a
-// voicing mark and the like (s.normalize("NFC") for text without accents).
+// voicing mark and the like. It does only that, so give it what StripAccents returned.
 func Compose(s string) string {
 	if isASCII(s) {
 		return s

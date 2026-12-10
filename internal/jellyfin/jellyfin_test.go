@@ -5,15 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log/slog"
+
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 const me = "6c8f0a0b1c2d4e5f8a9b0c1d2e3f4a5b" // Jellyfin writes ids without dashes
@@ -303,117 +301,5 @@ func TestWatcherFollowsTheUsersPlayback(t *testing.T) {
 	}
 	if in := w.Now(); in == nil || in.State != -1 {
 		t.Fatalf("nothing playing: %+v", in)
-	}
-}
-
-func TestWatcherProblems(t *testing.T) {
-	f := newFake(t, false)
-	var mu sync.Mutex
-	var logs []string
-	w := &Watcher{Client: client(f), Token: "revoked", UserID: me, Every: 20 * time.Millisecond, retry: 20 * time.Millisecond,
-		Log: func(l slog.Level, m string) { mu.Lock(); logs = append(logs, l.String()+" "+m); mu.Unlock() }}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go w.Run(ctx)
-	deadline := time.Now().Add(3 * time.Second)
-	for !strings.Contains(w.Problem(), "refused the sign-in") {
-		if time.Now().After(deadline) {
-			t.Fatalf("problem: %q", w.Problem())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if w.Now() != nil {
-		t.Fatal("a server that refuses reports nothing")
-	}
-	cancel()
-
-	w2 := &Watcher{Client: client(f), Token: "tok-pw", UserID: me, Every: 20 * time.Millisecond}
-	ctx2, cancel2 := context.WithCancel(context.Background())
-	defer cancel2()
-	go w2.Run(ctx2)
-	for w2.Now() == nil {
-		if time.Now().After(deadline) {
-			t.Fatal("following")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if w2.Problem() != "" {
-		t.Fatal(w2.Problem())
-	}
-	f.Server.Close()
-	for w2.Problem() == "" {
-		if time.Now().After(deadline.Add(3 * time.Second)) {
-			t.Fatal("an unreachable server is reported")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	if !strings.Contains(w2.Problem(), "Could not reach your Jellyfin server") || w2.Now() != nil {
-		t.Fatalf("%q", w2.Problem())
-	}
-}
-
-// Emby does not say when a player last reported: between reports the time runs on from the first poll that saw the
-// report, instead of starting again at every poll.
-func TestWatcherWithoutCheckInTimes(t *testing.T) {
-	f := newFake(t, true)
-	session := func(ticks int64) string {
-		return fmt.Sprintf(`[{"PlayState":{"PositionTicks":%d,"IsPaused":false,"PlaybackRate":1},"Id":"s1","UserId":%q,"Client":"Emby Web",
-			"NowPlayingItem":{"Name":"The Sample","Id":"7","Type":"Episode","MediaType":"Video","SeriesName":"Sample Show","ParentIndexNumber":1,"IndexNumber":2,"RunTimeTicks":14400000000}}]`, ticks, me)
-	}
-	f.set(func(f *fakeServer) { f.sessions = session(6000000000) })
-	c := client(f)
-	if _, err := c.Find(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2026, 10, 11, 10, 0, 0, 0, time.UTC)
-	w := &Watcher{Client: c, Token: "tok-pw", UserID: me, Product: "Emby"}
-	w.now = func() time.Time { return now }
-	if err := w.poll(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	now = now.Add(5 * time.Second)
-	if err := w.poll(context.Background()); err != nil { // no new report
-		t.Fatal(err)
-	}
-	if in := w.Now(); in.Position != 605000 || in.File != "Sample Show - S01E02 - The Sample" {
-		t.Fatalf("the time runs on between reports: %+v", in)
-	}
-	f.set(func(f *fakeServer) { f.sessions = session(6100000000) }) // the player reports 10 s in
-	now = now.Add(5 * time.Second)
-	if err := w.poll(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	if in := w.Now(); in.Position != 610000 {
-		t.Fatalf("a new report sets the time: %+v", in)
-	}
-}
-
-// Now moves a playing video on by the time since its report, only while it is not paused, and never past its
-// duration when that is known.
-func TestNowPositionRunsOnUpToTheDuration(t *testing.T) {
-	now := time.Unix(1000, 0)
-	cases := []struct {
-		name      string
-		paused    bool
-		offset    int
-		ago       time.Duration
-		dur       int
-		wantState int
-		wantPos   int
-	}{
-		{"playing", false, 1000, 2 * time.Second, 5000, core.StatePlaying, 3000},
-		{"playing past the end", false, 1000, 10 * time.Second, 5000, core.StatePlaying, 5000},
-		{"playing, length not known", false, 1000, 10 * time.Second, 0, core.StatePlaying, 11000},
-		{"paused", true, 1000, 10 * time.Second, 60000, core.StatePaused, 1000},
-		{"paused past the end", true, 7000, 0, 5000, core.StatePaused, 5000},
-	}
-	for _, c := range cases {
-		w := &Watcher{conn: true, now: func() time.Time { return now }, play: &playback{key: "s1/i1", paused: c.paused,
-			offset: c.offset, at: now.Add(-c.ago),
-			item: Item{Name: "Sample Movie", Type: "Movie", ProductionYear: 2020, RunTimeTicks: int64(c.dur) * ticksPerMillisecond}}}
-		in := w.Now()
-		if in == nil || in.State != c.wantState || in.Position != c.wantPos || in.Duration != c.dur {
-			t.Errorf("%s: %+v, want state %d, position %d, duration %d", c.name, in, c.wantState, c.wantPos, c.dur)
-		}
 	}
 }

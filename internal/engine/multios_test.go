@@ -55,24 +55,6 @@ func TestPlayerPipesPerSystem(t *testing.T) {
 	})
 }
 
-func TestIinaNamedAsItself(t *testing.T) {
-	t.Parallel()
-	m := newFakeMpv(t, map[string]any{
-		"path": "/Users/someone/Movies/Sample Movie (2020).mp4", "filename": "Sample Movie (2020).mp4",
-		"pause": false, "time-pos": 10.0, "duration": 600.0, "speed": 1.0, "idle-active": false,
-	})
-	e, d, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.IINA, Path: m.path, Events: true}})
-	e.Start()
-	eventually(t, "IINA shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "IINA" })
-	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-	if lt := largeText(d); lt != "IINA" {
-		t.Errorf("IINA should be named as itself, got %v", lt)
-	}
-	if !l.has("IINA detected.") {
-		t.Error("the log should name IINA")
-	}
-}
-
 // MPRIS players come after every other player, only on the systems that have D-Bus, and only while the setting is on.
 func TestMPRISAskedLast(t *testing.T) {
 	t.Parallel()

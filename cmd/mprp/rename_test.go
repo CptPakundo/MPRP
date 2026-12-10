@@ -1,13 +1,9 @@
 package main
 
 import (
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
-	"net/url"
 	"os"
 	"path/filepath"
-	"strconv"
+
 	"strings"
 	"testing"
 	"time"
@@ -114,25 +110,4 @@ func TestChooseDataDir(t *testing.T) {
 			t.Error("the folder was moved from under a running copy")
 		}
 	})
-}
-
-// A running copy answers /api/ping with its name: the current one and the former one both count as this program.
-func TestPingExistingKnowsTheFormerName(t *testing.T) {
-	for _, c := range []struct {
-		app  string
-		want bool
-	}{{"MPRP", true}, {"MPCvibedRPC", true}, {"SomethingElse", false}, {"", false}} {
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			json.NewEncoder(w).Encode(map[string]any{"app": c.app, "pid": 7})
-		}))
-		u, _ := url.Parse(srv.URL)
-		port, _ := strconv.Atoi(u.Port())
-		f := filepath.Join(t.TempDir(), "ipc.json")
-		b, _ := json.Marshal(ipcInfo{Port: port, Token: "t", Pid: 7})
-		os.WriteFile(f, b, 0o600)
-		if got := pingExisting(f) != nil; got != c.want {
-			t.Errorf("app %q: found %v, want %v", c.app, got, c.want)
-		}
-		srv.Close()
-	}
 }

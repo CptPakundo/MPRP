@@ -17,24 +17,14 @@ import (
 // transportFor give a test its network; outside a bubble they give the shared memNet), and newTestEngine has the
 // engine's Discord client dial the fake Discord on it (discord.Client.Dial) instead of a real pipe.
 //
-// A test goes in a bubble when every fake it uses lives on that network. These stay on the real clock, the first three
-// groups because a goroutine blocked in real I/O or on a sync.Mutex is not "durably blocked", so the fake clock would
-// never move:
-//   - a player's real pipe or socket (newFakeMpv): TestMpvPauseShowsAtOnce, TestIinaNamedAsItself, TestMpvOverItsPipe,
-//     TestWebInterfaceWinsOverPipes, TestPlayingPlayerWinsOverIdleOnes, TestPlayingPlayerWinsOverPausedOne,
-//     TestMusicIsListening, TestMpcQtPipePreferredOverItsWebPage, TestPotPlayerInThePlayerOrder,
-//     TestVLCInThePlayerOrder; Kodi's notification port (TestKodiPauseShowsAtOnce); MPRIS events on a fake D-Bus
-//     (TestMPRISPauseShowsAtOnce);
-//   - Discord on a real pipe, which keeps the real wire tested: TestDiscordLateAndReconnect (Discord starts later),
-//     TestStopDoesNotHangOnAStuckDiscord (a pipe that stops reading);
-//   - a fake that waits on a sync.Mutex the test holds (TestSettingsChangedDuringACheckGoOut);
-//   - resting with a fake Discord (Options.MayRest: TestRestWhileDiscordIsClosed, TestRemotesStopWhileResting): the
-//     engine looks for Discord's endpoint with pipe.Exists, which only a real pipe answers (with Options.NewDiscord
-//     set, as newTestEngine sets it in a bubble, Discord always counts as running);
-//   - a late answer after a shortened discord.RequestTimeout (TestStatusClearedAfterALateAnswer): the bubble's
-//     connection is a net.Pipe, which takes a write only when the other end reads, so the engine's next request
-//     times out while the fake Discord still holds back its answer, and the connection is dropped; a real pipe
-//     buffers the request, as the test needs.
+// A test goes in a bubble when every fake it uses lives on that network. These stay on the real clock, the first two
+// groups because a goroutine blocked in real I/O is not "durably blocked", so the fake clock would never move:
+//   - a player's real pipe or socket (newFakeMpv): TestMpvPauseShowsAtOnce, TestMpvOverItsPipe,
+//     TestPlayingPlayerWinsOverIdleOnes, TestMusicIsListening;
+//   - Discord on a real pipe, which keeps the real wire tested: TestDiscordLateAndReconnect (Discord starts later);
+//   - resting with a fake Discord (Options.MayRest: TestRestWhileDiscordIsClosed): the engine looks for Discord's
+//     endpoint with pipe.Exists, which only a real pipe answers (with Options.NewDiscord set, as newTestEngine sets
+//     it in a bubble, Discord always counts as running).
 //
 // A parallel test keeps t.Parallel() first, outside the bubble; inside, everything uses the bubble's t. t.Run cannot be
 // called in a bubble: a test with subtests has the bubble inside each subtest. Tests that start no engine and wait

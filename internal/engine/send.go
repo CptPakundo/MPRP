@@ -76,8 +76,8 @@ func (e *Engine) recordShown(r *run, info *core.Info, cfg *core.Config, b built,
 		if rc.key != key {
 			*rc = recheckState{key: key}
 		}
-		if rc.at.IsZero() && rc.n < len(e.pace.recheckAfter) {
-			rc.at = time.Now().Add(time.Duration(float64(e.pace.pauseUnit) * e.pace.recheckAfter[rc.n]))
+		if rc.at.IsZero() && rc.n < len(recheckAfter) {
+			rc.at = time.Now().Add(time.Duration(float64(e.pace.pauseUnit) * recheckAfter[rc.n]))
 			rc.n++
 		}
 	} else if e.chk.recheck.key == key {

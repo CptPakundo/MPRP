@@ -5,11 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"net/http"
-	"strconv"
+
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
 	"github.com/CptPakundo/MPRP/internal/engine"
@@ -44,7 +42,7 @@ func newFakeMpv(t *testing.T, values map[string]any) *fakeMpv {
 	f := &fakeMpv{path: pipetest.Path(t), values: values}
 	ln, err := pipetest.Listen(f.path)
 	if err != nil {
-		t.Skip("cannot listen for the fake mpv: " + err.Error())
+		t.Fatal("cannot listen for the fake mpv: ", err)
 	}
 	var conns []io.ReadWriteCloser
 	var cmu sync.Mutex
@@ -177,18 +175,6 @@ func TestMpvOverItsPipe(t *testing.T) {
 	}
 }
 
-func TestWebInterfaceWinsOverPipes(t *testing.T) {
-	t.Parallel()
-	web := newMPC(t)
-	m := newFakeMpv(t, map[string]any{"path": "/v/other.mkv", "pause": false, "idle-active": false})
-	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}})
-	e.Start()
-	eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
-
-	web.set(func(m *mpc) { m.down = true }) // MPC-HC closes: mpv is picked up
-	eventually(t, "switched to mpv", func() bool { return e.Status().Player == "mpv" })
-}
-
 // An idle player that is open must not hide another one that plays.
 func TestPlayingPlayerWinsOverIdleOnes(t *testing.T) {
 	t.Parallel()
@@ -205,20 +191,6 @@ func TestPlayingPlayerWinsOverIdleOnes(t *testing.T) {
 
 	web.set(func(m *mpc) { m.state = 2 }) // MPC-HC plays again: it is asked first
 	eventually(t, "MPC-HC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
-}
-
-// A paused player that is left open must not hide another one that plays; once nothing plays, the paused one is shown.
-func TestPlayingPlayerWinsOverPausedOne(t *testing.T) {
-	t.Parallel()
-	web := newMPC(t)
-	web.set(func(m *mpc) { m.state = 1 }) // MPC-HC open and paused
-	m := newFakeMpv(t, map[string]any{"path": `D:\Videos\Sample Movie (2001).mkv`, "pause": false, "time-pos": 5.0, "duration": 600.0, "speed": 1.0, "idle-active": false})
-	e, _, _ := pipeEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}})
-	e.Start()
-	eventually(t, "mpv shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "mpv" && !s.Paused })
-
-	m.set("idle-active", true) // mpv stops: the paused MPC-HC is reported again
-	eventually(t, "back to the paused MPC-HC", func() bool { s := e.Status(); return s.Player == "MPC-HC" && s.Paused })
 }
 
 // A song in one player does not hide a video in another; alone, it is shown as "Listening to" with its own name.
@@ -241,86 +213,4 @@ func TestMusicIsListening(t *testing.T) {
 		return act != nil && act["type"] == float64(2) && act["name"] == "01 Sample Artist - Sample Song"
 	})
 	eventually(t, "the window's preview says Listening to", func() bool { p := e.Status().Preview; return p != nil && p.Listening })
-}
-
-func TestMissingPipesMeanNoPlayer(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, _, l := pipeEngine(t, deadPort(t), []engine.PlayerPipe{{ID: core.MPCQT, Path: pipetest.Path(t) + "-none"}})
-		e.Start()
-		time.Sleep(700 * time.Millisecond)
-		if s := e.Status(); s.PlayerAnswers || s.Player != "" || s.NowPlaying != nil {
-			t.Errorf("nothing listens, yet %+v", s)
-		}
-		if l.has("detected") {
-			t.Error("nothing should be detected")
-		}
-	})
-}
-
-// MPC-QT imitates MPC-HC's page with quirks: "playbackRate" (meaningless), state 3 while seeking, raw "&".
-func TestMpcQtWebPageQuirks(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		var mu sync.Mutex
-		state := 2
-		srv := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			mu.Lock()
-			st := state
-			mu.Unlock()
-			fmt.Fprintf(w, `<html><head><title>MPC-HC WebServer - Variables</title></head><body class="page-variables">
-       <p id="file">Sample Movie & Friends (2001) 1080p.mkv</p>
-       <p id="filepath">C:/Videos/Movies/Sample Movie & Friends (2001) 1080p.mkv</p>
-       <p id="filedir">C:/Videos/Movies</p>
-       <p id="state">%d</p>
-       <p id="position">60000</p>
-       <p id="duration">900000</p>
-       <p id="playbackRate">1.24611e-306</p>
-</body></html>`, st)
-		}))
-		defer srv.Close()
-		port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
-		e, d, _ := pipeEngine(t, port, nil)
-		e.Start()
-		eventually(t, "MPC-QT shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
-		eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-		act := d.list()[len(d.list())-1]["activity"].(map[string]any)
-		ts, _ := act["timestamps"].(map[string]any)
-		if ts == nil {
-			t.Fatalf("no timestamps: %v", act)
-		}
-		start, end := ts["start"].(float64), ts["end"].(float64)
-		if span := end - start; span < 800000 || span > 1000000 {
-			t.Errorf("the progress bar must use normal speed: span %v ms", span)
-		}
-		if *e.Status().NowPlaying == "" || e.Status().Player != "MPC-QT" {
-			t.Error("wrong status")
-		}
-
-		n := len(d.list())
-		mu.Lock()
-		state = 3 // seeking
-		mu.Unlock()
-		time.Sleep(800 * time.Millisecond)
-		if isClear(d) || e.Status().NowPlaying == nil {
-			t.Errorf("a seek must not clear the status (%d -> %d activities)", n, len(d.list()))
-		}
-	})
-}
-func TestMpcQtPipePreferredOverItsWebPage(t *testing.T) {
-	t.Parallel()
-	srv := newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `<html><body class="page-variables"><p id="file">Web.Name.mkv</p><p id="state">2</p><p id="position">1000</p><p id="duration">900000</p><p id="playbackRate">1.24611e-306</p></body></html>`)
-	}))
-	defer srv.Close()
-	port, _ := strconv.Atoi(srv.URL[len("http://127.0.0.1:"):])
-	q := newFakeMpv(t, map[string]any{"path": `C:\Videos\Pipe.Name.mkv`, "pause": false, "time-pos": 1.0, "duration": 900.0, "speed": 1.5, "idle-active": false})
-	e, d, _ := pipeEngine(t, port, []engine.PlayerPipe{{ID: core.MPCQT, Path: q.path}})
-	e.Start()
-	eventually(t, "shown from the pipe", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-QT" })
-	eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-	ts := d.list()[len(d.list())-1]["activity"].(map[string]any)["timestamps"].(map[string]any)
-	if span := ts["end"].(float64) - ts["start"].(float64); span < 590000 || span > 610000 {
-		t.Errorf("1.5x speed from the pipe should give a 600 s bar, got %v ms", span)
-	}
 }

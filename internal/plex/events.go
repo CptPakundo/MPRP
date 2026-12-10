@@ -30,23 +30,14 @@ func (w *Watcher) follow(ctx context.Context) error {
 	// sctx is the stream's own: the headers timer and the silence watchdog end it, and so does returning
 	sctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	silence := w.silence()
-	res, err := w.open(ctx, sctx, cancel, base, token, silence)
+	res, err := w.open(ctx, sctx, cancel, base, token, streamTimeout)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	w.connected(s, base, token)
-	alive := watchSilence(sctx, cancel, silence)
+	alive := watchSilence(sctx, cancel, streamTimeout)
 	return w.readEvents(ctx, sctx, res.Body, alive)
-}
-
-// silence is how long the stream may stay silent, its headers included: streamTimeout unless a test shortened it.
-func (w *Watcher) silence() time.Duration {
-	if w.limits.stream > 0 {
-		return w.limits.stream
-	}
-	return streamTimeout
 }
 
 // open asks base for its play notifications under sctx. The server has the silence limit to send its headers: one that

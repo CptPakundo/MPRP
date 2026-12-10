@@ -7,11 +7,12 @@ import (
 	"testing"
 )
 
-// The recording is JavaScript's normalize("NFC"). Compose is for text without accents, so the cases with one are left out.
+// The recording is JavaScript's normalize("NFC"). Compose gets what StripAccents leaves, so the cases with an accent
+// are left out.
 func TestComposeAgainstNode(t *testing.T) {
 	f, err := os.Open("testdata/nfc.json.gz")
 	if err != nil {
-		t.Skip("no fixture")
+		t.Fatal(err)
 	}
 	defer f.Close()
 	z, _ := gzip.NewReader(f)
@@ -36,7 +37,7 @@ func TestComposeAgainstNode(t *testing.T) {
 func TestToLowerAgainstNode(t *testing.T) {
 	f, err := os.Open("testdata/lower.json.gz")
 	if err != nil {
-		t.Skip("no fixture")
+		t.Fatal(err)
 	}
 	defer f.Close()
 	z, _ := gzip.NewReader(f)

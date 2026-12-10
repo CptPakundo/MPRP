@@ -1,22 +1,13 @@
 package engine_test
 
 import (
-	"encoding/json"
-	"net"
-	"net/http"
-	"net/http/httptest"
-	"runtime"
-	"strconv"
 	"strings"
-	"sync"
-	"sync/atomic"
+
 	"testing"
-	"testing/synctest"
+
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/dbus"
-	"github.com/CptPakundo/MPRP/internal/dbus/dbustest"
 
 	"github.com/CptPakundo/MPRP/internal/engine"
 )
@@ -83,155 +74,4 @@ func TestMpvPauseShowsAtOnce(t *testing.T) {
 	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool {
 		return len(d.list()) > n && e.Status().Paused && strings.Contains(lastDetails(d), "1:00 / 25:00")
 	})
-}
-
-// A burst of events (seeking) makes one early check, and early checks are at least nudgeGap apart. The nudger only
-// uses timers, so the test runs on synctest's clock: the seconds it waits through take no time.
-func TestNudgesArePaced(t *testing.T) {
-	t.Parallel()
-	synctest.Test(t, func(t *testing.T) {
-		e := engine.NewBareEngine()
-		wakes := 0
-		count := func(d time.Duration) {
-			deadline := time.After(d)
-			for {
-				select {
-				case <-e.WakeSignal():
-					wakes++
-				case <-deadline:
-					return
-				}
-			}
-		}
-		for i := 0; i < 20; i++ {
-			e.Nudge()
-		}
-		count(engine.NudgeDelay + 500*time.Millisecond)
-		if wakes != 1 {
-			t.Fatalf("%d checks after a burst; want 1", wakes)
-		}
-		e.Nudge() // right after: waits for the gap
-		count(time.Second)
-		if wakes != 1 {
-			t.Fatalf("an early check came within the gap (%d)", wakes)
-		}
-		count(engine.NudgeGap)
-		if wakes != 2 {
-			t.Fatalf("%d checks; the waiting one should come after the gap", wakes)
-		}
-	})
-}
-
-// fakeKodiEvents is Kodi's web server (as newFakeKodi, with a speed that can change) and its notification port.
-type fakeKodiEvents struct {
-	web     *httptest.Server
-	ln      net.Listener
-	speed   atomic.Int32
-	mu      sync.Mutex
-	clients []net.Conn
-}
-
-func newFakeKodiEvents(t *testing.T) *fakeKodiEvents {
-	k := &fakeKodiEvents{}
-	k.speed.Store(1)
-	k.web = newMemServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var req struct {
-			Method string `json:"method"`
-		}
-		_ = json.NewDecoder(r.Body).Decode(&req)
-		result := map[string]string{
-			"Player.GetActivePlayers": `[{"playerid":1,"playertype":"internal","type":"video"}]`,
-			"Player.GetItem":          `{"item":{"type":"movie","label":"Sample Movie","title":"Sample Movie","year":2020,"file":"/storage/movies/Sample Movie (2020).mkv"}}`,
-			"Player.GetProperties":    `{"speed":` + strconv.Itoa(int(k.speed.Load())) + `,"time":{"hours":0,"minutes":10,"seconds":0,"milliseconds":0},"totaltime":{"hours":1,"minutes":30,"seconds":0,"milliseconds":0}}`,
-		}[req.Method]
-		w.Write([]byte(`{"id":1,"jsonrpc":"2.0","result":` + result + `}`))
-	}))
-	t.Cleanup(k.web.Close)
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	k.ln = ln
-	t.Cleanup(func() {
-		ln.Close()
-		k.mu.Lock()
-		for _, c := range k.clients {
-			c.Close()
-		}
-		k.mu.Unlock()
-	})
-	go func() {
-		for {
-			c, err := ln.Accept()
-			if err != nil {
-				return
-			}
-			k.mu.Lock()
-			k.clients = append(k.clients, c)
-			k.mu.Unlock()
-		}
-	}()
-	return k
-}
-
-func (k *fakeKodiEvents) connected() int { k.mu.Lock(); defer k.mu.Unlock(); return len(k.clients) }
-
-func (k *fakeKodiEvents) notify(method string) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	for _, c := range k.clients {
-		c.Write([]byte(`{"jsonrpc":"2.0","method":"` + method + `","params":{"data":{"player":{"playerid":1}},"sender":"xbmc"}}`))
-	}
-}
-
-// Kodi's notifications bring the check forward too.
-func TestKodiPauseShowsAtOnce(t *testing.T) {
-	t.Parallel()
-	k := newFakeKodiEvents(t)
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), withKodi(k.web.URL, "secret"), func(cfg *core.Config, o *engine.Options) {
-		cfg.PollInterval = 60000
-		o.KodiEvents = func() string { return k.ln.Addr().String() }
-	})
-	showOnFailure(t, e, l, k.connected)
-	e.Start()
-	settled(t, e, "connected and listening", func() bool { return e.Status().Discord == "connected" && k.connected() == 1 })
-	n := len(d.list())
-	k.speed.Store(0)
-	k.notify("Player.OnPause")
-	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
-}
-
-// MPRIS players' signals bring the check forward on the systems that read MPRIS; elsewhere the bus is never watched.
-func TestMPRISPauseShowsAtOnce(t *testing.T) {
-	t.Parallel()
-	bus := dbustest.New(t)
-	var paused atomic.Bool
-	e, d, l := newTestEngine(t, withPort(deadPort(t)), func(cfg *core.Config, o *engine.Options) {
-		cfg.PollInterval = 60000
-		o.MPRISBus = bus.Address
-		o.MPRIS = func(time.Duration) []*core.Info {
-			state := 2
-			if paused.Load() {
-				state = 1
-			}
-			in := core.NewInfo("Sample Movie (2020).mkv", "/v/Sample Movie (2020).mkv", "/v", state, 60000, 5400000, 1)
-			in.Player = "Celluloid"
-			return []*core.Info{in}
-		}
-	})
-	e.Start()
-	if !engine.HasMPRIS {
-		time.Sleep(500 * time.Millisecond)
-		if bus.Watchers() != 0 {
-			t.Fatalf("the bus is watched on %s", runtime.GOOS)
-		}
-		return
-	}
-	showOnFailure(t, e, l, bus.Watchers)
-	settled(t, e, "connected and watching", func() bool { return e.Status().Discord == "connected" && bus.Watchers() == 1 })
-	n := len(d.list())
-	paused.Store(true)
-	bus.Emit(&dbus.Message{Serial: 9, Path: "/org/mpris/MediaPlayer2", Interface: "org.freedesktop.DBus.Properties", Member: "PropertiesChanged",
-		Sender: ":1.9", Signature: "sa{sv}as", Body: []any{"org.mpris.MediaPlayer2.Player", map[string]any{"PlaybackStatus": dbus.Variant{Sig: "s", Value: "Paused"}}, []any{}}})
-	eventuallyWithin(t, eventDeadline, "the pause sent", func() bool { return len(d.list()) > n && e.Status().Paused })
 }

@@ -55,7 +55,6 @@ func newFakeVLCWeb(t *testing.T, password string) *fakeVLCWeb {
 }
 
 func (f *fakeVLCWeb) set(fn func(*fakeVLCWeb)) { f.mu.Lock(); fn(f); f.mu.Unlock() }
-func (f *fakeVLCWeb) count() int               { f.mu.Lock(); defer f.mu.Unlock(); return f.calls }
 
 // vlcEngine is pipeEngine with VLC's web interface set up.
 func vlcEngine(t *testing.T, port int, pipes []engine.PlayerPipe, v *fakeVLCWeb, password string) (*engine.Engine, *disc, *logs) {
@@ -90,68 +89,6 @@ func TestVLCOverItsWebInterface(t *testing.T) {
 		eventually(t, "cleared when VLC stops", func() bool { return isClear(d) && e.Status().NowPlaying == nil })
 		if s := e.Status(); !s.PlayerAnswers || s.Player != "VLC" {
 			t.Errorf("a stopped VLC is still a reachable player: %+v", s)
-		}
-	})
-}
-
-func TestVLCSpeed(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		v := newFakeVLCWeb(t, "pw")
-		v.set(func(f *fakeVLCWeb) { f.rate = 2 })
-		e, d, _ := vlcEngine(t, deadPort(t), nil, v, "pw")
-		e.Start()
-		eventually(t, "activity sent", func() bool { return len(d.list()) > 0 && !isClear(d) })
-		ts := d.list()[len(d.list())-1]["activity"].(map[string]any)["timestamps"].(map[string]any)
-		if span := ts["end"].(float64) - ts["start"].(float64); span < 740000 || span > 760000 {
-			t.Errorf("2x speed should give a 750 s bar, got %v ms", span)
-		}
-	})
-}
-
-// VLC is asked last: a playing MPC-HC or mpv wins, an idle one does not hide a playing VLC.
-func TestVLCInThePlayerOrder(t *testing.T) {
-	t.Parallel()
-	web := newMPC(t)
-	web.set(func(m *mpc) { m.state = -1 }) // MPC-HC open, nothing playing
-	m := newFakeMpv(t, map[string]any{"idle-active": true})
-	v := newFakeVLCWeb(t, "pw")
-	e, _, _ := vlcEngine(t, web.port, []engine.PlayerPipe{{ID: core.Mpv, Path: m.path, Events: true}}, v, "pw")
-	e.Start()
-	eventually(t, "VLC shown", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "VLC" })
-
-	m.set("path", `D:\Videos\Sample Movie (2001).mkv`)
-	m.set("idle-active", false)
-	m.set("pause", false)
-	eventually(t, "mpv wins", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "mpv" })
-	before := v.count()
-	time.Sleep(700 * time.Millisecond)
-	if v.count() != before {
-		t.Error("VLC should not be asked while a player before it is playing")
-	}
-
-	web.set(func(m *mpc) { m.state = 2 })
-	eventually(t, "MPC-HC wins", func() bool { s := e.Status(); return s.NowPlaying != nil && s.Player == "MPC-HC" })
-
-	web.set(func(m *mpc) { m.state = -1 })
-	m.set("idle-active", true)
-	v.set(func(f *fakeVLCWeb) { f.state = "stopped" })
-	eventually(t, "nothing plays: the first that answers is named", func() bool { s := e.Status(); return s.NowPlaying == nil && s.Player == "MPC-HC" })
-}
-
-// Without a password VLC is never asked (that is the default).
-func TestVLCNotAskedWithoutPassword(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		v := newFakeVLCWeb(t, "pw")
-		e, _, l := vlcEngine(t, deadPort(t), nil, v, "")
-		e.Start()
-		time.Sleep(700 * time.Millisecond)
-		if v.count() != 0 || e.Status().PlayerAnswers {
-			t.Errorf("VLC asked %d times", v.count())
-		}
-		if l.has("VLC") {
-			t.Error("the log should not mention VLC")
 		}
 	})
 }

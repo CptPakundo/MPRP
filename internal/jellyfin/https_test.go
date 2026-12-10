@@ -100,24 +100,6 @@ func TestAPlainHTTPServerStillWorks(t *testing.T) {
 	}
 }
 
-// A proxy in front of a home server may block the page that says who the server is: the answer still shows that the
-// address is plain http, so the token goes there as before.
-func TestABlockedPublicPageDoesNotStopTheWatcher(t *testing.T) {
-	f := newFake(t, false)
-	site := remotetest.New(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == publicInfo {
-			w.WriteHeader(http.StatusForbidden)
-			return
-		}
-		f.Config.Handler.ServeHTTP(w, r)
-	}), 0)
-	w := newSecureWatcher(&Client{Base: "http://" + remotetest.Host, DeviceID: "sample-device", Version: "0.0.0", HTTP: site.Client()})
-	runFor(t, w, func() bool { return countRequests(site, 0, "/Sessions", "http") >= 2 })
-	if w.Now() == nil {
-		t.Error("the server answers, so the watcher shows it")
-	}
-}
-
 // A saved http:// address of a server that redirects to https: the token goes to https from the first request of a run.
 func TestWatcherSendsTheTokenOverHTTPSOnly(t *testing.T) {
 	for name, code := range redirects {

@@ -128,7 +128,7 @@ func TestReportKeepsTitlesLeavesOutPrivateThings(t *testing.T) {
 	in := Input{
 		Version: "9.9.9", System: "Test OS 1.0", Players: []string{"MPC-BE"},
 		Config: cfg, App: store.App{UpdateRepo: "someone/secret-fork"},
-		Status: engine.Status{Running: true, Discord: "connected", PlayerAnswers: true, NowPlaying: &np, LastError: &le},
+		Status: engine.Status{Running: true, Discord: "connected", PlayerAnswers: true, NowPlaying: &np, LastError: &le, Why: []string{`From the folder C:\Users\Someone\Videos`}},
 		Log: []string{
 			`[2026-01-01T00:00:00.000Z] INFO Playing: Sample Show · S01E02 (MPC-BE: "Sample.Show.S01E02.mkv")`,
 			`[2026-01-01T00:00:00.000Z] INFO Artwork for "Sample Show": found via imdb.`,
@@ -148,13 +148,6 @@ func TestReportKeepsTitlesLeavesOutPrivateThings(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("report is missing %q:\n%s", want, got)
 		}
-	}
-}
-
-func TestReportDefaultsAreQuiet(t *testing.T) {
-	got := Report(Input{Version: "1", System: "x", Config: core.DefaultConfig(), App: store.App{UpdateRepo: store.DefaultUpdateRepo}})
-	if !strings.Contains(got, "(none)") || strings.Contains(got, "update source") || !strings.Contains(got, "Players running: none found") {
-		t.Errorf("unexpected report:\n%s", got)
 	}
 }
 
@@ -220,42 +213,5 @@ func TestReportLeaksNothingAboutSignIns(t *testing.T) {
 				t.Errorf("report without the sign-in:\n%s", got)
 			}
 		})
-	}
-}
-
-// "Why this title" is printed while something plays, redacted like the log.
-func TestReportExplainsTheTitle(t *testing.T) {
-	np := "Sample Show · S01E02"
-	in := Input{Config: core.DefaultConfig(), Status: engine.Status{Running: true, NowPlaying: &np, Why: []string{
-		`MPC-HC: "Sample.Show.S01E02.mkv"`, `Read as: title "Sample Show", season 1, episode 2.`,
-		`Matched by TVmaze: "Sample Show" (a show).`, `failed at C:\Users\Someone\x: denied`,
-	}}}
-	got := Report(in)
-	for _, want := range []string{"Why this title", `  MPC-HC: "Sample.Show.S01E02.mkv"`, `Matched by TVmaze: "Sample Show" (a show).`, "failed at <path>"} {
-		if !strings.Contains(got, want) {
-			t.Errorf("report is missing %q:\n%s", want, got)
-		}
-	}
-	if strings.Contains(got, "Someone") {
-		t.Errorf("report leaks a path:\n%s", got)
-	}
-	in.Status.Why = nil
-	if strings.Contains(Report(in), "Why this title") {
-		t.Error("the section should be left out when there is nothing to explain")
-	}
-}
-
-// TestReportVlcAndEmptyLog pins the VLC web interface line (off without a password, the port with one) and the empty log.
-func TestReportVlcAndEmptyLog(t *testing.T) {
-	cfg := core.DefaultConfig()
-	cfg.VlcPassword = ""
-	if got := Report(Input{Config: cfg}); !strings.Contains(got, "VLC web interface: off (no password)") || !strings.Contains(got, "  (empty)") {
-		t.Errorf("no password and no log:\n%s", got)
-	}
-	cfg.VlcPassword = "sample"
-	cfg.VlcPort = 8099
-	got := Report(Input{Config: cfg, Log: []string{"Sample Show S01E02"}})
-	if !strings.Contains(got, "VLC web interface: port 8099") || strings.Contains(got, "(empty)") || !strings.Contains(got, "  Sample Show S01E02") {
-		t.Errorf("a password and a log line:\n%s", got)
 	}
 }

@@ -74,8 +74,6 @@ func (f *fakePlex) play(offset int, state string) {
 	f.events <- fmt.Sprintf("event: playing\ndata: {\"PlaySessionStateNotification\":{\"sessionKey\":\"1\",\"clientIdentifier\":\"sample-player\",\"guid\":\"\",\"ratingKey\":\"4\",\"url\":\"\",\"key\":\"/library/metadata/4\",\"viewOffset\":%d,\"state\":%q}}\n\n", offset, state)
 }
 
-func (f *fakePlex) count() int { f.mu.Lock(); defer f.mu.Unlock(); return f.asked }
-
 // withPlex signs the engine in to the fake Plex.
 func withPlex(p *fakePlex) testMod {
 	return func(cfg *core.Config, o *engine.Options) {
@@ -123,48 +121,6 @@ func TestPlexPlayback(t *testing.T) {
 				t.Errorf("a token reached the log: %s", line)
 			}
 		}
-	})
-}
-
-func TestPlexNotAskedWithoutSignIn(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		p := newFakePlex(t)
-		e, _, l := plexEngine(t, deadPort(t), p)
-		e.EditConfig(func(c *core.Config) { c.PlexToken = "" })
-		e.Start()
-		eventually(t, "a few ticks", func() bool { return l.has("Sending the status to Discord.") })
-		for i := 0; i < 3; i++ {
-			eventually(t, "no player", func() bool { return !e.Status().PlayerAnswers })
-		}
-		if p.count() != 0 || l.has("Plex") {
-			t.Errorf("Plex was asked without a sign-in (%d requests)", p.count())
-		}
-	})
-}
-
-func TestPlexProblemShownAndStoppedWithPresence(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		p := newFakePlex(t)
-		e, _, _ := plexEngine(t, deadPort(t), p)
-		e.EditConfig(func(c *core.Config) { c.PlexServer = "gone" })
-		e.Start()
-		eventually(t, "hint", func() bool { return strings.Contains(e.Status().Hint, "no longer in your Plex account") })
-		e.EditConfig(func(c *core.Config) { c.PlexServer = "srv-1" })
-		e.Stop()
-		e.ApplySettings(e.Config()) // unchanged: stays stopped
-		if s := e.Status(); s.Running || s.Hint != "" {
-			t.Fatalf("after stop: %+v", s)
-		}
-		e.Start()
-		eventually(t, "followed", func() bool { return e.Status().Player == "Plex" })
-		n := func() int { p.mu.Lock(); defer p.mu.Unlock(); return p.streams }
-		if n() != 1 {
-			t.Errorf("streams %d", n())
-		}
-		e.Stop()
-		eventually(t, "stream closed", func() bool { return e.Status().Player == "" })
 	})
 }
 

@@ -39,7 +39,7 @@ type fakeDiscord struct {
 func startDiscord(t *testing.T, path string) *fakeDiscord {
 	ln, err := net.Listen("unix", path)
 	if err != nil {
-		t.Skip("no unix sockets")
+		t.Fatal("cannot listen for the fake Discord: ", err)
 	}
 	d := &fakeDiscord{}
 	t.Cleanup(func() { ln.Close() })

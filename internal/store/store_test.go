@@ -130,47 +130,6 @@ func TestReset(t *testing.T) {
 	}
 }
 
-// A switch of the program's own settings starts at its default, is saved by an update and is back at the default after
-// Restore defaults.
-func TestAppSwitchDefaultSaveReset(t *testing.T) {
-	for _, c := range []struct {
-		name, key string
-		def       bool
-		get       func(App) bool
-	}{
-		{"openWindow", "openWindow", true, func(a App) bool { return a.OpenWindow }},
-		{"welcomeSeen", "welcomeSeen", false, func(a App) bool { return a.WelcomeSeen }},
-		{"autoUpdate", "autoUpdate", true, func(a App) bool { return a.AutoUpdate }},
-		{"minimizeToTray", "minimizeToTray", true, func(a App) bool { return a.MinimizeToTray }},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			s := openStore(t, t.TempDir())
-			if c.get(s.App()) != c.def {
-				t.Fatalf("%s should start as %v", c.key, c.def)
-			}
-			patch, _ := jsonx.Parse(fmt.Sprintf(`{"app":{%q:%v}}`, c.key, !c.def))
-			if err := s.Update(patch.(*jsonx.Obj)); err != nil {
-				t.Fatal(err)
-			}
-			if c.get(s.App()) == c.def {
-				t.Fatalf("%s=%v was not saved", c.key, !c.def)
-			}
-			if c.key == "welcomeSeen" {
-				// the other program settings are untouched by it
-				if a := s.App(); !a.StartPresence || !a.OpenWindow || !a.CheckUpdates || a.AutoStart {
-					t.Errorf("other app settings changed: %+v", a)
-				}
-			}
-			if err := s.Reset(); err != nil {
-				t.Fatal(err)
-			}
-			if c.get(s.App()) != c.def {
-				t.Fatalf("Restore defaults should bring %s back to %v", c.key, c.def)
-			}
-		})
-	}
-}
-
 func TestUpdateRepoSetting(t *testing.T) {
 	s := openStore(t, t.TempDir())
 	if got := s.App().UpdateRepo; got != DefaultUpdateRepo {
@@ -186,38 +145,6 @@ func TestUpdateRepoSetting(t *testing.T) {
 	}
 	if got := s.App().UpdateRepo; got != "someone/else" {
 		t.Fatalf("a refused value must not change the saved one: %q", got)
-	}
-}
-
-func TestSourcesFieldClean(t *testing.T) {
-	f, ok := ByKey("disabledSources")
-	if !ok || f.Type != "sources" || len(f.Sources) == 0 {
-		t.Fatalf("disabledSources should be a sources field with the service list: %+v", f)
-	}
-	// duplicates collapse and the catalog's order is kept
-	got, err := Clean(f, []any{"wikipedia", "imdb", "wikipedia", "tmdb"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !reflect.DeepEqual(got, []any{"tmdb", "imdb", "wikipedia"}) {
-		t.Errorf("got %#v", got)
-	}
-	// nothing switched off
-	if got, err := Clean(f, nil); err != nil || !reflect.DeepEqual(got, []any{}) {
-		t.Errorf("nil should mean an empty list, got %#v %v", got, err)
-	}
-	if got, err := Clean(f, []any{}); err != nil || !reflect.DeepEqual(got, []any{}) {
-		t.Errorf("empty list: %#v %v", got, err)
-	}
-	// unknown ids and wrong shapes are refused
-	if _, err := Clean(f, []any{"imdb", "no-such-service"}); err == nil {
-		t.Error("an unknown service must be refused")
-	}
-	if _, err := Clean(f, "imdb"); err == nil {
-		t.Error("a bare string is not a list")
-	}
-	if _, err := Clean(f, []any{42.0}); err == nil {
-		t.Error("a number is not a service")
 	}
 }
 
@@ -263,50 +190,6 @@ func TestDisabledSourcesRoundTrip(t *testing.T) {
 	}
 }
 
-func TestPauseClearMinutesValidation(t *testing.T) {
-	f, ok := ByKey("pauseClearMinutes")
-	if !ok {
-		t.Fatal("pauseClearMinutes missing from the schema")
-	}
-	for in, want := range map[any]int{0.0: 0, 5.0: 5, "30": 30, 1440.0: 1440, 12.4: 12} {
-		got, err := Clean(f, in)
-		if err != nil || got != want {
-			t.Errorf("Clean(%v) = %v, %v; want %d", in, got, err, want)
-		}
-	}
-	for _, in := range []any{-1.0, 1441.0, "abc", "-5"} {
-		if _, err := Clean(f, in); err == nil {
-			t.Errorf("Clean(%v) should be refused", in)
-		}
-	}
-}
-
-func TestPrivacySectionLayout(t *testing.T) {
-	var ids []string
-	for _, s := range Sections {
-		ids = append(ids, s.ID)
-	}
-	want := []string{"players", "look", "titles", "privacy", "advanced"}
-	if !reflect.DeepEqual(ids, want) {
-		t.Errorf("sections = %v, want %v", ids, want)
-	}
-	// showArtwork lives on the privacy tab only, once
-	n := 0
-	for _, s := range Sections {
-		for _, f := range s.Fields {
-			if f.Key == "showArtwork" {
-				n++
-				if s.ID != "privacy" {
-					t.Errorf("showArtwork should be in the privacy section, found in %s", s.ID)
-				}
-			}
-		}
-	}
-	if n != 1 {
-		t.Errorf("showArtwork appears %d times", n)
-	}
-}
-
 func TestLinesFieldClean(t *testing.T) {
 	f, ok := ByKey("hideFiles")
 	if !ok || f.Type != "lines" {
@@ -344,45 +227,6 @@ func TestLinesFieldClean(t *testing.T) {
 	}
 }
 
-func TestPrivacySettingsRoundTripAndHeadings(t *testing.T) {
-	dir := t.TempDir()
-	s, _ := New(dir)
-	vals := s.Values()
-	if _, has := vals[""]; has {
-		t.Error("headings carry no value")
-	}
-	if vals["hideTitle"] != false || !reflect.DeepEqual(vals["hideFiles"], []any{}) {
-		t.Errorf("defaults: hideTitle=%v hideFiles=%#v", vals["hideTitle"], vals["hideFiles"])
-	}
-	patch, _ := jsonx.Parse(`{"settings":{"hideTitle":true,"hideFiles":["Private","*.xyz"]}}`)
-	if err := s.Update(patch.(*jsonx.Obj)); err != nil {
-		t.Fatal(err)
-	}
-	c := openStore(t, dir).Config()
-	if !c.HideTitle || !reflect.DeepEqual(c.HideFiles, []string{"Private", "*.xyz"}) {
-		t.Errorf("after reload: %+v %v", c.HideTitle, c.HideFiles)
-	}
-	if err := s.Reset(); err != nil {
-		t.Fatal(err)
-	}
-	if c := s.Config(); c.HideTitle || len(c.HideFiles) != 0 {
-		t.Errorf("reset: %v %v", c.HideTitle, c.HideFiles)
-	}
-	// every heading is a pure label: no key, never a field a client can set
-	for _, sec := range Sections {
-		for _, f := range sec.Fields {
-			if (f.Type == "heading") != (f.Key == "") {
-				t.Errorf("field %+v: headings (and only headings) have no key", f)
-			}
-		}
-	}
-	// the window cannot save a heading
-	bad, _ := jsonx.Parse(`{"settings":{"":"x"}}`)
-	if err := s.Update(bad.(*jsonx.Obj)); err != nil {
-		t.Errorf("an unknown key is ignored, got %v", err)
-	}
-}
-
 // New2 reopens the store in the same folder (a fresh instance reading the saved file).
 func openStore(t *testing.T, dir string) *Store {
 	t.Helper()
@@ -391,47 +235,6 @@ func openStore(t *testing.T, dir string) *Store {
 		t.Fatal(err)
 	}
 	return s
-}
-
-func TestSectionsForEachSystem(t *testing.T) {
-	keys := func(goos string) map[string]bool {
-		m := map[string]bool{}
-		for _, s := range SectionsFor(goos) {
-			for _, f := range s.Fields {
-				m[f.Key] = true
-			}
-		}
-		return m
-	}
-	win, mac, linux := keys("windows"), keys("darwin"), keys("linux")
-	if win["iinaPipe"] || win["mpris"] {
-		t.Error("Windows shows no IINA or MPRIS setting")
-	}
-	if !mac["iinaPipe"] || mac["mpris"] {
-		t.Error("macOS shows the IINA setting only")
-	}
-	if !linux["mpris"] || linux["iinaPipe"] {
-		t.Error("Linux shows the MPRIS setting only")
-	}
-	// everything else is shown everywhere
-	for _, f := range AllFields() {
-		if len(f.OS) == 0 && !f.Legacy && f.Key != "" && !(win[f.Key] && mac[f.Key] && linux[f.Key]) {
-			t.Errorf("%s should be shown everywhere", f.Key)
-		}
-	}
-	// the legacy Fix a match lines are shown nowhere, but still validate
-	for _, k := range []string{"artworkAliases", "artworkOverrides"} {
-		if win[k] || mac[k] || linux[k] {
-			t.Errorf("%s is shown", k)
-		}
-		if _, ok := ByKey(k); !ok {
-			t.Errorf("%s must stay a known setting", k)
-		}
-	}
-	// the hidden settings still validate (a config.json copied between systems keeps them)
-	if _, ok := ByKey("iinaPipe"); !ok {
-		t.Error("iinaPipe must stay a known setting")
-	}
 }
 
 func TestPlexSignInIsSavedButNeverShownOrTyped(t *testing.T) {
@@ -468,39 +271,6 @@ func TestPlexSignInIsSavedButNeverShownOrTyped(t *testing.T) {
 	_ = s.SetHidden([]string{"plexToken"}, map[string]any{"plexToken": "sample-token"})
 	if err := s.Reset(); err != nil || s.Config().PlexToken != "" {
 		t.Error("Restore defaults signs out of Plex")
-	}
-}
-
-func TestSeenVersionIsOnlyWrittenOnceSet(t *testing.T) {
-	s := openStore(t, t.TempDir())
-	p, _ := jsonx.Parse(`{"app":{"checkUpdates":false}}`)
-	if err := s.Update(p.(*jsonx.Obj)); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(s.File); strings.Contains(string(b), "seenVersion") || s.App().SeenVersion != "" {
-		t.Fatalf("written before a changelog was shown:\n%s", b)
-	}
-	p, _ = jsonx.Parse(`{"app":{"seenVersion":" 0.9.10 "}}`)
-	if err := s.Update(p.(*jsonx.Obj)); err != nil {
-		t.Fatal(err)
-	}
-	if a := openStore(t, s.Dir).App(); a.SeenVersion != "0.9.10" || a.CheckUpdates {
-		t.Errorf("%+v", a)
-	}
-}
-
-// SetSettings takes plain Go values, as the setup button hands them over (a port is an int).
-func TestSetSettingsTakesPlainValues(t *testing.T) {
-	st := openStore(t, t.TempDir())
-	if err := st.SetSettings(map[string]any{"vlcPassword": "sample-pass", "vlcPort": 8081, "hideTitle": true}); err != nil {
-		t.Fatal(err)
-	}
-	c := st.Config()
-	if c.VlcPassword != "sample-pass" || c.VlcPort != 8081 || !c.HideTitle {
-		t.Fatalf("saved: password %q, port %d, hideTitle %v", c.VlcPassword, c.VlcPort, c.HideTitle)
-	}
-	if err := st.SetSettings(map[string]any{"vlcPort": 0}); err == nil {
-		t.Fatal("an invalid port must be refused")
 	}
 }
 

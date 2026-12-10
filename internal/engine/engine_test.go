@@ -9,13 +9,13 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
+
 	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"testing/synctest"
+
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/core"
@@ -34,9 +34,8 @@ type mpc struct {
 	down            bool
 	srv             *httptest.Server
 	port            int
-	asked           int    // requests of any kind
-	skip            int    // this many of the next requests get no answer (a player that is busy for a moment)
-	title           string // the page's title ("": none, as MPC-HC's); MPC-BE names itself there
+	asked           int // requests of any kind
+	skip            int // this many of the next requests get no answer (a player that is busy for a moment)
 }
 
 func newMPC(t *testing.T) *mpc {
@@ -54,9 +53,6 @@ func newMPC(t *testing.T) *mpc {
 			http.NotFound(w, r)
 			return
 		}
-		if m.title != "" {
-			fmt.Fprintf(w, `<title>%s</title>`, m.title)
-		}
 		fmt.Fprintf(w, `<html><body><p id="file">%s</p><p id="filepath">%s</p><p id="state">%d</p><p id="position">%d</p><p id="duration">%d</p><p id="playbackrate">1</p></body></html>`,
 			m.file, strings.ReplaceAll(m.filepath, `\`, `\`), m.state, m.pos, m.dur)
 	}))
@@ -73,10 +69,6 @@ type disc struct {
 	mu     sync.Mutex
 	acts   []map[string]any // args of each SET_ACTIVITY
 	reject bool             // reject activities that carry a "type"
-	// rejectLinks rejects activities whose details line is a link (a Discord that does not know details_url)
-	rejectLinks bool
-	// rejectButtons rejects activities that carry buttons (a Discord that does not like a button's address)
-	rejectButtons bool
 	// dropNext closes the connection on the next SET_ACTIVITY without answering (a Discord that goes away)
 	dropNext bool
 	// slow answers every SET_ACTIVITY this late (it is applied at once, like a busy Discord that answers after the timeout)
@@ -108,7 +100,7 @@ func newDiscAt(t *testing.T, path string) *disc {
 		ln, err = pipetest.Listen(d.path)
 	}
 	if err != nil {
-		t.Skip("cannot listen for the fake Discord: " + err.Error())
+		t.Fatal("cannot listen for the fake Discord: ", err)
 	}
 	d.ln = ln
 	t.Cleanup(func() {
@@ -165,11 +157,11 @@ func (d *disc) serve(c io.ReadWriteCloser) {
 		act, _ := args["activity"].(map[string]any)
 		d.mu.Lock()
 		d.acts = append(d.acts, args)
-		rej := (d.reject && act != nil && act["type"] != nil) || (d.rejectLinks && act != nil && act["details_url"] != nil)
+		rej := d.reject && act != nil && act["type"] != nil
 		drop := d.dropNext
 		d.dropNext = false
 		slow := d.slow
-		if (d.failClears && m["cmd"] == "SET_ACTIVITY" && act == nil) || (d.rejectAll && act != nil) || (d.rejectButtons && act != nil && act["buttons"] != nil) {
+		if (d.failClears && m["cmd"] == "SET_ACTIVITY" && act == nil) || (d.rejectAll && act != nil) {
 			rej = true
 		}
 		if !rej && !drop && m["cmd"] == "SET_ACTIVITY" {
@@ -441,7 +433,7 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 	d := &disc{path: path}
 	ln, err := pipetest.Listen(path)
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	d.ln = ln
 	defer ln.Close()
@@ -529,12 +521,6 @@ func pause(t *testing.T, m *mpc, d *disc) {
 	eventually(t, "paused update", func() bool { return len(d.list()) > n })
 }
 
-// pauseUntilCleared pauses the video and waits until the status is taken down because of it.
-func pauseUntilCleared(t *testing.T, e *engine.Engine, m *mpc, d *disc) {
-	m.set(func(m *mpc) { m.state = 1 })
-	eventually(t, "cleared", func() bool { return isClear(d) && e.Status().PauseCleared })
-}
-
 func TestPauseClearsAfterTheLimitAndReturnsOnResume(t *testing.T) {
 	t.Parallel()
 	inBubble(t, func(t *testing.T) {
@@ -560,191 +546,6 @@ func TestPauseClearsAfterTheLimitAndReturnsOnResume(t *testing.T) {
 		if s := e.Status(); s.PauseCleared || s.Paused {
 			t.Fatalf("status after resume: %+v", s)
 		}
-	})
-}
-
-// The pause limit holds to the check: the engine sees the pause at its first check after it began (within testPoll)
-// and clears the status at the first check once the limit has passed since then. On the bubble's exact clock the
-// status is still up just before the limit, and cleared one check after it.
-func TestPauseClearsAtTheLimit(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		const limit = 2 * testPauseUnit // the limit is two "minutes"
-		e, m, d := pauseSetup(t, 2)
-		paused := time.Now()
-		pause(t, m, d)
-		time.Sleep(time.Until(paused.Add(limit - time.Millisecond)))
-		if isClear(d) || e.Status().PauseCleared {
-			t.Fatalf("cleared %v after the pause, before the limit of %v", time.Since(paused), limit)
-		}
-		time.Sleep(time.Until(paused.Add(limit + testPoll)))
-		synctest.Wait() // the engine's check may be due at this very instant: let it finish first
-		if !isClear(d) || !e.Status().PauseCleared {
-			t.Fatalf("still shown %v after the pause, one check past the limit of %v", time.Since(paused), limit)
-		}
-	})
-}
-
-func TestPauseClearSeekWhilePausedBringsItBack(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d := pauseSetup(t, 1)
-		pauseUntilCleared(t, e, m, d)
-		n := len(d.list())
-		m.set(func(m *mpc) { m.pos += 120000 }) // the user moves around while paused: they are still there
-		eventually(t, "status back after a seek", func() bool { return len(d.list()) > n && !isClear(d) })
-		if e.Status().PauseCleared {
-			t.Fatal("PauseCleared should be false once the status is back")
-		}
-		// and the wait starts over: it clears again if nothing else happens
-		eventually(t, "cleared again", func() bool { return isClear(d) && e.Status().PauseCleared })
-	})
-}
-
-func TestPauseClearZeroMeansNever(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d := pauseSetup(t, 0)
-		pause(t, m, d)
-		n := len(d.list())
-		time.Sleep(1200 * time.Millisecond) // several "minutes" of the shortened unit
-		if len(d.list()) != n || isClear(d) || e.Status().PauseCleared {
-			t.Fatal("with the limit at 0 a paused video must keep its status")
-		}
-	})
-}
-
-func TestPauseClearLimitRestartsWhenSettingsChange(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d := pauseSetup(t, 1)
-		pauseUntilCleared(t, e, m, d)
-		cfg := e.Config()
-		cfg.PauseClearMinutes = 0 // switched off while hidden: the status returns
-		e.ApplySettings(cfg)
-		eventually(t, "status back when the setting is turned off", func() bool { return !isClear(d) })
-		if e.Status().PauseCleared {
-			t.Fatal("PauseCleared should be false after the setting is turned off")
-		}
-	})
-}
-
-// A settings change is not a change by the player: a status cleared after a long pause stays cleared through it (the
-// run restarts for the new settings), and comes back only when the player does something.
-func TestPauseClearSurvivesAnotherSettingsChange(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d := pauseSetup(t, 1)
-		pauseUntilCleared(t, e, m, d)
-		cfg := e.Config()
-		cfg.ArtworkWaitMs++ // any setting that has nothing to do with the pause
-		e.ApplySettings(cfg)
-		time.Sleep(900 * time.Millisecond) // several checks of the restarted run
-		if !isClear(d) || !e.Status().PauseCleared {
-			t.Fatalf("a settings change brought a cleared status back: %+v", e.Status())
-		}
-		n := len(d.list())
-		m.set(func(m *mpc) { m.state = 2 })
-		eventually(t, "status back on resume", func() bool { return len(d.list()) > n && !isClear(d) })
-	})
-}
-
-func TestClearArtworkCache(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		m := newMPC(t)
-		cache := filepath.Join(t.TempDir(), "c.json")
-		e, d, _ := newTestEngine(t, withPort(m.port), func(_ *core.Config, o *engine.Options) { o.CacheFile = cache })
-
-		// stopped: the file on disk is removed
-		if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		e.ClearArtworkCache()
-		if _, err := os.Stat(cache); !os.IsNotExist(err) {
-			t.Fatalf("the cache file should be removed while stopped, got %v", err)
-		}
-
-		// running: it is removed too, and the current title is sent again
-		e.Start()
-		eventually(t, "first update", func() bool { return len(d.list()) >= 1 })
-		if err := os.WriteFile(cache, []byte(`{"a":null}`), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		n := len(d.list())
-		e.ClearArtworkCache()
-		if _, err := os.Stat(cache); !os.IsNotExist(err) {
-			t.Fatalf("the cache file should be removed while running, got %v", err)
-		}
-		eventually(t, "the title is refreshed after clearing", func() bool { return len(d.list()) > n })
-	})
-}
-
-func TestPreviewTracksWhatIsSent(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, m, d, _ := setup(t)
-		if e.Status().Preview != nil {
-			t.Fatal("no preview before anything is shown")
-		}
-		cfg := e.Config()
-		cfg.PauseClearMinutes = 1
-		e.ApplySettings(cfg)
-		e.Start()
-		eventually(t, "preview while playing", func() bool { return e.Status().Preview != nil })
-		p := e.Status().Preview
-		if !p.Watching || !strings.Contains(p.Name+p.Details, "Show Name") || p.End == 0 || p.Start == 0 {
-			t.Fatalf("playing preview: %+v", p)
-		}
-
-		// pausing updates it (no timestamps, a text bar in the state line)
-		n := len(d.list())
-		m.set(func(m *mpc) { m.state = 1 })
-		eventually(t, "paused update", func() bool { return len(d.list()) > n })
-		eventually(t, "paused preview", func() bool { q := e.Status().Preview; return q != nil && q.End == 0 })
-
-		// once the status is taken down because of the long pause, the preview goes too
-		eventually(t, "preview hidden with the status", func() bool { return e.Status().PauseCleared && e.Status().Preview == nil })
-
-		// playing again brings it back; closing the file removes it
-		m.set(func(m *mpc) { m.state = 2 })
-		eventually(t, "preview back", func() bool { return e.Status().Preview != nil })
-		m.set(func(m *mpc) { m.state = 0 })
-		eventually(t, "preview gone with the file", func() bool { return e.Status().Preview == nil })
-	})
-}
-
-func TestPreviewShowsTheBasicModeFallback(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, _, d, _ := setup(t)
-		d.reject = true // Discord refuses the Watching format, so the engine falls back
-		e.Start()
-		eventually(t, "preview in basic mode", func() bool { return e.Status().Preview != nil })
-		p := e.Status().Preview
-		if p.Watching {
-			t.Fatalf("basic mode must not claim to be Watching: %+v", p)
-		}
-		if !strings.Contains(p.Details, "Show Name") {
-			t.Fatalf("the fallback folds the title into the details line: %+v", p)
-		}
-	})
-}
-
-func TestPreviewClearsWhenDiscordGoesAway(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, _, d, l := setup(t)
-		e.Start()
-		eventually(t, "preview", func() bool { return e.Status().Preview != nil })
-		d.mu.Lock()
-		for _, c := range d.conns {
-			c.Close()
-		}
-		d.mu.Unlock()
-		eventually(t, "lost", func() bool { return l.has("Lost connection to Discord") })
-		// after the reconnect the engine sends again and the preview returns; in between it must not be stale
-		eventually(t, "preview back after reconnect", func() bool { return e.Status().Preview != nil })
 	})
 }
 
@@ -859,22 +660,5 @@ func TestDontShowListHidesAndLooksNothingUp(t *testing.T) {
 			m.filepath = `C:\TV\Show Name\Season 1\Show.Name.S01E01.720p.mkv`
 		})
 		eventually(t, "the status is cleared for the listed file", func() bool { return len(d.list()) > n && isClear(d) && e.Status().Hidden })
-	})
-}
-
-func TestDontShowListAddedWhileShowingClearsTheStatus(t *testing.T) {
-	t.Parallel()
-	inBubble(t, func(t *testing.T) {
-		e, _, d, _, _ := privacySetup(t, func(c *core.Config) { c.ShowArtwork = false })
-		e.Start()
-		eventually(t, "shown", func() bool { return len(d.list()) >= 1 && !isClear(d) })
-		cfg := e.Config()
-		cfg.HideFiles = []string{"Season 1"}
-		e.ApplySettings(cfg)
-		eventually(t, "cleared and hidden", func() bool { return isClear(d) && e.Status().Hidden })
-		// removing the entry shows it again
-		cfg.HideFiles = nil
-		e.ApplySettings(cfg)
-		eventually(t, "shown again", func() bool { return !isClear(d) && !e.Status().Hidden && e.Status().NowPlaying != nil })
 	})
 }

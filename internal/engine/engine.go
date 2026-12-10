@@ -34,9 +34,6 @@ type Options struct {
 	Pipes func(cfg core.Config) []PlayerPipe
 	// MPRIS, when not nil, replaces the MPRIS players asked on Linux (tests); see QueryMPRIS.
 	MPRIS func(timeout time.Duration) []*core.Info
-	// MPRISBus, when set, is the bus watched for MPRIS players' changes (tests; see events.go). Without it the real
-	// session bus is watched only when MPRIS is nil.
-	MPRISBus string
 	// KodiEvents, when not nil, replaces where Kodi's notifications are read from (tests): the address it returns, or ""
 	// for none.
 	KodiEvents func() string
@@ -59,16 +56,12 @@ type Options struct {
 	// OnRest is called when the engine starts resting (the program hands memory back to the system).
 	OnRest func()
 	// The engine's pace, for tests (zero values are the real ones): MinPoll is the shortest interval between checks
-	// (250 ms), ReclearEvery how often an idle status is cleared again (a minute), RecheckAfter when an episode shown
-	// without its title is looked up again, in pause units after it was shown (2.5, 5 and 15 minutes).
+	// (250 ms), ReclearEvery how often an idle status is cleared again (a minute).
 	MinPoll      time.Duration
 	ReclearEvery time.Duration
-	RecheckAfter []float64
 	// Sharing reports whether Discord is sharing the screen right now (nil: capture.DiscordSharing, Windows' own
-	// record). WatchSharing calls its function when that may have changed, until the context ends (nil:
-	// capture.Watch). Tests replace both, so that no test reads this computer's record.
-	Sharing      func() bool
-	WatchSharing func(ctx context.Context, changed func())
+	// record). Tests replace it, so that no test reads this computer's record.
+	Sharing func() bool
 	// RetryAfter is how long the engine waits before it sends a status again after Discord did not take one (5 s; it
 	// doubles up to a minute while Discord keeps failing).
 	RetryAfter time.Duration
@@ -186,9 +179,8 @@ type sendBackoff struct {
 // pace is the engine's timing (Options or the defaults); fixed after New, so it is read without e.mu.
 type pace struct {
 	pauseUnit    time.Duration // one "minute" of PauseClearMinutes (shortened in tests)
-	minPoll      time.Duration // see Options.MinPoll, ReclearEvery, RecheckAfter and RetryAfter
+	minPoll      time.Duration // see Options.MinPoll, ReclearEvery and RetryAfter
 	reclearEvery time.Duration
-	recheckAfter []float64
 	retryAfter   time.Duration
 }
 
@@ -198,7 +190,7 @@ type Engine struct {
 	pace pace
 
 	// The run state, under mu, in groups; what each place resets of them is in docs/development.md, "The engine's
-	// state" (and TestResetTable).
+	// state".
 	mu        sync.Mutex
 	cfg       core.Config
 	cfgGen    uint64 // counts the settings changes that reach the engine: a check that read older ones sends nothing (never reset)
@@ -249,16 +241,13 @@ func New(cfg core.Config, opts Options) *Engine {
 	if unit <= 0 {
 		unit = time.Minute
 	}
-	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery, recheckAfter: opts.RecheckAfter},
+	e := &Engine{opts: opts, log: lg, cfg: cfg, pace: pace{pauseUnit: unit, minPoll: opts.MinPoll, reclearEvery: opts.ReclearEvery},
 		webs: newWebStates(opts.HTTPClient), wake: make(chan struct{}, 1)}
 	if e.pace.minPoll <= 0 {
 		e.pace.minPoll = minPoll
 	}
 	if e.pace.reclearEvery <= 0 {
 		e.pace.reclearEvery = reclearEvery
-	}
-	if e.pace.recheckAfter == nil {
-		e.pace.recheckAfter = recheckAfter
 	}
 	if e.pace.retryAfter = opts.RetryAfter; e.pace.retryAfter <= 0 {
 		e.pace.retryAfter = retryAfter
@@ -268,20 +257,12 @@ func New(cfg core.Config, opts Options) *Engine {
 	return e
 }
 
-// sharing and watchSharing are Options.Sharing and Options.WatchSharing, or what they stand for.
+// sharing is Options.Sharing, or what it stands for.
 func (e *Engine) sharing() bool {
 	if e.opts.Sharing != nil {
 		return e.opts.Sharing()
 	}
 	return defaultSharing()
-}
-
-func (e *Engine) watchSharing(ctx context.Context, changed func()) {
-	if e.opts.WatchSharing != nil {
-		e.opts.WatchSharing(ctx, changed)
-		return
-	}
-	defaultWatchSharing(ctx, changed)
 }
 
 // defaultSharing and defaultWatchSharing look at this computer's Discord (its threads, Windows' capture record).
@@ -412,7 +393,7 @@ func (e *Engine) startShareWatch(r *run, cfg core.Config) {
 	}
 	ctx, cancel := context.WithCancel(r.ctx)
 	e.work.stopShare = cancel
-	Go(e.log, "The screen share watch", func() { e.watchSharing(ctx, e.Wake) })
+	Go(e.log, "The screen share watch", func() { defaultWatchSharing(ctx, e.Wake) })
 }
 
 // Stop clears the presence (waiting at most 1.5 s for Discord) and disconnects.

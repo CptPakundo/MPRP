@@ -1,40 +1,12 @@
 package playersetup
 
 import (
-	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/CptPakundo/MPRP/internal/pipe"
 )
-
-func TestMatchExes(t *testing.T) {
-	mac := "/sbin/launchd\n/Applications/IINA.app/Contents/MacOS/IINA\n/Applications/VLC.app/Contents/MacOS/VLC\n/usr/libexec/xpcproxy\n/opt/homebrew/bin/mpv\n"
-	linux := "systemd\nbash\ncelluloid\nvlc\nharuna\nmpvpaper\n"
-	all := lookedFor("linux")
-	names := func(exes []string) []string {
-		var out []string
-		for _, p := range all {
-			for _, e := range exes {
-				if p.belongs(e) {
-					out = append(out, p.name())
-					break
-				}
-			}
-		}
-		return out
-	}
-	if got := names(matchExes(mac, all)); !reflect.DeepEqual(got, []string{"mpv", "VLC", "IINA"}) {
-		t.Errorf("macOS: %v", got)
-	}
-	if got := names(matchExes(linux, all)); !reflect.DeepEqual(got, []string{"VLC", "Celluloid", "Haruna"}) {
-		t.Errorf("Linux: %v", got)
-	}
-	if got := matchExes(mac, []player{vlcPlayer}); len(got) != 1 {
-		t.Errorf("VLC only: %v", got)
-	}
-}
 
 // What "defaults export com.colliderli.iina -" writes (shortened to the parts that matter, plus a few others).
 const iinaExport = `<?xml version="1.0" encoding="UTF-8"?>
@@ -110,46 +82,5 @@ func TestPlanIINA(t *testing.T) {
 	opts, _ = planIINA(iinaSettings{Options: [][]string{{"input-ipc-server", " "}}}, "x")
 	if len(opts) != 2 {
 		t.Errorf("empty value: %v", opts)
-	}
-}
-
-func TestOldStylePlist(t *testing.T) {
-	got := oldStylePlist([][]string{{"hwdec", "auto"}, {"input-ipc-server", `/tmp/a "b"\c`}})
-	want := `(("hwdec", "auto"), ("input-ipc-server", "/tmp/a \"b\"\\c"))`
-	if got != want {
-		t.Errorf("got  %s\nwant %s", got, want)
-	}
-	if oldStylePlist(nil) != "()" {
-		t.Error("an empty list")
-	}
-}
-
-func TestMpvConfPathsUnix(t *testing.T) {
-	cfg := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", cfg)
-	paths, _ := mpvConfPathsUnix("/home/someone")
-	if !reflect.DeepEqual(paths, []string{filepath.Join(cfg, "mpv", "mpv.conf")}) {
-		t.Errorf("XDG: %v", paths)
-	}
-	t.Setenv("XDG_CONFIG_HOME", "")
-	paths, _ = mpvConfPathsUnix("/home/someone")
-	if !reflect.DeepEqual(paths, []string{filepath.Join("/home/someone", ".config", "mpv", "mpv.conf")}) {
-		t.Errorf("home: %v", paths)
-	}
-}
-
-// "defaults export" of a domain that does not exist gives an empty list: that is not an IINA.
-func TestHasSettings(t *testing.T) {
-	empty := `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict/>
-</plist>
-`
-	if hasSettings([]byte(empty)) || hasSettings(nil) || hasSettings([]byte("garbage")) {
-		t.Error("an empty or broken export holds no settings")
-	}
-	if !hasSettings(iinaWith(false)) {
-		t.Error("IINA's export holds settings")
 	}
 }

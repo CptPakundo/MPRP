@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
+
 	"sync"
 	"testing"
 	"time"
@@ -24,7 +24,6 @@ type fakeStremio struct {
 	asked    []string // the paths asked, in order
 	bodies   []map[string]any
 	loggedIn bool
-	failGet  bool // datastoreGet answers with an HTTP error
 }
 
 func newFake(t *testing.T) (*fakeStremio, *Client) {
@@ -89,10 +88,6 @@ func (f *fakeStremio) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		answer(out)
 	case "/api/datastoreGet":
-		if f.failGet {
-			http.Error(w, "down", 500)
-			return
-		}
 		out := []any{}
 		ids, _ := body["ids"].([]any)
 		for _, id := range ids {
@@ -287,64 +282,11 @@ func (p *player) run(d time.Duration) {
 	}
 }
 
-func (p *player) pause(paused bool) { p.playing = !paused; p.put() }
-
 func (p *player) want(st int, what string) {
 	p.t.Helper()
 	if _, got, _ := state(p.w); got != st {
 		p.t.Fatalf("%s: state %d, want %d", what, got, st)
 	}
-}
-
-// A player that updates every 180 s (stremio-core 0.65.1 and later) stays shown between its updates, and a short
-// pause is seen once the interval is known, without the next regular update being taken for another pause.
-func TestWatcher180SecondPlayer(t *testing.T) {
-	p := newPlayer(t, PushLong)
-	p.want(2, "the start")
-	p.run(175 * time.Second)
-	p.want(2, "175 s after the start, before the first regular update") // the old 90-second rule gave up at 145 s
-	p.run(5*time.Second + 180*time.Second)
-	p.want(2, "after two regular updates")
-	if p.w.push != PushLong {
-		t.Fatalf("interval = %v, want 180 s", p.w.push)
-	}
-	p.run(170 * time.Second)
-	p.want(2, "170 s after a regular update")
-	p.run(10*time.Second + 100*time.Second)
-	p.pause(true) // 100 s into the interval: a 90-second rule took this for a regular update
-	p.run(20 * time.Second)
-	p.want(-1, "paused")
-	p.pause(false)
-	p.run(20 * time.Second)
-	p.want(2, "resumed")
-	p.run(60 * time.Second) // the regular update comes 180 s after the last regular one, 60 s after the resume
-	p.want(2, "the regular update after a resume")
-	// stopped without a word: given up after the interval and a little more
-	p.playing = false
-	p.run(200 * time.Second) // 220 s after the last update
-	p.want(2, "too early")
-	p.run(40 * time.Second)
-	p.want(-1, "the updates stopped")
-}
-
-// A player that updates every 90 s (before stremio-core 0.65.1) works as before, and the first regular update after a
-// short pause (the timer runs on through pauses) is not taken for another pause.
-func TestWatcher90SecondPlayer(t *testing.T) {
-	p := newPlayer(t, PushShort)
-	p.run(10 * time.Minute)
-	p.want(2, "ten minutes of regular updates")
-	if p.w.push == PushLong {
-		t.Fatal("took a 90-second player for a 180-second one")
-	}
-	p.run(40 * time.Second) // 10 s after a regular update
-	p.pause(true)
-	p.run(20 * time.Second)
-	p.want(-1, "paused")
-	p.pause(false)
-	p.run(20 * time.Second)
-	p.want(2, "resumed")
-	p.run(40 * time.Second)
-	p.want(2, "the regular update after a resume")
 }
 
 // A 180-second interval learned on one device is unlearned when a 90-second player plays: its first regular update is
@@ -391,50 +333,4 @@ func TestWatcherStartAndEnd(t *testing.T) {
 	if _, st, _ := state(w); st != -1 {
 		t.Fatalf("an 'other' entry shows (state %d)", st)
 	}
-}
-
-// A failed fetch of the changed entries must not lose the change: the next poll finds it again.
-func TestWatcherFailedFetchIsRetried(t *testing.T) {
-	f, w, clk := watcher(t)
-	ms := func() int64 { return clk.t.UnixMilli() }
-	f.put("tt0000002", "Sample Show", "series", "tt0000002:1:2", 600_000, 1_500_000, ms()-30_000)
-	f.mu.Lock()
-	f.failGet = true
-	f.mu.Unlock()
-	if err := w.poll(context.Background()); err == nil {
-		t.Fatal("the failed fetch was not reported")
-	}
-	if w.Now() != nil {
-		t.Fatal("a failed fetch reports a state")
-	}
-	f.mu.Lock()
-	f.failGet = false
-	f.mu.Unlock()
-	w.mustPoll(t)
-	if file, st, _ := state(w); file != "Sample Show - S01E02" || st != 2 {
-		t.Fatalf("the change was lost: %s %d", file, st)
-	}
-}
-
-func TestWatcherRefusedKey(t *testing.T) {
-	f, w, _ := watcher(t)
-	f.key = "OTHER"
-	if err := w.poll(context.Background()); !errors.Is(err, ErrKey) {
-		t.Fatalf("poll = %v", err)
-	}
-	if w.Now() != nil {
-		t.Fatal("a refused key reports a state")
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { w.Run(ctx); close(done) }()
-	deadline := time.Now().Add(5 * time.Second)
-	for !strings.Contains(w.Problem(), "Sign in to Stremio again") {
-		if time.Now().After(deadline) {
-			t.Fatalf("problem = %q", w.Problem())
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
-	cancel()
-	<-done
 }

@@ -105,16 +105,10 @@ func (e *Engine) eventSources(cfg core.Config) []eventSource {
 	return out
 }
 
-// mprisBus is the session bus to watch: the real one only where MPRIS players are read for real (tests that replace
-// the MPRIS players set Options.MPRISBus to a fake bus, or get none).
+// mprisBus is the session bus to watch: the real one only where MPRIS players are read for real (not where a test
+// replaced the MPRIS players).
 func (e *Engine) mprisBus(cfg core.Config) string {
-	if !HasMPRIS || !cfg.Mpris {
-		return ""
-	}
-	if e.opts.MPRISBus != "" {
-		return e.opts.MPRISBus
-	}
-	if e.opts.MPRIS != nil {
+	if !HasMPRIS || !cfg.Mpris || e.opts.MPRIS != nil {
 		return ""
 	}
 	return dbus.SessionAddress()

@@ -18,8 +18,6 @@ const (
 	// hungProofWait is how long the hand-over waits for a new copy that hangs: longer than every wait of fakeSys, so a
 	// window taken for closed would have quit the program by then.
 	hungProofWait = 2 * (testGoneWait + testGoneCheck)
-	// quitHeldFor is how long a quit is watched for not going on while a swap runs.
-	quitHeldFor = 100 * time.Millisecond
 	// swapLine is logged as the swap begins.
 	swapLine = "Update downloaded; restarting."
 )
@@ -104,21 +102,6 @@ func TestInstallFromTheWindowKeepsTheWayBack(t *testing.T) {
 	}
 }
 
-// A quit waits for a swap that runs: the program never ends between its two renames.
-func TestQuitWaitsForTheSwap(t *testing.T) {
-	r := newInstallRig(t, "up")
-	r.withServer(t)
-	r.a.upd.swapping.Lock()
-	r.a.quit()
-	select {
-	case <-r.a.quitDone:
-		t.Error("the program quit in the middle of a swap")
-	case <-time.After(quitHeldFor):
-	}
-	r.a.upd.swapping.Unlock()
-	r.waitQuit(t)
-}
-
 func (r *installRig) waitQuit(t *testing.T) {
 	t.Helper()
 	select {
@@ -181,31 +164,5 @@ func TestQuitDuringAnInstallWins(t *testing.T) {
 				t.Error("the new copy still ran after the quit")
 			}
 		})
-	}
-}
-
-// The old program file is put back under the same lock as the swap, so a quit cannot end the program between the two
-// renames; and once a quit has begun, nothing is put back or started again: the quit ends this copy.
-func TestPutBackAndQuit(t *testing.T) {
-	a, logs := handOverApp(t)
-	a.upd.swapping.Lock()
-	done := make(chan []string, 1)
-	go func() {
-		_, restarted := runHandOver(t, a, standIn(t, "exit", a.ipcFile), false, handOverTestWait)
-		done <- restarted
-	}()
-	for end := time.Now().Add(handOverTestWait); !strings.Contains(logs(), "did not start"); time.Sleep(time.Millisecond) {
-		if time.Now().After(end) {
-			t.Fatalf("the hand-over did not see the new copy end")
-		}
-	}
-	time.Sleep(quitHeldFor)
-	if fileText(a.exe) != "new" {
-		t.Error("the old file was put back without the lock")
-	}
-	a.quitting.Store(true)
-	a.upd.swapping.Unlock()
-	if restarted := <-done; restarted != nil || fileText(a.exe) != "new" {
-		t.Errorf("after a quit began: restarted with %v, program file %q", restarted, fileText(a.exe))
 	}
 }

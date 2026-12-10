@@ -61,9 +61,6 @@ func frame(n int, dot bool) []byte {
 	return b.Bytes()
 }
 
-// Build makes the .ico file for the given square sizes.
-func Build(sizes []int) []byte { return build(sizes, false) }
-
 // build makes the .ico file, with the update dot when dot is set.
 func build(sizes []int, dot bool) []byte {
 	var frames [][]byte
