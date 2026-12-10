@@ -82,7 +82,7 @@ func ogg(r *io.SectionReader) core.Song {
 
 // vorbis reads a comment block (shared by FLAC, Ogg Vorbis and Opus): a vendor text, then a count of comments, each
 // "KEY=value" with its length in front, all lengths little-endian. A comment too long to keep (an embedded picture
-// is one) is stepped over unread. Several ARTIST comments are several artists.
+// is one) is read and thrown away. Several ARTIST comments are several artists.
 func vorbis(r io.Reader) core.Song {
 	var title, album string
 	var artists []string

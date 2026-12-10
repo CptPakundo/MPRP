@@ -148,6 +148,7 @@ func TestSongWords(t *testing.T) {
 		{"Kodi leaves them out", `{"type":"song","label":"x","title":"Sample Song","file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
 		{"nothing at all", `{"type":"song","label":"x","title":"","file":"smb://nas/music/a.flac"}`, &core.Song{}},
 		{"fields of the wrong shape", `{"type":"song","label":"x","title":"Sample Song","artist":{"a":1},"album":7,"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
+		{"what a disc says is all there is", `{"type":"song","label":"x","title":"Track 1","artist":["Unknown Artist"],"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Track 1", Artist: "Unknown Artist"}},
 		{"line breaks and spaces", `{"type":"song","label":"x","title":" Sample\nSong ","artist":["Artist\r\nOne"],"album":"Sample\tAlbum","file":"smb://nas/music/a.flac"}`,
 			&core.Song{Title: "Sample Song", Artist: "Artist One", Album: "Sample Album"}},
 		{"a slash stays", `{"type":"song","label":"x","title":"AC/DC","artist":["AC/DC"],"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "AC/DC", Artist: "AC/DC"}},
