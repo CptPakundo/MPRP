@@ -42,7 +42,7 @@ func newFakeMpv(t *testing.T, values map[string]any) *fakeMpv {
 	f := &fakeMpv{path: pipetest.Path(t), values: values}
 	ln, err := pipetest.Listen(f.path)
 	if err != nil {
-		t.Skip("cannot listen for the fake mpv: " + err.Error())
+		t.Fatal("cannot listen for the fake mpv: ", err)
 	}
 	var conns []io.ReadWriteCloser
 	var cmu sync.Mutex

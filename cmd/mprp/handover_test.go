@@ -88,7 +88,11 @@ func runHandOver(t *testing.T, a *app, child *os.Process, auto bool, wait time.D
 	return code, restarted
 }
 
-func fileText(path string) string { b, _ := os.ReadFile(path); return string(b) }
+// fileText is the start of a file: enough to tell the stand-ins for the old and the new program apart.
+func fileText(path string) string {
+	b, _ := os.ReadFile(path)
+	return string(b[:min(len(b), 100)])
+}
 
 // The new copy came up: the old one leaves, and nothing is put back.
 func TestHandOverLeavesOnceTheNewCopyIsUp(t *testing.T) {

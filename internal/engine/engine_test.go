@@ -108,7 +108,7 @@ func newDiscAt(t *testing.T, path string) *disc {
 		ln, err = pipetest.Listen(d.path)
 	}
 	if err != nil {
-		t.Skip("cannot listen for the fake Discord: " + err.Error())
+		t.Fatal("cannot listen for the fake Discord: ", err)
 	}
 	d.ln = ln
 	t.Cleanup(func() {
@@ -441,7 +441,7 @@ func TestDiscordLateAndReconnect(t *testing.T) {
 	d := &disc{path: path}
 	ln, err := pipetest.Listen(path)
 	if err != nil {
-		t.Skip(err)
+		t.Fatal(err)
 	}
 	d.ln = ln
 	defer ln.Close()

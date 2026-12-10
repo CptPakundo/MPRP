@@ -93,7 +93,8 @@ fakes below.
   test run, and check the real data folders afterwards.
 
 ### Opt-in live tests
-These skip unless their variable is set. CI sets them for its throwaway players and servers.
+These skip unless their variable is set. `weekly.yml` sets them for its throwaway players and servers; PotPlayer and Kodi are
+only tried by hand.
 
 | Test | Variables | What it does |
 |---|---|---|
