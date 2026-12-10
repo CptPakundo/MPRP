@@ -6,11 +6,13 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
-// Item is what the server says about the video being played (library metadata; only the parts used).
+// Item is what the server says about what is being played (library metadata; only the parts used).
 type Item struct {
 	Type             string `json:"type"` // movie, episode, clip, track, ...
 	Title            string `json:"title"`
-	GrandparentTitle string `json:"grandparentTitle"` // the show of an episode
+	GrandparentTitle string `json:"grandparentTitle"` // the show of an episode, the album's artist of a track
+	ParentTitle      string `json:"parentTitle"`      // the album of a track
+	OriginalTitle    string `json:"originalTitle"`    // the artist of a track, when it is not the album's
 	ParentIndex      *int   `json:"parentIndex"`      // its season
 	Index            *int   `json:"index"`            // its number in the season
 	Year             int    `json:"year"`
@@ -34,6 +36,19 @@ func (it *Item) Where() []string {
 		w = append(w, it.Media[0].Part[0].File)
 	}
 	return w
+}
+
+// Song is what a track says about itself, nil for anything else.
+func (it *Item) Song() *core.Song {
+	if it.Type != "track" {
+		return nil
+	}
+	artist := it.OriginalTitle
+	if artist == "" {
+		artist = it.GrandparentTitle
+	}
+	song := core.NewSong(it.Title, []string{artist}, it.ParentTitle)
+	return &song
 }
 
 // IsVideo tells video apart from music, photos and the like, which are never shown as "Watching".

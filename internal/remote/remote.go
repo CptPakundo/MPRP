@@ -194,6 +194,18 @@ func OK(status int) bool {
 	return status >= 200 && status <= 299
 }
 
+// Rank orders what a user plays on several devices at once, as the check orders players: a video that plays (highest),
+// then a song that plays, then what is paused. Of two alike the most recent report wins.
+func Rank(paused, song bool) int {
+	switch {
+	case paused:
+		return 0
+	case song:
+		return 1
+	}
+	return 2
+}
+
 // Position is a playback position (ms) moved on by elapsed, never past dur (ms; 0: not known).
 func Position(offset int, elapsed time.Duration, dur int) int {
 	pos := offset + int(elapsed/time.Millisecond)
