@@ -31,14 +31,14 @@ var (
 )
 
 type token struct {
-	w          string
-	start, end int // rune offsets into the original text
+	w     string
+	start int // where it starts in the text
 }
 
 func tokenize(s string) []token {
 	var out []token
 	for _, m := range reTokens.FindAll(s) {
-		out = append(out, token{jsre.ToLower(stripMarks(m.Str(0))), m.Index(), m.End()})
+		out = append(out, token{jsre.ToLower(stripMarks(m.Str(0))), m.Index()})
 	}
 	return out
 }
@@ -176,8 +176,7 @@ func franchiseMembers(cands []*Cand, title string) []member {
 				continue
 			}
 			rem := body[len(tw):]
-			rn := []rune(name)
-			remText := core.Trim(string(rn[rem[0].start:]))
+			remText := core.Trim(name[rem[0].start:])
 			out = append(out, member{c: c, rem: tokWords(rem), remText: remText})
 			break
 		}

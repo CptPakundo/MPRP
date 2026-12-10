@@ -55,6 +55,17 @@ func TestParseEpisodeForms(t *testing.T) {
 	if m := ParseMedia("Sample Movie (1982) Final Cut.mkv", &cfg, nil); m.Title != "Sample Movie" || m.Year != 1982 {
 		t.Errorf("edition after a year: title %q, year %d", m.Title, m.Year)
 	}
+	// What only looks like a date, an acronym's last dot, an extension or an episode stays in the title.
+	for file, title := range map[string]string{
+		"Sample.Show.2024.05.011.mkv": "Sample Show 2024 05 011",
+		"S.A.M (2020).mkv":            "S.A.M",
+		"Sample Movie.2020":           "Sample Movie 2020",
+		"S01E02x.mkv":                 "S01E02x",
+	} {
+		if m := ParseMedia(file, &cfg, []string{"Sample Show"}); m.Title != title {
+			t.Errorf("%s: title %q", file, m.Title)
+		}
+	}
 	// Square brackets that are not an episode stay tags.
 	if m := ParseMedia("[Group] Sample Movie (2020) [1080p].mkv", &cfg, nil); m.IsEpisode || m.Title != "Sample Movie" {
 		t.Errorf("tags: %+v", m)

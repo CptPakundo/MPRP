@@ -62,7 +62,11 @@ var reLetters = re(`^[A-Za-z]+`, "")
 
 // A filename that starts with an episode marker ("S01E02", "1x02", "Ep03", "Episode 3", "03") has no show name.
 var (
-	namelessRe  = re(`^\s*(?:S(\d{1,2})\s*E(\d{1,4})|(\d{1,2})x(\d{2,3})|E(?:p|pisode)?[ .]?(\d{1,4})|Episode[ .]?(\d{1,4})|Season[ ._]?(\d{1,2})[ ._,-]*Episode[ ._]?(\d{1,4})|(0\d{1,2}|\d{1,2})(?:v\d{1,2})?(?=\s*$|\s+[-–]\s|\s+(?:\d{3,4}p|\d{4}|[248]k|bluray|web|hdtv|x26[45]|h26[45]|hevc)\b))(?:v\d{1,2})?(?![A-Za-z\d])`, "i")
+	// Two ways to end, each followed by a lookahead (so the text after the marker is not part of the match). A marker
+	// with a letter ("S01E02", "1x02", "Ep3", "Episode 3", "Season 1 Episode 2") must not run on into a letter or digit:
+	// "S01E02 Title" and "S01E02" yes, "S01E02x" no. A bare number ("03") must be followed by a dash, a resolution,
+	// a year or the end: "03 - Title" and "03 1080p" yes, "03 Title" and "03x" no.
+	namelessRe  = re(`^\s*(?:(?:S(\d{1,2})\s*E(\d{1,4})|(\d{1,2})x(\d{2,3})|E(?:p|pisode)?[ .]?(\d{1,4})|Episode[ .]?(\d{1,4})|Season[ ._]?(\d{1,2})[ ._,-]*Episode[ ._]?(\d{1,4}))(?:v\d{1,2})?(?=$|[^A-Za-z\d])|(0\d{1,2}|\d{1,2})(?:v\d{1,2})?(?=\s*$|\s+[-–]\s|\s+(?:\d{3,4}p|\d{4}|[248]k|bluray|web|hdtv|x26[45]|h26[45]|hevc)\b))`, "i")
 	seasonDirRe = re(`^(?:season|series|saison|staffel|temporada|stagione|s)[ ._-]*(\d{1,2})(?:\b.*)?$`, "i")
 	genericDir  = re(`^(?:tv|tv ?shows?|series|shows?|videos?|movies?|films?|anime|downloads?|torrents?|media|new folder|desktop|documents|specials?|extras?|subs?|season ?\d+)$`, "i")
 	reDotUnder  = re(`[._]+`, "g")
@@ -136,14 +140,14 @@ func DiscTitle(dirs []string) (string, bool) {
 }
 
 // The capture groups of namelessRe: the ones that hold the episode number, the ones that hold a season ("S01E02",
-// "1x02", "Season 1 Episode 2"), and the bare "03" form.
-var namelessEpisodeGroups = []int{2, 4, 5, 6, 8, 9}
+// "1x02", "Season 1 Episode 2"), and the bare "03" form. (The groups that start with "(?=" are lookaheads: they only look.)
+var namelessEpisodeGroups = []int{2, 4, 5, 6, 8, namelessBare}
 
 const (
 	namelessSeasonSxE  = 1
 	namelessSeasonNxM  = 3
 	namelessSeasonLong = 7
-	namelessBare       = 9
+	namelessBare       = 10 // group 9 is the lookahead after the others
 )
 
 // withFolder prepends the folder's show name to a nameless filename. Returns the new base name and true, or "", false.
@@ -207,8 +211,13 @@ func withFolder(base string, dirs []string) (string, bool) {
 }
 
 var (
-	pmBannerA   = re(`^\s*\[\s*(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)\s*\]\s*[-–—:]*\s*(?=\S)`, "i")
-	pmBannerB   = re(`^\s*(?:https?:\/\/)?www\.[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\s*[-–—:]+\s*(?=\S)`, "i")
+	// A web address in brackets in front of the name, then its dashes and white space, up to the first real character:
+	// "[site.com] - Title" yes (the title is not removed), "[Group] Title" no.
+	pmBannerA = re(`^\s*\[\s*(?:https?:\/\/)?(?:www\.)?[\w-]+(?:\.[\w-]+)*\.(?:com|net|org|io|me|to|cc|tv|info|mx|ag|lol|cz|ru)\s*\]\s*[-–—:]*\s*(?=\S)`, "i")
+	// The same without brackets, then a dash: "www.site.com - Title" yes, "www.site.com Title" no.
+	pmBannerB = re(`^\s*(?:https?:\/\/)?www\.[\w-]+(?:\.[\w-]+)*\.[a-z]{2,4}\s*[-–—:]+\s*(?=\S)`, "i")
+	// A list number in front of a name; the first letter of the name is only looked at, not removed.
+	// "02 - Name" (lead1), "02. Name" and "02) Name" (lead2), "02_Name" (lead3, a leading 0) yes; "02 - 5 Name" no.
 	pmLead1     = re(`^\s*(\d{1,3})\s+[-–]\s+(?=\p{L})`, "u")
 	pmLead2     = re(`^\s*(\d{1,3})(?:\.\s+|\)\s*)(?=\p{L})`, "u")
 	pmLead3     = re(`^\s*(0\d{1,2})[._](?=\p{L})`, "u")
@@ -226,8 +235,7 @@ func ParseMedia(file string, cfg *Config, dirs []string) *Media {
 	file = capName(file)
 	base := file
 	ext := ""
-	if m := mediaExtRe.Exec(base); m != nil {
-		ext = m.Str(0)
+	if ext = mediaExt(base); ext != "" {
 		base = u16slice(base, 0, u16len(base)-u16len(ext))
 	}
 	fromFolder := false

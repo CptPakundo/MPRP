@@ -8,7 +8,14 @@ import (
 
 // Production-style episode codes such as AB001, CD012, EF150, OVA01.
 // (Not season markers like S14, E03/EP03, or things like CD2 / VOL12 / DVD5.)
-var codeRe = re(`^(?!S\d{1,2}$|EP?\d|(?:CD|DVD|VOL|PT|HD|UHD|NO|ID|TV)\d)[A-Z]{1,4}\d{2,4}$`, "")
+// A code is one to four capitals and two to four digits ("AB001", "OVA01"), unless codeNotRe matches it too ("S14",
+// "EP03", "CD2" and "DVD05" are not codes).
+var (
+	codeShape = re(`^[A-Z]{1,4}\d{2,4}$`, "")
+	codeNotRe = re(`^(?:S\d{1,2}$|EP?\d|(?:CD|DVD|VOL|PT|HD|UHD|NO|ID|TV)\d)`, "")
+)
+
+func isCode(s string) bool { return codeShape.Test(s) && !codeNotRe.Test(s) }
 
 type epMatch struct {
 	idx, length int
@@ -34,7 +41,10 @@ var (
 	feE       = re(`^e(?:p(?:isode)?)?(\d{1,4})(?:-e(\d{1,4}))?(?:v\d)?$`, "i")
 	feEpWord  = re(`^(?:ep|episode)\.?$`, "i")
 	feJp      = re(`^第?(\d{1,4})[話话集]$`, "")
-	feDashEp  = re(`^(\d{1,3}|(?!(?:19|20)\d\d|1080|1440|2160|4320)\d{4})(?:v\d)?$`, "i")
+	// The number after a dash: up to three digits, or four that are not a year or a resolution ("Title - 05" and
+	// "Show - 1087" yes, "Title - 2024" and "Title - 1080" no: feDashNotEp matches those four digits).
+	feDashEp    = re(`^(\d{1,3}|\d{4})(?:v\d)?$`, "i")
+	feDashNotEp = re(`^(?:(?:19|20)\d\d|1080|1440|2160|4320)$`, "")
 )
 
 // A release revision glued to an episode number ("06v2", "E05v3", "AB001v2", "第5話v2") is not part of it.
@@ -92,10 +102,10 @@ func findEpisode(tokens []string, cut int) *epMatch {
 			return &epMatch{idx: i, length: 1, season: NA, episode: atoi(m.Str(1)), parts: []string{"E" + pad2s(m.Str(1))}, anime: true}
 		}
 		if b == "-" {
-			if m := feDashEp.Exec(next); m != nil { // anime: "Title - 05", "Show - 1087"
+			if m := feDashEp.Exec(next); m != nil && !feDashNotEp.Test(m.Str(1)) { // anime: "Title - 05", "Show - 1087"
 				return &epMatch{idx: i, length: 2, season: NA, episode: atoi(m.Str(1)), parts: []string{"E" + pad2s(m.Str(1))}, anime: true}
 			}
-			if codeRe.Test(next) { // "Title - AB001"
+			if isCode(next) { // "Title - AB001"
 				return &epMatch{idx: i, length: 2, season: NA, episode: digitsOf(next), parts: []string{next}, code: true, codeText: next, anime: true}
 			}
 		}
@@ -130,7 +140,7 @@ func seasonThenEpisode(tokens []string, i, cut, season int) *epMatch {
 	if m2 := feEp.Exec(t); m2 != nil {
 		return &epMatch{idx: i, length: j - i + 1, season: season, episode: atoi(m2.Str(1)), parts: []string{"S" + pad2n(season) + "E" + pad2s(m2.Str(1))}}
 	}
-	if codeRe.Test(t) {
+	if isCode(t) {
 		return &epMatch{idx: i, length: j - i + 1, season: season, episode: digitsOf(t), parts: []string{"S" + pad2n(season), t}, code: true, codeText: t, anime: true}
 	}
 	return nil
