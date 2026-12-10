@@ -25,6 +25,13 @@ Work in progress is a branch and pull request ([CONTRIBUTING](../CONTRIBUTING.md
 4. **File names still read wrong:** `Sample.Movie.2014.mkv` (the year stays in the title),
    `Sample.Movie.Special.Edition.1986` (an edition not in the word list), a title that is only a number, `[Group] Sample Show [05][1080p]` (no episode) and
    `Sample Show/2nd Season/05.mkv` (the show is lost).
+5. **Drop the former file names from releases (from 2027-06-01).** Delete the `file` lines of `tools/ci/former-names.txt`,
+   the two `release.yml` steps that read them and what `verify-release.ps1` reads from them. A copy from before the
+   rename (read in the code of v0.9.58, not run) then finds no file of its name in the release: its window says
+   "That release has no program file attached." and offers the release page, and it installs nothing by itself. When
+   GitHub's API cannot be reached, it tries the old address and says the checksum file could not be fetched (HTTP 404).
+   The code that carries settings, autostart and the program file's own name over to the new name stays, so a person
+   who downloads the new version by hand keeps their settings.
 
 ## Goals
 
