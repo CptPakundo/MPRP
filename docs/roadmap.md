@@ -25,11 +25,6 @@ Work in progress is a branch and pull request ([CONTRIBUTING](../CONTRIBUTING.md
 4. **File names still read wrong:** `Sample.Movie.2014.mkv` (the year stays in the title),
    `Sample.Movie.Special.Edition.1986` (an edition not in the word list), a title that is only a number, `[Group] Sample Show [05][1080p]` (no episode) and
    `Sample Show/2nd Season/05.mkv` (the show is lost).
-5. **The former file names, from 2027-06-01 on:** stop publishing the copies named MPCvibedRPC.
-   - What to delete is in `tools/ci/former-names.txt`.
-   - A copy from before the rename then no longer updates by itself. Its window offers the release page (read in the
-     code of v0.9.58, not run).
-   - The code that carries settings and autostart over stays, so a download by hand keeps them.
 
 ## Goals
 

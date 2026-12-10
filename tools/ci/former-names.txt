@@ -8,11 +8,11 @@
 #   The environment variables the former version reads: the release check runs the release before this one, which
 #   may still be one of the former name.
 #
-# End date: releases from 2027-06-01 on no longer publish the copies under the former names (six months after the
-# rename). Then delete the file lines here, the two release.yml steps that read them ("Copies under the former
-# names" and "Label the copies under the former names") and what verify-release.ps1 reads from them (formerFile and
-# formerPrograms); the env lines stay while the release check can run a release before this one. Nothing removes
-# them by itself.
+# The maintainer decides when releases stop publishing the copies under the former names. A copy from before the
+# rename then no longer updates by itself; its window offers the release page. Nothing removes them by itself. To stop,
+# delete the file lines here, the two release.yml steps that read them ("Copies under the former names" and "Label the
+# copies under the former names") and what verify-release.ps1 reads from them (formerFile and formerPrograms). The env
+# lines stay while the release check can run a release before this one.
 file MPRP.exe MPCvibedRPC.exe
 file MPRP-linux-amd64 MPCvibedRPC-linux-amd64
 file MPRP-linux-arm64 MPCvibedRPC-linux-arm64
