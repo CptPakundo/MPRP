@@ -100,7 +100,11 @@ func Listening(a *Activity) {
 // title (a single), and a missing artist or album lets the other move up. Without a title tag the file name is the
 // title, shown alone (no artist in front of it). A song is shown as it is: no stream form and no custom text lines, as
 // these are for videos.
-func SongActivity(info *Info, cfg *Config, now int64, song Song) (*Activity, string) {
+func SongActivity(info *Info, cfg *Config, now int64) (*Activity, string) {
+	var song Song
+	if info.Song != nil {
+		song = *info.Song
+	}
 	media := MusicMedia(info.File)
 	if song.Title != "" {
 		media.Title, media.Display = song.Title, song.Title

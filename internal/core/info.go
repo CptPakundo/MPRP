@@ -34,8 +34,8 @@ type Info struct {
 	// Where is where a server keeps the item (Plex: its library name and file path; Jellyfin, Emby: the file path, when
 	// the server gives it). The Never show list matches each like a file path; they are never shown, logged or sent.
 	Where []string
-	// Song is what the player itself says about a song (Kodi may run on another device, so its file cannot be opened
-	// here); when set, the file is not opened for its tags. A song with nothing to say is a non-nil empty Song.
+	// Song is what the player itself says about a song (Kodi, which may run on another
+	// device); when it is not set the engine reads the tags of the file. A song with nothing to say is a non-nil empty Song.
 	Song *Song
 }
 

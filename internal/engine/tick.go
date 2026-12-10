@@ -102,7 +102,11 @@ func (e *Engine) observe(ctx context.Context, cfg core.Config) observation {
 	}
 	o.ended = endedAt(o.info)
 	o.active = o.info != nil && o.info.File != "" && (o.info.State == core.StatePaused || o.info.State == core.StatePlaying) && !o.ended
-	o.hidden = o.active && (core.MatchesHideList(o.info.File, o.info.FullDir, cfg.HideFiles) || hiddenWhere(o.info.Where, cfg.HideFiles))
+	o.hidden = o.active && listed(o.info, cfg.HideFiles)
+	if o.active && !o.hidden {
+		o.info = e.withSong(ctx, o.info, cfg.HideFiles) // the tags may be on the list
+		o.hidden = listed(o.info, cfg.HideFiles)
+	}
 	// "auto": the stream form of the status while Discord shares the screen, the usual one otherwise
 	if cfg.StreamTitle == core.StreamAuto {
 		o.live = o.active && !o.hidden && !cfg.HideTitle && e.sharing() // a hidden title has no stream form

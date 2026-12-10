@@ -2,12 +2,10 @@ package engine
 
 import (
 	"math"
-	"path/filepath"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/artwork"
 	"github.com/CptPakundo/MPRP/internal/core"
-	"github.com/CptPakundo/MPRP/internal/songtags"
 )
 
 // appNameFor gives the default app name the playing player's name: the default describes Media Player Classic, other
@@ -63,7 +61,7 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 		}
 	case b.music:
 		// a song: its own title, artist and album, else its file name; shown as "Listening to", never sent to the catalogs
-		b.activity, b.display = core.SongActivity(info, cfg, at.UnixMilli(), songOf(info))
+		b.activity, b.display = core.SongActivity(info, cfg, at.UnixMilli())
 	default:
 		dirs := info.Dir
 		if cfg.UseFolderName {
@@ -101,19 +99,6 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 	return b
 }
 
-// songOf is what a song says about itself: what the player told, else the tags in its file. Only a file this computer
-// can open has tags to read: its folder must be known and a whole path.
-func songOf(info *core.Info) core.Song {
-	if info.Song != nil {
-		return *info.Song
-	}
-	path := filepath.Join(info.FullDir, info.File)
-	if info.FullDir == "" || !filepath.IsAbs(path) {
-		return core.Song{}
-	}
-	return songtags.Read(path)
-}
-
 // streamBar is the stream form's progress text as it is now ("" when the status is not in that form): when it
 // differs from what was sent (barShown), the status is sent again.
 func streamBar(info *core.Info, cfg *core.Config) string {
@@ -121,16 +106,6 @@ func streamBar(info *core.Info, cfg *core.Config) string {
 		return ""
 	}
 	return core.StreamProgress(info, cfg)
-}
-
-// hiddenWhere reports whether the Never show list matches where a server keeps the item (see core.Info.Where).
-func hiddenWhere(where, entries []string) bool {
-	for _, w := range where {
-		if core.MatchesHideList(w, "", entries) {
-			return true
-		}
-	}
-	return false
 }
 
 // matchFinder is the cover and title finder the window's Fix this match dialog searches with: the running one (its
