@@ -31,8 +31,9 @@ in the [docs index](README.md).
   and in **Players > VLC web interface port**.
 - Linux: a player that isn't found probably doesn't offer MPRIS, or isn't on the list yet (music players and browsers
   are left out on purpose). Please report it.
-- Music (a song in a video player: `.mp3`, `.flac` and the like) shows as "Listening to" with the file's name; it is
-  not looked up in the catalogs, so it gets no cover.
+- Music (a song in a video player: `.mp3`, `.flac` and the like) shows as "Listening to" with the title, artist and album
+  from the file's tags (MP3, FLAC, Ogg Vorbis, Opus, M4A). A song without tags, or in another format, shows its file
+  name. It is not looked up in the catalogs, so it gets no cover.
 
 ## PotPlayer and Kodi
 

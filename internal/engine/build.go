@@ -2,10 +2,12 @@ package engine
 
 import (
 	"math"
+	"path/filepath"
 	"time"
 
 	"github.com/CptPakundo/MPRP/internal/artwork"
 	"github.com/CptPakundo/MPRP/internal/core"
+	"github.com/CptPakundo/MPRP/internal/songtags"
 )
 
 // appNameFor gives the default app name the playing player's name: the default describes Media Player Classic, other
@@ -59,14 +61,8 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 			b.activity.Details, b.display = "Listening to music", "Music (title hidden)"
 		}
 	case b.music:
-		// a song: shown as it is named, as "Listening to"; never sent to the movie and TV catalogs
-		media := core.MusicMedia(info.File)
-		c := *cfg
-		c.StreamTitle = core.StreamOff       // a song stays "Listening to": the stream title is for videos
-		c.TextLines = core.TextLinesStandard // and its lines stay as they are: text lines are for videos
-		b.activity = core.BuildActivity(info, &c, at.UnixMilli(), media, nil)
-		core.Listening(b.activity)
-		b.display = media.Display
+		// a song: its own title, artist and album, else its file name; shown as "Listening to", never sent to the catalogs
+		b.activity, b.display = core.SongActivity(info, cfg, at.UnixMilli(), songOf(info))
 	default:
 		dirs := info.Dir
 		if cfg.UseFolderName {
@@ -102,6 +98,19 @@ func buildActivity(info *core.Info, cfg *core.Config, art *artwork.Artwork, fold
 		b.match = matchOf(read, b.found, art)
 	}
 	return b
+}
+
+// songOf is what a song says about itself: what the player told, else the tags in its file. Only a file this computer
+// can open has tags to read: its folder must be known and a whole path.
+func songOf(info *core.Info) core.Song {
+	if info.Song != nil {
+		return *info.Song
+	}
+	path := filepath.Join(info.FullDir, info.File)
+	if info.FullDir == "" || !filepath.IsAbs(path) {
+		return core.Song{}
+	}
+	return songtags.Read(path)
 }
 
 // streamBar is the stream form's progress text as it is now ("" when the status is not in that form): when it

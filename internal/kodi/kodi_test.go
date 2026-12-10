@@ -3,11 +3,14 @@ package kodi
 import (
 	"context"
 	"encoding/json"
+	"slices"
 
 	"net/http"
 	"net/http/httptest"
 
 	"testing"
+
+	"github.com/CptPakundo/MPRP/internal/core"
 )
 
 // fakeKodi answers Kodi's JSON-RPC methods with answers shaped like Kodi's (JSON-RPC API v12/v13).
@@ -34,7 +37,7 @@ func fakeKodi(t *testing.T, players, item string, speed int) *httptest.Server {
 		case "Player.GetActivePlayers":
 			result = players
 		case "Player.GetItem":
-			result = `{"item":` + item + `}`
+			result = `{"item":` + onlyAsked(item, req.Params["properties"]) + `}` // Kodi gives the properties asked for
 		case "Player.GetProperties":
 			b, _ := json.Marshal(map[string]any{"speed": speed,
 				"time":      map[string]int{"hours": 0, "minutes": 1, "seconds": 2, "milliseconds": 500},
@@ -48,6 +51,22 @@ func fakeKodi(t *testing.T, players, item string, speed int) *httptest.Server {
 	}))
 	t.Cleanup(s.Close)
 	return s
+}
+
+// onlyAsked drops from an item what Kodi would not have given: a property that was not asked for (type and label always come).
+func onlyAsked(item string, asked any) string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal([]byte(item), &fields) != nil {
+		return item
+	}
+	list, _ := asked.([]any)
+	for key := range fields {
+		if key != "type" && key != "label" && key != "id" && !slices.Contains(list, any(key)) {
+			delete(fields, key)
+		}
+	}
+	b, _ := json.Marshal(fields)
+	return string(b)
 }
 
 const videoPlayer = `[{"playerid":1,"playertype":"internal","type":"video"}]`
@@ -112,6 +131,31 @@ func TestQuery(t *testing.T) {
 		}
 		if c.state > 0 && (in.Position != 62500 || in.Duration != 1440000) {
 			t.Errorf("%s: position %d of %d", c.name, in.Position, in.Duration)
+		}
+	}
+}
+
+// A song's artists and album come from Kodi itself (its file may be on another device); a field of another shape
+// costs the song that field, not the answer.
+func TestSongWords(t *testing.T) {
+	audio := `[{"playerid":0,"playertype":"internal","type":"audio"}]`
+	for _, c := range []struct {
+		name, item string
+		want       *core.Song // nil: no song
+	}{
+		{"artists and album", `{"type":"song","label":"x","title":"Sample Song","artist":["Artist One","Artist Two"],"album":"Sample Album","file":"smb://nas/music/a.flac"}`,
+			&core.Song{Title: "Sample Song", Artist: "Artist One, Artist Two", Album: "Sample Album"}},
+		{"Kodi leaves them out", `{"type":"song","label":"x","title":"Sample Song","file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
+		{"nothing at all", `{"type":"song","label":"x","title":"","file":"smb://nas/music/a.flac"}`, &core.Song{}},
+		{"fields of the wrong shape", `{"type":"song","label":"x","title":"Sample Song","artist":{"a":1},"album":7,"file":"smb://nas/music/a.flac"}`, &core.Song{Title: "Sample Song"}},
+		{"a video has none", `{"type":"movie","label":"x","title":"Sample Movie","artist":["Artist One"],"year":2020,"file":"/m/a.mkv"}`, nil},
+	} {
+		in, err := (&Reader{}).Query(context.Background(), fakeKodi(t, audio, c.item, 1).URL, "kodi", "secret")
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if (in.Song == nil) != (c.want == nil) || (c.want != nil && *in.Song != *c.want) {
+			t.Errorf("%s: %+v, want %+v", c.name, in.Song, c.want)
 		}
 	}
 }
