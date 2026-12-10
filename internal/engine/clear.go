@@ -44,9 +44,9 @@ func (e *Engine) logClearFailed(err error) {
 	e.log(slog.LevelWarn, "Discord did not take the clearing of the status ("+err.Error()+"). Trying again at the next check.")
 }
 
-// clearWhenIdle is the check when nothing plays, or what plays is kept off Discord (Never show list, songs off): it clears what is shown, and
-// while nothing plays it clears again now and then (reclearEvery), so a clear Discord missed, or a status it applied
-// although its answer never came, cannot stay up. clear is the connection to clear (nil: none now) and shown whether a
+// clearWhenIdle is the check when nothing plays, or what plays is kept off Discord (observation.hidden): it clears
+// what is shown, and while nothing plays it clears again now and then (reclearEvery), so a clear Discord missed, or a
+// status it applied although its answer never came, cannot stay up. clear is the connection to clear (nil: none now) and shown whether a
 // status may be up, both read with the decision (decideLocked). Called with e.mu released; it takes it for the
 // bookkeeping.
 func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, ended bool) {
