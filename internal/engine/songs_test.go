@@ -45,6 +45,13 @@ func TestAHungTagReadHoldsNothing(t *testing.T) {
 	}
 }
 
+// A file the tag reader cannot take (it panics) shows its file name; the program goes on.
+func TestATagReadThatPanicsShowsTheFileName(t *testing.T) {
+	t.Parallel()
+	_, d, _, _ := songRun(t, func(string) core.Song { panic("a broken file") })
+	eventually(t, "the file name shown", shownAs(d, "01 - Track"))
+}
+
 // Tags that come late replace the file name; tags that are on the Never show list take the status down.
 func TestLateTagsChangeOrRemoveTheStatus(t *testing.T) {
 	t.Parallel()

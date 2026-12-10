@@ -156,7 +156,7 @@ func (r *Reader) Query(ctx context.Context, address, user, password string) (*co
 	}
 	in := info(it.Item, state, st.Time.ms(), st.TotalTime.ms(), rate)
 	if !isThisComputer(base) {
-		in.FullDir = "" // a folder of another device means nothing here: it is never opened or listed (the folder names stay for the title)
+		in.FullDir = "" // another device's folder is never opened or listed here (its names stay, for the title)
 	}
 	return in, nil
 }
@@ -167,12 +167,8 @@ func isThisComputer(base string) bool {
 	if err != nil {
 		return false
 	}
-	if host := u.Hostname(); host == "localhost" {
-		return true
-	} else if ip, err := netip.ParseAddr(host); err == nil {
-		return ip.IsLoopback()
-	}
-	return false
+	ip, err := netip.ParseAddr(u.Hostname())
+	return u.Hostname() == "localhost" || (err == nil && ip.IsLoopback())
 }
 
 // reShare is a file on a network share or in an archive, whose name Kodi keeps as it is (a web address is encoded).

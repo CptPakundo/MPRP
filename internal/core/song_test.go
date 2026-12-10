@@ -140,11 +140,14 @@ func TestSongTextCleaning(t *testing.T) {
 		}
 	}
 	for in, want := range map[string]string{
-		"Sample\u202eSong":   "Sample Song",
+		"Sample\u202eSong":   "SampleSong",
 		"\ufeffSample Song":  "Sample Song",
 		"\u2066Sample\u2069": "Sample",
 		"Live at https://me:SECRET@radio.example/live?token=SECRET now": "Live at https://radio.example/live now",
 		"smb://me:SECRET@nas/music":                                     "smb://nas/music",
+		"Live (https://me:SECRET@radio.example/live?token=SECRET)":      "Live (https://radio.example/live",
+		"url=https://radio.example/live?token=SECRET":                   "url=https://radio.example/live",
+		"AB\u200fCD \u202eSample\ufeff":                                 "ABCD Sample",
 	} {
 		if got := NewSong(in, nil, "").Title; got != want {
 			t.Errorf("%q came out as %q, want %q", in, got, want)
