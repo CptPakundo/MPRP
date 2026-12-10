@@ -13,13 +13,12 @@ set -euo pipefail
 kind="${1:?plex, jellyfin or emby}"
 # api is the family of the server's web API: the functions below are named after it
 case "$kind" in
-  plex) api=plex; product=Plex; show="Sample Show"; port=32400; container=pms ;;
+  plex) image=plexinc/pms-docker:latest; api=plex; product=Plex; show="Sample Show"; port=32400; container=pms ;;
   # "Example", not "Sample": Emby skips any file with "sample" in its name (release groups use it for preview clips)
-  jellyfin) api=jellyfin; product=Jellyfin; show="Example Show"; port=8096; container="ci-$kind" ;;
-  emby) api=jellyfin; product=Emby; show="Example Show"; port=8097; container="ci-$kind" ;;
+  jellyfin) image=jellyfin/jellyfin:latest; api=jellyfin; product=Jellyfin; show="Example Show"; port=8096; container="ci-$kind" ;;
+  emby) image=emby/embyserver:latest; api=jellyfin; product=Emby; show="Example Show"; port=8097; container="ci-$kind" ;;
   *) echo "unknown server: $kind"; exit 2 ;;
 esac
-image="$(ci_image "$kind")"
 work="$(mktemp -d)"
 S="http://127.0.0.1:$port"
 P="$S"
@@ -70,8 +69,7 @@ plex_report() {
 }
 
 plex_test() {
-  MPRP_LIVE_PLAYER=Plex MPRP_LIVE_TITLE="Sample Show - S01E02" MPRP_LIVE_PLEX_ADDRESS="$P" \
-    bash "$(dirname "$0")/test-noskip.sh" --only TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
+  MPRP_LIVE_PLAYER=Plex MPRP_LIVE_TITLE="Sample Show - S01E02" MPRP_LIVE_PLEX_ADDRESS="$P" live_test TestLivePlayer ./internal/engine
 }
 
 # ---- Jellyfin and Emby: set up through the first-run wizard; the stand-in player starts, then reports its position
@@ -172,8 +170,8 @@ jellyfin_test() {
   sleep 4
   export MPRP_LIVE_JELLYFIN_ADDRESS="$S" MPRP_LIVE_JELLYFIN_USER="$user" MPRP_LIVE_JELLYFIN_PASSWORD="$pass"
   export MPRP_LIVE_JELLYFIN_PRODUCT="$product" MPRP_LIVE_TITLE="Example Show"
-  bash "$(dirname "$0")/test-noskip.sh" --only TestLiveJellyfin go test -count=1 -timeout 3m -run TestLiveJellyfin -v ./internal/jellyfin
-  MPRP_LIVE_PLAYER="$product" bash "$(dirname "$0")/test-noskip.sh" --only TestLivePlayer go test -count=1 -timeout 3m -run TestLivePlayer -v ./internal/engine
+  live_test TestLiveJellyfin ./internal/jellyfin
+  MPRP_LIVE_PLAYER="$product" live_test TestLivePlayer ./internal/engine
 }
 
 # ---- the same steps for every server
@@ -185,5 +183,3 @@ ci_video "$work/media/TV/$show/Season 01/$show - S01E02.mkv" 300
 "${api}_report" &
 feed=$!
 "${api}_test"
-
-done_file

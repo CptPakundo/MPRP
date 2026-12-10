@@ -11,14 +11,30 @@ video="$work/Sample Show S01E02.mkv"
 ci_video "$video"
 tmp="${TMPDIR:-/tmp}"; tmp="${tmp%/}"
 pid="" # the player started last (one at a time; macOS has bash 3.2, so no arrays)
-cleanup() { [ -z "$pid" ] || kill "$pid" 2> /dev/null || true; }
+finished="" # bash 3.2 can end a script early and still report success: only one that reached its last line passes
+cleanup() { [ -z "$pid" ] || kill "$pid" 2> /dev/null || true; [ -n "$finished" ] || exit 1; }
 trap cleanup EXIT
+
+# wait_socket PATH: waits up to a minute for the Unix socket at PATH.
+wait_socket() {
+  for _ in $(seq 1 240); do [ -S "$1" ] && return 0; sleep 0.25; done
+  echo "no socket at $1"; return 1
+}
+
+# wait_bus NAME-PATTERN: waits up to a minute for a name matching the pattern on the session bus.
+wait_bus() {
+  for _ in $(seq 1 240); do
+    dbus-send --session --print-reply --dest=org.freedesktop.DBus / org.freedesktop.DBus.ListNames | grep -qE "\"$1" && return 0
+    sleep 0.25
+  done
+  echo "$1 is not on the bus"; return 1
+}
 
 # live NAME [VAR=value...]: the engine must find the player under NAME and show the sample title
 live() {
   local name="$1"; shift
   echo "== $name"
-  bash "$(dirname "$0")/test-noskip.sh" --only TestLivePlayer env MPRP_LIVE_PLAYER="$name" MPRP_LIVE_TITLE="Sample Show" ${1+"$@"} go test -count=1 -timeout 5m -run TestLivePlayer -v ./internal/engine
+  (export MPRP_LIVE_PLAYER="$name" MPRP_LIVE_TITLE="Sample Show" "$@"; live_test TestLivePlayer ./internal/engine)
 }
 stop_last() { kill "$pid" 2> /dev/null || true; wait "$pid" 2> /dev/null || true; pid=""; sleep 1; }
 
@@ -46,7 +62,7 @@ if [ "$os" = Linux ]; then
 
   xvfb-run -a celluloid --mpv-options="--ao=null --loop-file=inf" "$video" > /dev/null 2>&1 &
   pid=$!
-  wait_bus "org.mpris.MediaPlayer2.*[Cc]elluloid" 240 # Celluloid's first start on a fresh runner once took over 20 s
+  wait_bus "org.mpris.MediaPlayer2.*[Cc]elluloid"
   live Celluloid "$none" MPRP_LIVE_EVENTS=mpris
   stop_last
   pkill -x celluloid || true # xvfb-run does not pass the signal on
@@ -116,4 +132,4 @@ else
   pkill -x IINA || true # not AppleScript: macOS would ask whether this may control IINA, and nobody can answer
 fi
 echo "live player tests passed"
-done_file
+finished=1

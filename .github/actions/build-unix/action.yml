@@ -1,46 +1,34 @@
-# Builds the Linux programs (on a Linux runner) or the macOS app (on a macOS runner) the way a release is built, then
-# smoke-tests them for real in a throwaway folder (tools/ci/smoke-unix.sh), for ci.yml and release.yml alike. The job
-# must have checked out and set up Go before. Output: dist/ (MPRP-linux-amd64 and -arm64, or MPRP-macos.zip).
+# Builds the Linux programs (on a Linux runner) or the macOS app (on a Mac) as a release does, into dist/, then starts
+# the result for real in a throwaway folder (tools/ci/smoke-unix.sh). ci.yml, weekly.yml and release.yml all use it. Go
+# must be set up before.
 name: Build and smoke-test the Linux or macOS program
 description: dist/ for this runner's system, then tools/ci/smoke-unix.sh
-inputs:
-  version:
-    description: the version being built (VERSION from tools/ci/version.sh)
-    required: true
 runs:
   using: composite
   steps:
+    - run: ./tools/ci/version.sh # sets VERSION
+      shell: bash
     - name: Build (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      env:
-        V: ${{ inputs.version }}
       run: |
         mkdir -p dist
         for arch in amd64 arm64; do
-          CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$V" -o dist/MPRP-linux-$arch ./cmd/mprp
+          CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath -buildvcs=false -ldflags "-s -w -X main.version=$VERSION" -o dist/MPRP-linux-$arch ./cmd/mprp
         done
         ls -l dist
-        echo "::notice title=linux-amd64 size::$(stat -c %s dist/MPRP-linux-amd64) bytes"
     - name: Smoke test (Linux)
       if: runner.os == 'Linux'
       shell: bash
-      env:
-        V: ${{ inputs.version }}
-      run: . tools/ci/lib.sh; PASSED_FILE="$RUNNER_TEMP/smoke-ok" run_annotated "smoke test" ./tools/ci/smoke-unix.sh "$PWD/dist/MPRP-linux-amd64" "$V"
+      run: ./tools/ci/smoke-unix.sh "$PWD/dist/MPRP-linux-amd64" "$VERSION"
     - name: Build (macOS app)
       if: runner.os == 'macOS'
       shell: bash
-      env:
-        V: ${{ inputs.version }}
-      run: ./tools/ci/package-macos.sh "$V" dist
+      run: ./tools/ci/package-macos.sh "$VERSION" dist
     - name: Smoke test (macOS)
       if: runner.os == 'macOS'
       shell: bash
-      env:
-        V: ${{ inputs.version }}
       run: |
-        . tools/ci/lib.sh
         mkdir -p "$RUNNER_TEMP/app" && ditto -x -k dist/MPRP-macos.zip "$RUNNER_TEMP/app"
         app="$RUNNER_TEMP/app/MPRP.app"
-        SCREENSHOT="$RUNNER_TEMP/macos-window.png" PASSED_FILE="$RUNNER_TEMP/smoke-ok" run_annotated "smoke test" ./tools/ci/smoke-unix.sh "$app/Contents/MacOS/MPRP" "$V" "$app"
+        SCREENSHOT="$RUNNER_TEMP/macos-window.png" ./tools/ci/smoke-unix.sh "$app/Contents/MacOS/MPRP" "$VERSION" "$app"

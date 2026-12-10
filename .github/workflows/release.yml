@@ -41,14 +41,14 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
+      - run: go test -count=1 ./...
         shell: bash
-      - uses: ./.github/actions/build-unix # the same build and smoke test as ci.yml
-        with: { version: "${{ env.VERSION }}" }
+      - uses: ./.github/actions/build-unix # the same build and smoke test as ci.yml and weekly.yml
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: unix-${{ matrix.os }}
           path: dist/*
+          overwrite: true # the files of an attempt that failed
 
   release:
     needs: unix
@@ -75,10 +75,9 @@ jobs:
         shell: bash
         env:
           TAG: ${{ github.ref_name }}
-      - run: ./tools/ci/test-noskip.sh go test -count=1 ./...
+      - run: go test -count=1 ./...
         shell: bash
       - uses: ./.github/actions/build-windows # the same build and smoke test as ci.yml
-        with: { version: "${{ env.VERSION }}", next: "${{ env.NEXT }}" }
       - name: The release's files
         shell: pwsh
         run: |
@@ -245,7 +244,13 @@ jobs:
         run: ./tools/ci/verify-release.ps1 -Version $env:VERSION -Stage draft
       - name: Make the release public
         shell: bash
-        run: gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+        run: |
+          draft="$(gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)"
+          if [ "$draft" = false ]; then
+            echo "an earlier attempt of this job made it public already"
+          else
+            gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          fi
       - name: Check the public release
         shell: pwsh
         run: ./tools/ci/verify-release.ps1 -Version $env:VERSION -Stage public

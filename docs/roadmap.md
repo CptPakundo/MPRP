@@ -36,9 +36,8 @@ The services and players the program reads change without notice: in one month a
 changed how often it saves playback, and Jellyfin, IINA and Kodi shipped new major versions.
 - Done when no outside change goes unnoticed for more than a week.
 - Steps: a weekly scheduled CI run of the live player and server tests against the latest releases; a small check per
-  catalog service (one known title, the answer's shape); the Go vulnerability check; each failure opens an issue.
-- *Status:* done. The weekly run, the catalog check and the issue (`canary.yml`); VLC, Celluloid and mpv are also tried
-  as Flathub ships them (their makers' newest releases, `live-flathub.sh`).
+  catalog service (one known title, the answer's shape); the Go vulnerability check.
+- *Status:* done (`weekly.yml`; GitHub mails a failed run). PotPlayer and Kodi are not part of it.
 
 ### 2. Own the foundations
 - **Discord application**: *done in 0.9.60.* The default is the project's own application (MPRP), registered by the
@@ -83,8 +82,8 @@ The updater checks a checksum from the same release, so anyone able to publish a
 - No dependencies; keep together what changes together, split a
   file only when it holds two things a reader looks for by name (never to meet a size), and pass one struct instead
   of many positional values.
-  - *Status:* two code analysers (staticcheck, deadcode) run on every change, and the four longest functions (the
-    activity builder, the engine's check, the player order and the player setup) are split into named steps.
+  - *Status:* a code analyser (staticcheck) runs on every change, and the four longest functions (the activity builder,
+    the engine's check, the player order and the player setup) are split into named steps.
 
 ### 6. Depth in the core, not breadth
 - Sturdier catalog services, without losing coverage. The many catalogs are there on purpose (the maintainer's
@@ -122,8 +121,8 @@ Ideas weighed and not done, each with its reason, so nobody has to weigh them ag
   makes Git use `core.eol` (CRLF on Windows) even where `core.autocrlf` is off, which gave the CI's Windows build a
   CRLF checkout and broke the reproducible exe (tried once, reverted). Without one, each checkout follows its own
   `core.autocrlf`.
-- **Pinning the live tests' images and player versions in pull-request runs:** pins need upkeep, and the weekly canary
-  tries the newest versions anyway.
+- **Pinning the live tests' images and player versions:** pins need upkeep, and the weekly run is there to meet the
+  newest versions.
 - **Building with `-tags nethttpomithttp2`:** saves about 0.6 MB, not worth the divergence.
 - **UPX compression:** antivirus programs flag compressed executables.
 - **Fetching episode lists less often than every 10 minutes:** that is the cache's life; a longer one delays a new
@@ -156,7 +155,7 @@ Outside facts the program depends on, with the date they were last checked.
 | Plex | New short-lived tokens since 2025-09; old tokens still accepted. "Plex2Shell" (CVE-2026-96652/96654/96655/96656): Plex Media Server 1.43.2 and older can be taken over without a sign-in and give away the server owner's token; fixed in 1.43.3.10861, exploited since 2026-10-17 (checked 2026-10-22). Not a breach of plex.tv. The program sends a server a token only after it has shown its identity, and never the account's token to a shared server. Plex's download feed lists Plex Media Server 1.43.5.11079 as current (checked 2026-11-11). | A retirement date for old tokens; a breach of plex.tv itself (then everyone signs in again). |
 | Jellyfin, Emby | Jellyfin 12 removed the old headers and routes; only endpoints in its OpenAPI spec are kept between majors. Jellyfin 12.0 came out 2026-09-07 and 12.4 on 2026-10-26 (checked 2026-11-11). | A new Jellyfin major; Emby API changes. |
 | Stremio | Saves playback every 180 s in newer apps (90 s in older ones); both handled. stremio-core-web 0.65.1 (2026-10-12) says it "pushes library items every 180 seconds"; the constant itself was not read (checked 2026-11-11). | Another change to `PUSH_TO_LIBRARY_EVERY` in stremio-core. |
-| Catalog services | The public Jikan API closed on 2026-10-01: `jikan` left the default source lists, and a self-hosted Jikan still works (`jikanBase`). IMDb's suggestion endpoint is unofficial; Wikimedia and AniList rate-limit; TMDB and TVmaze require credit (given). On 2026-10-17 TVmaze's search took 30 to 55 s for any query it had not cached (then cached for an hour; an aborted request does not warm it; shows and episodes answered at once): the program waits for it in the background. And Bulbapedia refused GitHub's runners (HTTP 403), so the canary cannot check it. | A service failing the weekly check (goal 1). |
+| Catalog services | The public Jikan API closed on 2026-10-01: `jikan` left the default source lists, and a self-hosted Jikan still works (`jikanBase`). IMDb's suggestion endpoint is unofficial; Wikimedia and AniList rate-limit; TMDB and TVmaze require credit (given). On 2026-10-17 TVmaze's search took 30 to 55 s for any query it had not cached (then cached for an hour; an aborted request does not warm it; shows and episodes answered at once): the program waits for it in the background. And Bulbapedia refused GitHub's runners (HTTP 403), so the weekly run cannot check it. | A service failing the weekly check (goal 1). |
 | Players | VLC 4 still unreleased; Kodi 22 in release candidates (RC2 on 2026-11-10); IINA 1.5 has a new settings window (1.5.1 on 2026-11-06). Newest releases seen 2026-11-11: MPC-HC 2.8.5, MPC-BE 1.9.3, mpv 0.42.0, MPC-QT 26.07. | New majors of any supported player. |
 | Discord alternatives | Fluxer, Stoat and Matrix have no presence API for local apps; Vesktop and similar clients offer Discord's local connection. | An official, sign-in-free presence API elsewhere. |
 

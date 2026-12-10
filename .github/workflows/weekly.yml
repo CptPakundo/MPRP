@@ -1,0 +1,96 @@
+# Every Monday, and by itself for every push to a release branch (release-X.Y.Z): all of ci.yml, and what is too slow for
+# every pull request or can break without a change here: macOS, the newest players, the newest media servers and the
+# catalog services. For another branch: Actions > weekly > Run workflow. GitHub mails a failed Monday run.
+name: weekly
+on:
+  schedule:
+    - cron: '23 4 * * 1' # Mondays, 04:23 UTC
+  push:
+    branches: ['release-*']
+  workflow_dispatch:
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - run: go vet ./...
+      - run: go test -count=1 ./...
+      - uses: ./.github/actions/build-unix # builds the app as a release does, and opens it
+      - name: Keep the pictures of the settings window and the menu bar
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: macos-screenshot
+          path: ${{ runner.temp }}/macos-window*.png
+          overwrite: true # the pictures of an attempt that failed
+          if-no-files-found: ignore
+
+  # The program against real players, each playing a generated video.
+  players-linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - name: Install the players
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg mpv mpv-mpris vlc vlc-plugin-base celluloid xvfb dbus dbus-x11
+      - run: dbus-run-session -- ./tools/ci/live-players.sh # a session bus of its own: MPRIS players are found there
+
+  players-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - name: Install the players
+        run: |
+          brew install mpv ffmpeg
+          brew install --cask iina
+          xattr -dr com.apple.quarantine /Applications/IINA.app # or macOS asks whether to open it, and nobody answers
+      - run: ./tools/ci/live-players.sh
+
+  # The program against the official server images, with a stand-in player and a made-up user.
+  servers:
+    strategy:
+      fail-fast: false
+      matrix:
+        server: [plex, jellyfin, emby]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg
+      - run: ./tools/ci/live-servers.sh ${{ matrix.server }}
+
+  # One long-known title in every catalog service that needs no key.
+  catalogs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with: { go-version-file: go.mod, cache: false }
+      - run: . tools/ci/lib.sh && MPRP_LIVE_CATALOGS=1 live_test TestLiveCatalogs ./internal/artwork

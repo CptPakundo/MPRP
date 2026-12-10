@@ -11,7 +11,7 @@ import (
 	"github.com/CptPakundo/MPRP/internal/core"
 )
 
-// The weekly canary (.github/workflows/canary.yml) asks every keyless catalog about one long-known title, through the
+// The weekly run (.github/workflows/weekly.yml) asks every keyless catalog about one long-known title, through the
 // same search and episode code the program uses, and fails when a service stops answering or changes the shape of
 // its answer: no match, a wrong year, no link, no cover, no episode names. It contacts the real services, so it is
 // opt-in (MPRP_LIVE_CATALOGS=1). TMDB needs a key and the public Jikan closed, so neither is asked.

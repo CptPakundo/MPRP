@@ -34,13 +34,14 @@ $formerPrograms = @($programs | Where-Object { $formerFile.ContainsKey($_) } | F
 # after it renamed its file)
 $procNames = @('MPRP') + @($formerFile.Values | Where-Object { $_ -like '*.exe' } | ForEach-Object { $_ -replace '\.exe$', '' })
 $rel = Join-Path $work 'release'
-# every download of a release file is recorded in the download ledger, so the download counter leaves it out
-$ledger = Join-Path $PSScriptRoot 'dev-download.sh'
-function Fetch([string]$t, [string]$dir, [string]$pattern) {
-  bash $ledger download "release check $tag $Stage" $t $dir.Replace('\', '/') $pattern
+# Fetch TAG DIR [gh's options]: downloads the files of a release into a new folder
+function Fetch($t, $dir) {
+  New-Item -ItemType Directory -Path $dir | Out-Null
+  gh release download $t --repo $repo --dir $dir @args
+  if ($LASTEXITCODE -ne 0) { throw "the files of $t could not be downloaded" }
 }
 try {
-  Fetch $tag $rel ''
+  Fetch $tag $rel
   if ($Stage -eq 'draft') {
     $all = @($programs + $formerPrograms)
     $want = @($all + ($all | ForEach-Object { "$_.sha256" }) + 'LICENSE', 'THIRD-PARTY-NOTICES.md') | Sort-Object
@@ -83,7 +84,7 @@ try {
     $prevFiles = @(gh release view $prev --repo $repo --json assets --jq '.assets[].name')
     if ($prevFiles -notcontains $exeName -and $formerFile.ContainsKey($exeName)) { $exeName = $formerFile[$exeName] }
     Write-Host "previous release's exe: $exeName"
-    Fetch $prev $dir $exeName
+    Fetch $prev $dir --pattern $exeName
     $app = Join-Path $dir $exeName
     $home_ = Join-Path $work 'home'; New-Item -ItemType Directory -Path $home_ | Out-Null
     Set-Content (Join-Path $home_ 'config.json') '{"app":{"openWindow":false,"startPresence":false,"checkUpdates":false,"welcomeSeen":true}}'
@@ -110,10 +111,7 @@ try {
     }
     Check ($u.newer -eq $true -and $u.latest -eq $Version) "$prev is offered $Version (offered $($u.latest))"
     Api 'update-install' | Out-Null
-    $exited = $p.WaitForExit(60000)
-    # the updater downloads the exe and its checksum file (both before it exits)
-    if ($exited) { bash $ledger record "release check $tag self-update" "$tag/$exeName" "$tag/$exeName.sha256" }
-    Check $exited "$prev exits to update"
+    Check ($p.WaitForExit(60000)) "$prev exits to update"
     Check (WaitFor { (Ping) -eq $Version } 60 'new version up') "$Version runs after the update"
     # a copy of the former file name renames its file to MPRP.exe once the hand-over is over (about a minute after it
     # started: the old copy can put its own file back until then)

@@ -16,8 +16,7 @@ Terms these docs use:
 | golden data | Recorded reference outputs in `internal/*/testdata/*.gz` that the parsers and lookups are checked against. Frozen: never regenerate it. |
 | throwaway copy | A copy of the program run with a data folder of its own (`MPRP_HOME`), so it cannot touch an installed copy. See [Running the program safely](#running-the-program-safely). |
 | smoke test | CI starts the real built program on its own system and checks it from outside (`tools/ci/smoke.ps1`, `smoke-unix.sh`). |
-| live jobs | CI jobs that install real players and media servers on a throwaway runner and run the engine against them. |
-| canary | The weekly CI run against the newest players, server images, catalog services and Go release; it opens an issue when something outside changed. |
+| live jobs | The jobs of `weekly.yml` that install real players and media servers on a throwaway runner and run the engine against them. |
 
 ## Building and running
 The program is written in Go and uses only the standard library: one file of about 10 MB (about 17 MB of memory while
@@ -107,7 +106,7 @@ These skip unless their variable is set. CI sets them for its throwaway players 
 | | `MPRP_LIVE_EVENTS` (`pipe`, `kodi` or `mpris`) | **Changes the player's state:** pauses the real player and wants the pause shown at once from the player's own event, then resumes it. |
 | `TestLiveJellyfin` (`internal/jellyfin`) | `MPRP_LIVE_JELLYFIN_ADDRESS`, `_USER`, `_PASSWORD`, `_PRODUCT` (`Jellyfin` or `Emby`), `MPRP_LIVE_TITLE` | Signs in to a real server (a wrong password first, then the password, and Quick Connect on Jellyfin), follows what the user plays, signs out. |
 | `TestLivePotPlayer` (`internal/potplayer`, Windows) | `MPRP_LIVE_POTPLAYER=1` | Asks a real PotPlayer that plays a local file and checks that it sends the file's path. |
-| `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` | One long-known title per keyless catalog, through the program's own search and episode code (the canary; the real titles are kept in that file). |
+| `TestLiveCatalogs` (`internal/artwork`) | `MPRP_LIVE_CATALOGS=1` | One long-known title per keyless catalog, through the program's own search and episode code (`weekly.yml` runs it; the real titles are kept in that file). |
 | `TestAutostartRegistryRoundTrip` (`internal/autostart`, Windows) | `MPRP_TEST_REGISTRY=1` | **Touches the real setup:** writes a real `HKCU\...\Run` value (for a throwaway data folder's value name, never the plain `MPRP` one) and removes it again. |
 
 Example: `MPRP_LIVE_PLAYER=mpv MPRP_LIVE_TITLE="Sample Movie" go test -count=1 -run TestLivePlayer -v ./internal/engine`
@@ -210,11 +209,10 @@ reads the file name into a `core.Media`, `artwork.Lookup` finds the cover and th
 | `tools/mkrsrc` | exe resources (version info, icon, DPI manifest) |
 | `tools/mkico` | writes the icons from `internal/logo`: `internal/assets/icon.ico`, `icon-update.ico` (`-dot`), `docs/images/icon.png` (`-png`) and the macOS app icon (`-icns`); a test fails when a committed one is out of date |
 | `tools/relnotes` | the release text, rendered from the changelog |
-| `tools/doclinks` | only tests: every relative link and anchor in the Markdown files resolves; every script a workflow names exists |
+| `tools/doclinks` | only tests: every relative link and anchor in the Markdown files resolves |
 | `tools/screenshots` | `take.js` takes the README pictures, with `demo.js`'s made-up playback ([Screenshots](maintaining.md#screenshots)) |
-| `tools/downloads` | the project's own download count (on the `stats` branch; see [CI](#ci)) |
 | `tools/lint` | not code: a `go.mod` that pins the lint tools CI runs (`tool` lines), so that Dependabot keeps them current |
-| `tools/ci` | the CI scripts, each listed in [maintaining.md > CI workflows](maintaining.md#scripts-in-toolsci) |
+| `tools/ci` | the scripts of the [CI workflows](maintaining.md#ci-workflows); each says at its top what it does |
 | `docs/` | user docs (`how-it-works.md`, `config.md`, `troubleshooting.md`), `roadmap.md`, `decisions.md`, `ai.md`, `design/` (the settings window's look), `research/` (reports on Discord's card and on immutable releases), this file, `maintaining.md`, images and player logos (`players/`, named by `core/icons.go`; sources in `THIRD-PARTY-NOTICES.md`). **Every install fetches the logos from `docs/players/<name>.png` on the `master` branch** (`PlayerIconBase`): never move, rename or delete a logo or rename `master`; adding one is fine. The shipped settings window also links fixed addresses on `master`: `docs/README.md`, `docs/ai.md`, `SECURITY.md#where-it-connects`, `THIRD-PARTY-NOTICES.md` and `LICENSE`; keep those paths and that anchor |
 
 ## How players are read
@@ -550,7 +548,7 @@ page, episode list, requests, candidates) in its own `artwork/cat_<name>.go`, wi
 for what it can do (`Search`, `Season`, `Episodes`; a nil one is a capability it lacks, which every list of catalogs
 skips) and the fields that say how its data reads (the comments on the type list them: the ids it gives, anime only,
 and so on); if a fix can pin its pages, its address in `core.EntryPage` and its readers in
-`pageReaders`; a subtest in `internal/artwork/live_test.go` (the canary); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
+`pageReaders`; a subtest in `internal/artwork/live_test.go` (`weekly.yml` runs it); its row in `SECURITY.md`; the credit its terms ask for (Help tab credits, `THIRD-PARTY-NOTICES.md`); and
 `docs/config.md`.
 
 ### A new outside address
@@ -564,7 +562,7 @@ Where it connects; `TestEveryHostIsListed` scans the code and the page and fails
 - the whole program, built and driven end to end (not on Windows: `TestEndToEnd` and `TestEndToEndUpdateRollback`
   skip there, and the Windows smoke test in CI covers them; they run on Linux and macOS, the rollback test on Linux only).
 
-What CI adds (the race detector, the lint gates, the smoke tests, the live jobs and the canary) is in [CI](#ci). How to
+What CI adds (the race detector, the lint checks, the smoke tests and the live jobs) is in [CI](#ci). How to
 run a copy or a real player without touching an installed setup: [Running the program safely](#running-the-program-safely).
 
 **Tests that tie texts to the code** (keep them passing; they fail when a doc falls behind):
@@ -588,8 +586,6 @@ run a copy or a real player without touching an installed setup: [Running the pr
 - `tools/relnotes`'s test: the release text renders from `internal/assets/changelog.json`.
 - `TestLinksResolve` (`tools/doclinks`): every relative link and `#anchor` in every Markdown file resolves (GitHub's
   anchor rules; links to other websites are not followed).
-- `TestWorkflowsFindTheirScripts` (`tools/doclinks`): every script, action and tool folder that `.github/` and `tools/ci` name
-  exists (the canary's `paths:` list too), and a script a workflow runs directly keeps its executable bit.
 
 ### Structuring code
 Keep together what changes together. Split a file only when it holds two things a reader looks for by name, never to
@@ -597,9 +593,8 @@ meet a size. Pass one struct instead of many positional values (`lineCtx` in `in
 lines and images share). No test or CI step counts lines.
 
 ### Writing tests
-- `tools/ci/test-noskip.sh` fails CI when a test skips that should run on that OS. A new test that is Linux-only,
-  Windows-only or opt-in must be added to the list in that script (`ci.yml` and `release.yml` both use it). The
-  live test scripts run it with `--only NAME`, so a live test that skips fails its CI job.
+- A test that skips counts as passed, in CI too. Only the live tests must really run there: they go through `live_test`
+  (`tools/ci/lib.sh`), which fails when the test skips.
 - Engine and `discord` tests use a fake Discord (`pipe/pipetest`: a Unix socket on Linux and macOS, a named pipe on Windows) and the engine tests fake players (`players_test.go`,
   `vlc_test.go`). Wait for state with the `eventually()` helper rather than reading it once.
 - The fake web servers (players, Plex, Stremio, Jellyfin, Kodi, catalogs) run on an in-memory network
@@ -634,20 +629,10 @@ lines and images share). No test or CI step counts lines.
   few behaviours in a fake DOM, not the look.
 
 ## CI
-The workflows are in `.github/workflows/`; what each does, the rules for CI files, the known flaky checks and the
-scripts in `tools/ci` are in [maintaining.md > CI workflows](maintaining.md#ci-workflows). In brief:
-- **CI is the only place macOS and Linux run for real**, so read those logs after every change that touches them. A
-  Linux or cloud environment can run almost everything else; the tray, the window, the registry and the Windows
-  players need Windows.
-- `ci.yml` runs on every push to a branch other than `master` that changes more than documentation; `docs.yml` runs
-  the tests that read the documentation. `test` runs `go vet` and the tests on Linux (with `-race`), Windows and
-  macOS; `lint` runs the gofmt gate, `govulncheck`, `staticcheck` and `deadcode -test`; the build and smoke jobs
-  follow, and the exe is rebuilt on Linux and must match byte for byte.
-- The jobs that run real players and the official server images ("live") run **once per pull request**, by hand and in
-  the weekly canary ([decision](decisions.md#releases)), not on every push; the canary also checks for a newer Go.
-- The project's own download count is written to the `stats` branch by `downloads.yml`; `master` is never written by a
-  workflow.
-- A Go security fix means bumping the patch version in `go.mod` alone: every `setup-go` reads `go-version-file`.
+A pull request runs `ci.yml`: the tests and the real program on Linux and Windows, and the lint checks. `weekly.yml` adds
+macOS, real players and real servers, on Mondays and by hand. **A change that touches macOS code or how a player is
+read** is not proven by the pull request's run: start `weekly.yml` on the branch (Actions > weekly > Run workflow) and
+read its logs. More, and what to do when a run fails: [maintaining.md > CI workflows](maintaining.md#ci-workflows).
 
 ## Lessons
 Short rules learned on this project.

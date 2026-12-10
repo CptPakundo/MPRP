@@ -27,7 +27,7 @@ releases stay as they are.
    run after publishing, so a failure there costs a version number, not a retag.
 2. The workflow's guard "a re-run after the release went public would turn it back into a draft" is already in
    `release.yml`; with immutability a re-run of the `release` job on a public release would fail anyway.
-3. `tools/ci/dev-download.sh`, the verify job's downloads and the stats ledger are unaffected (they only read).
+3. The verify job's downloads are unaffected (they only read).
 4. A re-run of a release job that already created the draft replaces the draft's files: still fine, drafts are not
    locked.
 5. Releases published before the setting is on are not made immutable.

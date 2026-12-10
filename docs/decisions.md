@@ -153,9 +153,9 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   next update to a current version uses it again. The upstream credit and MPC-HC's own names are unchanged. *Why:*
   the program long since serves many players and services, not only the MPC family; the new name says what it is, and the maintainer wanted it to apply to everything.
 - **Versions are three-part, and stay 0.9.x until 1.0.** *Why:* the updater compares three numbers, so a fix takes the next number.
-- **The README shows GitHub's own download count** (2026-10-25); the project's exact count of people (without its own
-  downloads) stays on the `stats` branch ([how](development.md#ci)). The program itself never reports anything. *Why:*
-  the badge every repository shows is GitHub's, and a number of its own is not worth explaining on the front page.
+- **The README shows GitHub's own download count** (2026-10-25), and the project keeps none of its own (2026-12-10). The
+  program itself never reports anything. *Why:* the badge every repository shows is GitHub's, and a number of its own is
+  worth neither explaining on the front page nor the code to keep it.
 - **Downloads are linked from the README, with no download page of its own.** *Why:* a README cannot run scripts, so
   it cannot pick the visitor's system for them, and a separate page was not wanted.
 - **Releases are bundles** (2026-11-11): a version collects several changes; only a fix for something broken, or a
@@ -165,13 +165,13 @@ roadmap; open questions are its [Open decisions](roadmap.md#open-decisions-the-m
   newest entry (`tools/relnotes`), plus a hand-written block only when a release needs one (a security note). *Why:*
   the same facts were written twice, in two wordings, for every release, and nothing checked that the second text was
   for the right version.
-- **Live tests once per pull request** (2026-10-24): the jobs that install real players and real media servers run
-  when a pull request is opened, reopened or marked ready, by hand, and in the weekly canary; every push runs the unit
-  tests (with the race detector on Linux), the builds, the smoke tests and the reproducible-build check. *Why:* the
-  live jobs were half of every push's CI minutes and ran about three times per branch; once per pull request keeps the
-  "live tests before a release" guarantee, since every release goes through a pull request. Commits pushed after the
-  pull request was opened are covered by running `ci.yml` by hand (`workflow_dispatch`) on the branch before a
-  release, when they touch the engine or a player reader.
+- **Live tests and macOS weekly and before a release** (2026-12-10): a pull request runs the tests, the builds and the
+  smoke tests on Linux and Windows; macOS, the real players and the real media servers run every Monday and for every
+  push to a release branch (`weekly.yml`). *Why:* they are slow, fail most often because a machine or a download did
+  not come, and need only be true when something is released.
+- **Building and releasing never wait for a person to press a button** (2026-12-10): `retry.yml` starts the failed jobs
+  of every run again, up to five times over about ten hours, a release run's too. The maintainer's go-ahead for a
+  release covers that. *Why:* GitHub has run out of Macs for hours at a time, and each time somebody had to notice.
 - **A release stays a draft until it checks out**: its files, checksums, build records, a rebuild from the tag that
   must match byte for byte, and then a real self-update from the release before. *Why:* nobody's updater should ever
   see a broken release.
