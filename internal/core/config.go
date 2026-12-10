@@ -105,6 +105,8 @@ type Settings struct {
 	// HideTitle shows only "Watching a video" (no title, cover or details) and looks nothing up online. A change ends
 	// the lookups under way (they go quietly: no title in the log).
 	HideTitle bool `json:"hideTitle" reach:"lookups"`
+	// ShowSongs off keeps songs and audiobooks off Discord, like files on the Never show list.
+	ShowSongs bool `json:"showSongs" reach:"lookups"`
 	// HideFiles lists files that are never shown (see MatchesHideList); they are not looked up either.
 	HideFiles []string `json:"hideFiles" reach:"lookups"`
 
@@ -235,6 +237,7 @@ func DefaultConfig() Config {
 			ShowArtwork:      true,
 			ArtworkSources:   []string{SrcTMDB, SrcIMDb, SrcCinemeta, SrcTVmaze, SrcAniList, SrcKitsu, SrcWikipedia},
 			DisabledSources:  []string{},
+			ShowSongs:        true,
 			HideFiles:        []string{},
 			ArtworkAliases:   map[string]string{},
 			ArtworkOverrides: map[string]string{},

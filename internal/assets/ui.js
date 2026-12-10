@@ -1113,7 +1113,7 @@ const MPRP_LINES = (() => {
     const now = $('now');
     let line = '';
     if (!s.running) { /* the first line says it */ }
-    else if (s.hidden) line = 'The file playing is on your Never show list, so nothing is shown on Discord.';
+    else if (s.hidden) line = 'What plays now is kept off Discord (Privacy tab).';
     else if (s.nowPlaying) {
       const sub = s.paused ? (s.pauseCleared ? 'Paused (hidden on Discord until you play again)' : 'Paused') : 'Playing';
       // while the Discord preview is showing, the title is already there: keep only a note that adds something

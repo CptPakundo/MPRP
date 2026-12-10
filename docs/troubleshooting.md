@@ -46,6 +46,7 @@ The status line at the top of the window says what is going on.
 
 **A song**
 - A song without tags shows its file name, and songs get no cover.
+- To keep songs off Discord, switch off **Show songs** (Privacy tab).
 
 ## Wrong title or no cover
 

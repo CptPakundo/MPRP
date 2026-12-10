@@ -142,6 +142,7 @@ If a title still has no cover, the log says what each source returned.
 | Setting | Default | What it does |
 |---|---|---|
 | `hideTitle` | `false` | **Hide what I'm watching.** |
+| `showSongs` | `true` | **Show songs.** Off: songs and audiobooks give no status, are not opened and not looked up. |
 | `hideFiles` | `[]` | **Never show these files.** It matches a file's path and name, and a song's title, artist and album ([how](#hidefiles)). |
 | `pauseClearMinutes` | `30` | **Clear my status when paused for (minutes).** 0 = never. |
 | `showArtwork` | `true` | **Look up cover art and titles online.** The update check has its own switch. |

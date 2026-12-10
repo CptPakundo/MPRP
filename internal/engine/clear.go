@@ -44,7 +44,7 @@ func (e *Engine) logClearFailed(err error) {
 	e.log(slog.LevelWarn, "Discord did not take the clearing of the status ("+err.Error()+"). Trying again at the next check.")
 }
 
-// clearWhenIdle is the check when nothing plays, or the file is on the Never show list: it clears what is shown, and
+// clearWhenIdle is the check when nothing plays, or what plays is kept off Discord (Never show list, songs off): it clears what is shown, and
 // while nothing plays it clears again now and then (reclearEvery), so a clear Discord missed, or a status it applied
 // although its answer never came, cannot stay up. clear is the connection to clear (nil: none now) and shown whether a
 // status may be up, both read with the decision (decideLocked). Called with e.mu released; it takes it for the
@@ -63,7 +63,7 @@ func (e *Engine) clearWhenIdle(r *run, clear *discord.Client, shown, hidden, end
 		switch failed = e.logClearResult(err, first); {
 		case failed || !shown:
 		case hidden:
-			e.log(slog.LevelInfo, "This file is on your don't-show list - status cleared.")
+			e.log(slog.LevelInfo, "What plays is kept off Discord - status cleared.")
 		case ended:
 			e.log(slog.LevelInfo, "The video ended - status cleared.")
 		default:

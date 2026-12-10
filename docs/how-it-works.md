@@ -52,8 +52,7 @@ Ogg Vorbis, Opus and M4A). Without useful tags, or in another format, it shows t
 for a moment first. Kodi's songs and radio show what Kodi says is playing.
 
 Nothing is looked up online, so a song has no cover. With the title hidden it reads "Listening to music". A video playing
-in another player comes first. To keep songs off Discord, add `*.mp3` (and the other endings) to **Never show these
-files**.
+in another player comes first. To keep songs off Discord, switch off **Show songs** (Privacy tab).
 
 ### Clearing and reconnecting
 The status goes away when you stop or close the player. If Discord restarts, MPRP reconnects by itself.
