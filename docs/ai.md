@@ -16,7 +16,8 @@ Nobody reads every line by hand, so the checks have to be real.
 - **Every week and before every release:** the same on macOS, and live tests against the newest real players (mpv, VLC,
   Celluloid, IINA), media servers (Plex, Jellyfin, Emby) and catalog services. Each is started fresh on a throwaway runner
   with made-up test videos.
-- **Every release** is rebuilt from its tag on a second runner and must match byte for byte. A real self-update from the
+- **A release's Windows and Linux files** are rebuilt from its tag on a second runner and must match byte
+  for byte. A real self-update from the
   previous release is tried before it goes public.
 - **Every change is explained** with what was tested for real, what only against fakes, and what not at all.
 

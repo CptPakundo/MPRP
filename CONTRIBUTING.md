@@ -65,7 +65,8 @@ Optional tools:
   affects existing users stays off or unchanged by default unless the maintainer decides otherwise.
 - **Be exact about what was tested.** Say what ran for real, what ran against fakes, and what was not tested.
 - **Test what a user or another program sees.** No test for a log line, the order of steps or a private field.
-- **Docs present the program as it is now:** no history of earlier versions or former names. The upstream credit to
+- **Docs present the program as it is now:** no history of earlier versions or former names, except where
+  an old install needs it. The upstream credit to
   angeloanan/MPC-DiscordRPC stays in the README, `LICENSE` and `THIRD-PARTY-NOTICES.md`.
 
 Maintainers have a few more rules: [maintaining.md](docs/maintaining.md#rules-for-maintainers).

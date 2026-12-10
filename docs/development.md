@@ -20,7 +20,7 @@ How MPRP is built, tested and kept working.
 | live jobs | The jobs of `weekly.yml` that run the engine against real players and servers. |
 
 ## Building and running
-MPRP is Go, standard library only. Build with the Go version in `go.mod`.
+MPRP is Go, standard library only. Build with the Go version in `go.mod`. Test with `go test -count=1 ./...`.
 
 Windows. The first step adds the icon and version details and is optional:
 
@@ -115,7 +115,7 @@ nothing imports it. Each package's comment says more.
 | Package | Job |
 |---|---|
 | `engine` | the check loop: asks the players, builds and sends the status, clears, settings changes without a restart |
-| `core` | settings, file-name parsing, the status itself, privacy rules, the player table (`icons.go`), catalog sources, every outside address (`hosts.go`) |
+| `core` | settings, file-name parsing (`parse.go` the name and numbers, `parse_clean.go` release junk, editions and ads, `parse_episode.go` episode markers), the status itself, privacy rules, the player table (`icons.go`), catalog sources, every outside address (`hosts.go`) |
 | `artwork`, `jsre` | cover and episode-title lookups, one `cat_<name>.go` per catalog; `jsre` runs JavaScript-style patterns on Go's `regexp` |
 | `store`, `jsonx` | `config.json`, the window's settings fields (`schema.go`), validation; a JSON writer that keeps key order and unknown keys |
 | `server`, `assets` | the local API on 127.0.0.1; the embedded page (`ui.html`, `ui.css`, `ui.js`) and `changelog.json` |
@@ -123,7 +123,7 @@ nothing imports it. Each package's comment says more.
 | `discord`, `pipe` | Discord's local IPC; named pipes on Windows and sockets elsewhere. `pipe/pipetest` is the fake Discord end |
 | `mpvipc`, `vlchttp`, `kodi`, `potplayer`, `mpris`, `dbus` | the player readers, all read-only. `mpris` reads only an allowlist of video players |
 | `plex`, `stremio`, `jellyfin`, `remote` | the account readers; `remote` is what they share (back-off, sign-in waiting); `remote/remotetest` is a fake server |
-| `songtags` | a song file's title, artist and album (ID3v2, Vorbis, MP4); every size checked |
+| `songtags` | a song file's title, artist and album (ID3v2, Vorbis, MP4); every size checked; `engine/songs.go` asks it once per file |
 | `capture` | whether Discord shares the screen (Windows, read-only) |
 | `conns` | counts requests by host for the Privacy tab. A new HTTP client must keep the default transport |
 | `proc`, `notify` | starting helper processes hidden or detached; Linux update notices over D-Bus |
@@ -194,7 +194,10 @@ The first player that plays a video wins, then music, then paused, then the firs
 before ([decision](decisions.md#behaviour)).
 
 - **Songs** (`core.Info.IsSong`: Kodi says so, or the file ends like music) show as "Listening to" with their own tags
-  (`songtags.Read`, or Kodi's words), else the file name. They are never looked up or counted.
+  (`Info.Song`: Kodi's words, or the file's, read beside the check loop in `engine/songs.go`), else the file name. They are
+  never looked up or counted.
+- **A path counts only when the player is on this computer.** A Kodi on another device gives no `Info.FullDir`, so nothing it
+  names is opened here.
 - **MPRIS** reads only the allowlist in `internal/mpris`. Music players and browsers offer MPRIS too and must never show
   as "Watching".
 - **MPC-QT's pipe** is only asked, never watched.
@@ -315,7 +318,7 @@ Model it on VLC or Kodi (a port and a password). The tests named catch a missed 
    - rows in `docs/config.md` (`TestEverySettingIsDocumented`)
    - a password or address in `diag.privateKeys` (`TestPrivateKeysCoverEverySignIn`)
 3. **Its row in the engine** (`engine/readers.go`), after the existing players.
-   - A password-protected network player is `webPlayer{name, on, place, newQuery}.row()`, with its block next to VLC's and
+   - A password-protected network player is `webPlayer{id, on, place, newQuery}.row()`, with its block next to VLC's and
      Kodi's: when it is asked, its part of "Looking for a player on ...", and `query<Name>`, which turns errors into a short
      text for Run a check and a long one for the log.
    - Any other kind is a `reader` row with its own `ask`, `probe` and `place`. A player that tells of changes also gets an
@@ -339,6 +342,7 @@ Model it on VLC or Kodi (a port and a password). The tests named catch a missed 
 7. **At release:** its line in `internal/assets/changelog.json`, and the repository description and topics.
 
 ### A new setting
+Tests guard steps 1 and 3 only; check the others yourself. The reach table is under [The engine](#the-engine).
 1. A field with `json` and `reach` tags in the right group of `core.Config` (`Settings`; `Accounts` for what a sign-in writes;
    `Secrets` for tokens and keys; `Hooks` for catalog addresses), and its default in `DefaultConfig()`
    (`TestEverySettingHasAReach`).

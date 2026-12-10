@@ -1,11 +1,13 @@
 [
   {"version": "0.9.70", "date": "2026-12-10", "items": [
-    "🎵 Songs show their title, artist and album.",
     "🎬 Words like EXTENDED or UNCUT no longer hide a year or an episode.",
-    "🧹 Website names and ads are cleaned out of titles."
+    "🧹 Website names and ads are cleaned out of titles.",
+    "🎵 Songs show their title, artist and album.",
+    "🙈 Never show these files now also checks a song's title, artist and album.",
+    "🔒 Fixed: a Kodi on another device could make MPRP open a folder on this PC."
   ]},
   {"version": "0.9.61", "date": "2026-12-10", "items": [
-    "🔒 Fixed: a Jellyfin or Emby password could go out unencrypted.",
+    "🔒 Fixed: unencrypted password to a Jellyfin or Emby that redirects to https.",
     "🔑 Fixed: a key in a stream's address could show up in the status.",
     "👋 A new install opens on the welcome card, without What's new on top.",
     "🔎 The tray says No player found or Nothing playing instead of Ready.",
@@ -17,7 +19,7 @@
     "📁 The program file is now MPRP.exe. Make old shortcuts again.",
     "🎯 New: Fix a match. Search the catalogs and pick the right title and cover.",
     "✏️ New: choose the text lines of your status, or write your own.",
-    "🔐 On Windows, saved sign-ins are now encrypted.",
+    "🔐 On Windows, saved sign-ins are encrypted. Older versions can't read them.",
     "🍎 macOS may ask again for Local Network access."
   ]},
   {"version": "0.9.58", "date": "2026-11-25", "items": [
@@ -55,7 +57,7 @@
     "⚡ Windows: a pause or seek in mpv right after the start shows at once."
   ]},
   {"version": "0.9.50", "date": "2026-11-11", "items": [
-    "📡 New: while you share your screen, Discord says Streaming and the title.",
+    "📡 New on Windows: Discord says Streaming while you share your screen.",
     "🩺 New: Help > Run a check shows in one click what works.",
     "🔔 A found update asks at once; one that does not start is undone.",
     "🔒 Safer: the window opens with a one-time code, and signed links stay private.",
@@ -111,7 +113,7 @@
     "⚡ mpv and IINA show a pause, seek or new file at once.",
     "🔎 Copy diagnostics explains how the current title was read and matched.",
     "📡 The Privacy tab lists every address the program contacted.",
-    "🧱 Every release can be rebuilt from its source, byte for byte.",
+    "🧱 Windows and Linux files can be rebuilt from the source, byte for byte.",
     "📜 New pages on why the program works as it does, and how AI is used."
   ]},
   {"version": "0.9.33", "date": "2026-10-17", "items": [

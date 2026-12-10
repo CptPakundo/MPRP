@@ -42,7 +42,7 @@ progress bar that keeps up.
 - 📡 **On your streams**: Discord says "Streaming Sample Show" while you share your screen on Windows.
 - 🎵 **Songs too**: "Listening to", with the artist and album.
 - 🔒 **Private by design**: hide titles or folders, or turn all lookups off.
-- 🪶 **Small**: one file of about 10 MB, nothing to install, and it updates itself.
+- 🪶 **Small**: one file of about 10 MB, nothing to install, and it updates itself (macOS: a download link).
 
 ## 🚀 Getting started
 
@@ -52,8 +52,8 @@ it nothing shows. (It is under *Games & Apps*, or *Activity Settings* in older D
 **Windows 10 and 11**
 
 1. Download **MPRP.exe** and run it.
-2. SmartScreen may warn, because the program isn't code-signed. Choose *More info > Run anyway*. Smart App Control on
-   Windows 11 can block it outright ([why](docs/troubleshooting.md#is-the-download-safe)).
+2. SmartScreen may warn, because the program isn't code-signed. Choose *More info > Run anyway*. On some Windows 11 PCs
+   Smart App Control blocks it without that choice ([what then](docs/troubleshooting.md#is-the-download-safe)).
 3. Play something. If your player isn't found, press **Set up the player connection** in the window.
 
 **macOS 13 or later**
@@ -68,6 +68,9 @@ it nothing shows. (It is under *Games & Apps*, or *Activity Settings* in older D
 1. Download **MPRP-linux-amd64** (or `-arm64`), make it executable with `chmod +x` and start it.
 2. Most players are found by themselves. For mpv, press **Set up the player connection**.
 3. There is no tray icon: closing the window quits the program.
+
+The settings open from the tray icon (menu bar on macOS). **Start with Windows** (*Start at login* elsewhere) is on the
+**General** tab.
 
 **Plex, Stremio, Jellyfin and Emby**: sign in on the **Players** tab. For Jellyfin and Emby, enter your server's
 address first.
@@ -97,10 +100,12 @@ wins. More: [Players in detail](docs/how-it-works.md#players-in-detail).
 
 ## 🔒 Privacy
 
-- Your status is put together on your computer. Only Discord, GitHub (for updates) and the services you allow
+- Your status is put together on your computer. Only Discord, GitHub (updates, player logos) and the services you allow
   or sign in to are contacted.
 - Only the **title**, never the file path, goes to the catalogs, each with its own switch.
 - **Hide what I'm watching** shows just "Watching a video".
+- MPC-HC's web interface has no password, and web pages you open can read it and control the player while it is on
+  ([details](SECURITY.md#what-is-kept-and-what-to-know)).
 - No analytics, no tracking.
 
 Every address the program connects to: [SECURITY.md](SECURITY.md).
@@ -120,7 +125,8 @@ Every address the program connects to: [SECURITY.md](SECURITY.md).
 3. The status line at the top of the window says what is missing. **Help > Run a check** tells you more.
 
 To report a problem, press **Copy diagnostics** on the **Help** tab and paste it into a
-[new issue](https://github.com/CptPakundo/MPRP/issues/new/choose).
+[new issue](https://github.com/CptPakundo/MPRP/issues/new/choose). To remove MPRP, see
+[Uninstalling](docs/troubleshooting.md#where-are-my-settings-how-do-i-remove-it).
 
 ## 📚 Documentation
 

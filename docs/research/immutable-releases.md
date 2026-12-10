@@ -25,6 +25,7 @@ applies only to releases published after it is on.
    draft is already there.
 3. The `verify` job only reads, so it is unaffected.
 4. A re-run that finds its draft replaces the draft's files, which is fine because drafts are not locked.
+5. Editing the notes of a release published before the setting, while it is on, locks that release for good.
 
 ## The switch
 The repository belongs to a personal account. In the web page: repository **Settings**, **Releases**, **Enable release

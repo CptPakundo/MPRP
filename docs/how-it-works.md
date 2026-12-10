@@ -9,9 +9,10 @@ the [docs index](README.md).
 
 The tray menu (Windows) and the menu bar menu (macOS) show what plays, or why nothing shows. They also let you open the
 settings, stop showing on Discord, hide what you watch, and quit. Linux has no tray icon: keep the window open or
-minimised, or let the program start at login. Running it again brings the window back.
+minimised, or let the program start at login. Running it again opens the window.
 
 Settings save as you change them. **Restore defaults** (Advanced > Maintenance) resets them all, after asking.
+It also signs you out everywhere and clears your fixes, your TMDB key and your Never show list.
 
 Closing the window with its X quits the program. On macOS it closes to the menu bar. Minimizing it on Windows sends it to
 the tray.
@@ -25,7 +26,7 @@ text bar instead: `⏸ ▰▰▰▰▰▰▱▱▱▱▱▱ 25:00 / 50:00`.
 **Look > Style** switches to the classic "Playing" look.
 
 ### The text lines
-The second line shows the season and episode with the episode's title (`S01E03 · Episode title`), or a movie's year.
+The second line shows the episode's title (the season and episode are in Discord's badge), or a movie's year.
 
 **Look > Text lines** chooses between Standard, Short, Detailed and Custom lines of your own.
 [Details](config.md#textlines).
@@ -34,10 +35,9 @@ The second line shows the season and episode with the episode's title (`S01E03 �
 With **Look > Link to the title's page** on (the default), a title found in a catalog gets links:
 - Both text lines and the cover open the title's page (IMDb, AniList, ...), next to a "View on IMDb" style button.
 - A second button opens another page of the title, when there is one.
-- The player's logo opens the player's site.
 
-Others can click them on your profile. Discord doesn't let you click your own. If Discord refuses the links, the status is
-sent without them from then on.
+Others can click them on your profile. Discord doesn't let you click your own. The player's logo opens the player's site,
+match or not. If Discord refuses the links, that title is sent without them.
 
 **Look > Link to Letterboxd when it has the title** (off by default) points them at Letterboxd instead. It asks
 letterboxd.com once per title, by the IMDb or TMDB id, never the file name.
@@ -48,11 +48,12 @@ opens [Fix this match](#fixing-a-match).
 
 ### Music
 A song played in a video player shows as "Listening to", with its title, artist and album from the file's tags (MP3, FLAC,
-Ogg Vorbis, Opus and M4A). Without tags, or in another format, it shows the file name. Kodi's songs and radio show what
-Kodi says is playing.
+Ogg Vorbis, Opus and M4A). Without useful tags, or in another format, it shows the file name; on a slow drive it may do so
+for a moment first. Kodi's songs and radio show what Kodi says is playing.
 
 Nothing is looked up online, so a song has no cover. With the title hidden it reads "Listening to music". A video playing
-in another player comes first.
+in another player comes first. To keep songs off Discord, add `*.mp3` (and the other endings) to **Never show these
+files**.
 
 ### Clearing and reconnecting
 The status goes away when you stop or close the player. If Discord restarts, MPRP reconnects by itself.
@@ -72,12 +73,12 @@ A website in front or at the end, and "Full Movie Download", are cut. If a catal
 spelling is shown. **Titles & art > Use the catalog's spelling of titles** turns that off.
 
 ### Where covers come from
-The title is looked up on every cover source at once. The highest-priority source with a match wins:
+The title is looked up on every cover source that is on, at once. The highest-priority source with a match wins:
 1. TMDB, only with your own free API key (**Titles & art > More**)
 2. IMDb
 3. Cinemeta
 4. TVmaze
-5. AniList and Kitsu, for anime
+5. AniList and Kitsu (first for anime-style names)
 6. Wikipedia, as a last resort
 
 A wrong cover is worse than none, so loose guesses are rejected. If a lookup is slow, the status appears first and
@@ -92,7 +93,7 @@ place the season, you get the show's poster and no season name, never a guess.
 
 ### Episode titles
 A file with an episode number but no name (`Show.Name.Ep03.mkv`) gets its title looked up and shown as
-`S01E03 · Episode title`. If the file's numbering doesn't match the catalog, you keep the plain `E03`.
+the episode title. If the file's numbering doesn't match the catalog, you keep the plain `E03`.
 
 **Titles & art > Look up episode titles** turns it off.
 
@@ -155,14 +156,14 @@ If a stream still has no name: [Troubleshooting](troubleshooting.md#my-stream-do
 
 - **Hide what I'm watching** shows only "Watching a video" with the progress bar. No title, cover or button, and nothing
   is looked up.
-- **Never show these files** takes folders, names or wildcards, such as `Private` or `*.xyz`. A listed file shows no
+- **Never show these files** takes folders, names, artists or wildcards, such as `Private` or `*.xyz`. A listed file shows no
   status and is never looked up. [How entries match](config.md#privacy).
 - **Services that may see your titles:** each online service has its own switch. A switched-off service is never
   contacted.
 - **Clear my status when paused for N minutes** takes the status down after a long pause (30 by default, 0 = never). It
   comes back when you play again or seek.
 - **Clear cover cache** forgets everything that was looked up.
-- **Recent connections** lists every address outside this computer that MPRP contacted since it started, never what was
+- **Recent connections** lists every address outside this computer that MPRP sent a web request to, never what was
   asked. Every address is in [SECURITY.md](../SECURITY.md#where-it-connects).
 - **Your stats** (Help tab) are numbers only, never titles, kept on this computer. **Reset stats** starts over.
 
@@ -189,8 +190,8 @@ and the web interface it switches on answers this PC only. By hand: MPC-HC under
 with `input-ipc-server=mpvsocket` in `mpv.conf`.
 
 **Linux** players are found through MPRIS: VLC, Celluloid, Haruna, SMPlayer, GNOME Videos (Totem), Showtime, Clapper,
-Dragon Player, Kodi, Parole, QMPlay2, MPC-QT, and mpv with the mpv-mpris script. Music players and web browsers are left
-out. **Players > Find video players through MPRIS** switches it off.
+Dragon Player, Kodi, Parole, Xplayer, QMPlay2, MPC-QT, and mpv with the mpv-mpris script. Music players and web
+browsers are left out. **Players > Find video players through MPRIS** switches it off.
 
 **Kodi:** in Kodi, Settings > Services > Control > Allow remote control via HTTP. For a Kodi on another device, enter its
 address too.
@@ -207,8 +208,8 @@ It asks them in this order:
 7. Plex, Stremio, then Jellyfin / Emby, each only while you are signed in
 
 Players are checked every 5 seconds (**Advanced > Check every**). mpv, IINA, Kodi and the Linux players also report a
-pause or seek at once. For Kodi, turn on "Allow remote control from applications on this system" (or "on other systems"
-for a Kodi elsewhere).
+pause or seek at once. Kodi does so by itself on this PC; for a Kodi elsewhere, turn on its "Allow remote control
+from applications on other systems".
 
 ### VLC setup
 - **With the button:** it switches the web interface on, sets a password and fills it in. It keeps a password and port you
@@ -238,7 +239,7 @@ within about that time, and a pause or stop takes the status down. **Sign out** 
 1. Type your server's address on the **Players** tab.
 2. Jellyfin: enter the 6-digit code the window shows in a Jellyfin app or web page where you are signed in
    (profile > Quick Connect).
-3. Emby, or a Jellyfin server with Quick Connect off: choose **Use a password instead**. The password goes to your own
+3. Emby, or Jellyfin with Quick Connect off: the window asks for your user name and password. The password goes to your own
    server once and is never stored.
 
 MPRP asks the server every 5 seconds. Only your own sessions count. Music, audiobooks and photos are skipped.
