@@ -115,11 +115,16 @@ func main() {
 	})
 }
 
+// crash writes why the program ended to mprp-crash.log in the data folder; in the temporary folder only when there is no
+// data folder to write to.
 func crash(msg string) {
-	f, err := os.OpenFile(filepath.Join(os.TempDir(), "mprp-crash.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
-	if err == nil {
-		fmt.Fprintf(f, "%s %s\n", time.Now().UTC().Format(time.RFC3339), msg)
-		f.Close()
+	for _, dir := range []string{store.DataDir(), os.TempDir()} {
+		f, err := os.OpenFile(filepath.Join(dir, "mprp-crash.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err == nil {
+			fmt.Fprintf(f, "%s %s\n", time.Now().UTC().Format(time.RFC3339), msg)
+			f.Close()
+			return
+		}
 	}
 }
 

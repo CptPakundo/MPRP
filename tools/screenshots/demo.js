@@ -1,6 +1,7 @@
 // Shows a made-up "Sample Show" playing in the settings window, for the README screenshots (docs/images). take.js
 // runs it in the page of a throwaway copy (see "Screenshots" in docs/maintaining.md); nothing is sent to Discord or a player. It only
-// changes what the page is told: the status line, the preview of the Discord card and Your stats.
+// changes what the page is told (the status line, the preview of the Discord card and Your stats) and shows the switches the
+// throwaway copy has off as a new install has them: on. Nothing is saved.
 (() => {
   const real = window.__realFetch || window.fetch;
   window.__realFetch = real;
@@ -22,4 +23,6 @@
     if (u.endsWith('/api/stats')) return answer(stats);
     return real(url, opts);
   };
+  for (const id of ['openWindow', 'startPresence', 'checkUpdates', 'autoUpdate']) document.getElementById(id).checked = true;
+  document.getElementById('autoUpdate').disabled = false;
 })();
