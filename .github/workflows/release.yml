@@ -144,7 +144,7 @@ jobs:
             grep -qi 'not found' "$RUNNER_TEMP/view.err" || { cat "$RUNNER_TEMP/view.err"; exit 1; }
             echo "no release for $TAG yet"
           fi
-      - uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60 # v3.0.5
+      - uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         id: draft
         with:
           # the program files with their checksums, under the current and the former names (verify-release.ps1
